@@ -27,7 +27,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
-import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.SafeFilePaths;
 import com.liangyu.common.utils.file.MimeTypeUtils;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.system.service.ISysUserService;
@@ -150,7 +150,15 @@ public class SysProfileController extends BaseController
                 String oldAvatar = loginUser.getUser().getAvatar();
                 if (StringUtils.isNotEmpty(oldAvatar))
                 {
-                    FileUtils.deleteFile(LiangYuConfig.getProfile() + FileUtils.stripPrefix(oldAvatar));
+                    try
+                    {
+                        SafeFilePaths.deleteAvatar(oldAvatar);
+                    }
+                    catch (IOException | com.liangyu.common.exception.ServiceException exception)
+                    {
+                        // 头像已保存；旧路径异常不能回滚新头像，也不能扩大清理范围。
+                        logger.warn("旧头像清理失败", exception);
+                    }
                 }
                 AjaxResult ajax = AjaxResult.success();
                 ajax.put("imgUrl", avatar);

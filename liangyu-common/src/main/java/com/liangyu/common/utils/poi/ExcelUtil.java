@@ -1,6 +1,5 @@
 package com.liangyu.common.utils.poi;
 
-import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -77,17 +76,20 @@ import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.annotation.Excel.Type;
 import com.liangyu.common.annotation.Excels;
-import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.text.Convert;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.exception.ExcelImportException;
+import com.liangyu.common.utils.ExceptionMessages;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.DictUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileTypeUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.SafeFilePaths;
+import com.liangyu.common.utils.file.TemporaryDownloadService;
 import com.liangyu.common.utils.file.ImageUtils;
 import com.liangyu.common.utils.reflect.ReflectUtils;
 import com.liangyu.common.utils.text.BusinessTextNormalizer;
@@ -368,10 +370,14 @@ public class ExcelUtil<T>
         {
             list = importExcel(StringUtils.EMPTY, is, titleNum);
         }
+        catch (ExcelImportException e)
+        {
+            throw e;
+        }
         catch (Exception e)
         {
-            log.error("导入Excel异常{}", e.getMessage());
-            throw new UtilException(e.getMessage());
+            log.error("导入Excel异常", e);
+            throw new ExcelImportException(ExceptionMessages.IMPORT_ERROR, e);
         }
         finally
         {
@@ -399,7 +405,7 @@ public class ExcelUtil<T>
         this.sheet = sheet;
         if (sheet == null)
         {
-            throw new IOException("文件sheet不存在");
+            throw new ExcelImportException("文件sheet不存在");
         }
         boolean isXSSFWorkbook = !(wb instanceof HSSFWorkbook);
         Map<String, List<PictureData>> pictures = null;
@@ -421,7 +427,7 @@ public class ExcelUtil<T>
             Row heard = sheet.getRow(titleNum);
             if (heard == null)
             {
-                throw new UtilException("文件标题行为空，请检查Excel文件格式");
+                throw new ExcelImportException("文件标题行为空，请检查Excel文件格式");
             }
             for (int i = 0; i < heard.getLastCellNum(); i++)
             {
@@ -538,7 +544,7 @@ public class ExcelUtil<T>
                             String input = Convert.toStr(val).trim();
                             val = input.isEmpty() ? null : importValueMappings.get(field.getName()).get(input);
                             if (!input.isEmpty() && val == null)
-                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input + "]不是有效字典值");
+                                throw new ExcelImportException("第" + (i + 1) + "行：" + attr.name() + "[" + input + "]不是有效字典值");
                         }
                         else if (StringUtils.isNotEmpty(attr.readConverterExp()))
                         {
@@ -546,7 +552,7 @@ public class ExcelUtil<T>
                             val = resolveConverterImportValue(input, attr.readConverterExp(), attr.separator());
                             if (StringUtils.isNotEmpty(input) && val == null)
                             {
-                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                throw new ExcelImportException("第" + (i + 1) + "行：" + attr.name() + "[" + input
                                         + "]不是有效显示名称或名称不唯一，可填写："
                                         + StringUtils.join(readConverterLabels(attr.readConverterExp()), "、"));
                             }
@@ -565,7 +571,7 @@ public class ExcelUtil<T>
                             if (StringUtils.isNotEmpty(input) && val == null)
                             {
                                 String suffix = labels.length == 0 ? "" : "，可填写：" + StringUtils.join(labels, "、");
-                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                throw new ExcelImportException("第" + (i + 1) + "行：" + attr.name() + "[" + input
                                         + "]不是有效字典显示名称或名称不唯一" + suffix);
                             }
                         }
@@ -614,12 +620,12 @@ public class ExcelUtil<T>
             Sheet sheet = StringUtils.isNotEmpty(sheetName) ? workbook.getSheet(sheetName) : workbook.getSheetAt(0);
             if (sheet == null)
             {
-                throw new IOException("文件sheet不存在");
+                throw new ExcelImportException("文件sheet不存在");
             }
             Row header = sheet.getRow(titleNum);
             if (header == null)
             {
-                throw new UtilException("文件标题行为空，请检查Excel文件格式");
+                throw new ExcelImportException("文件标题行为空，请检查Excel文件格式");
             }
             Map<String, Integer> cellMap = new HashMap<String, Integer>();
             for (int i = 0; i < header.getLastCellNum(); i++)
@@ -661,7 +667,7 @@ public class ExcelUtil<T>
         boolean businessColumn = getFields().stream().anyMatch(objects -> name.equals(((Excel) objects[1]).name()));
         if (StringUtils.isNotEmpty(name) && headers.putIfAbsent(name, columnIndex) != null && businessColumn)
         {
-            throw new UtilException("导入表头重复：" + originalName + "（统一名称：" + name + "）");
+            throw new ExcelImportException("导入表头重复：" + originalName + "（统一名称：" + name + "）");
         }
     }
 
@@ -699,7 +705,7 @@ public class ExcelUtil<T>
         }
         if (!missingHeaders.isEmpty())
         {
-            throw new UtilException("导入模板缺少必填表头：" + String.join("、", missingHeaders));
+            throw new ExcelImportException("导入模板缺少必填表头：" + String.join("、", missingHeaders));
         }
     }
 
@@ -809,6 +815,8 @@ public class ExcelUtil<T>
             String filename = firstUtil.encodingFilename(sheets.get(0).getSheetName());
             out = new FileOutputStream(firstUtil.getAbsoluteFile(filename));
             wb.write(out);
+            out.close();
+            TemporaryDownloadService.registerGeneratedFile(filename);
             return AjaxResult.success(filename);
         }
         catch (Exception e)
@@ -929,7 +937,8 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            throw new UtilException("生成导入模板失败：" + e.getMessage());
+            log.error("生成导入模板失败", e);
+            throw new UtilException("生成导入模板失败，请联系管理员", e);
         }
         finally
         {
@@ -990,6 +999,8 @@ public class ExcelUtil<T>
             String filename = encodingFilename(sheetName);
             out = new FileOutputStream(getAbsoluteFile(filename));
             wb.write(out);
+            out.close();
+            TemporaryDownloadService.registerGeneratedFile(filename);
             return AjaxResult.success(filename);
         }
         catch (Exception e)
@@ -1997,13 +2008,15 @@ public class ExcelUtil<T>
      */
     public String getAbsoluteFile(String filename)
     {
-        String downloadPath = LiangYuConfig.getDownloadPath() + filename;
-        File desc = new File(downloadPath);
-        if (!desc.getParentFile().exists())
+        try
         {
-            desc.getParentFile().mkdirs();
+            return SafeFilePaths.writableFile(SafeFilePaths.profileRoot(),
+                    "download/" + SafeFilePaths.fileName(filename)).toString();
         }
-        return downloadPath;
+        catch (IOException e)
+        {
+            throw new UtilException("导出目录不可用，请联系管理员", e);
+        }
     }
 
     /**

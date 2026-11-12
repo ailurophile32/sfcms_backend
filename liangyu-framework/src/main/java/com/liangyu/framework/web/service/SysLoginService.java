@@ -13,6 +13,7 @@ import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.enums.UserStatus;
 import com.liangyu.common.enums.AuthLoginMethod;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.exception.base.BaseException;
 import com.liangyu.common.exception.user.BlackListException;
 import com.liangyu.common.exception.user.UserNotExistsException;
 import com.liangyu.common.exception.user.UserPasswordNotMatchException;
@@ -88,7 +89,16 @@ public class SysLoginService
             }
             else
             {
-                throw new ServiceException(e.getMessage());
+                // 认证框架会包装明确的用户状态/密码校验异常，保留它们的业务提示。
+                Throwable cause = e;
+                for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause())
+                {
+                    if (cause instanceof ServiceException business) throw business;
+                    if (cause instanceof BaseException business) throw business;
+                }
+                ServiceException failure = new ServiceException("登录处理异常，请联系管理员");
+                failure.initCause(e);
+                throw failure;
             }
         }
         finally

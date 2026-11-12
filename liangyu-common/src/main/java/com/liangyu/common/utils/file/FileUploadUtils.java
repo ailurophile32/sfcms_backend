@@ -323,16 +323,7 @@ public class FileUploadUtils
 
     public static final File getAbsoluteFile(String uploadDir, String fileName) throws IOException
     {
-        File desc = new File(uploadDir + File.separator + fileName);
-
-        if (!desc.exists())
-        {
-            if (!desc.getParentFile().exists())
-            {
-                desc.getParentFile().mkdirs();
-            }
-        }
-        return desc;
+        return SafeFilePaths.uploadFile(uploadDir, fileName).toFile();
     }
 
     public static final String getPathFileName(String uploadDir, String fileName) throws IOException

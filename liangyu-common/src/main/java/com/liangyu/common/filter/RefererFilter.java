@@ -1,6 +1,7 @@
 package com.liangyu.common.filter;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import jakarta.servlet.Filter;
@@ -28,7 +29,8 @@ public class RefererFilter implements Filter
     public void init(FilterConfig filterConfig) throws ServletException
     {
         String domains = filterConfig.getInitParameter("allowedDomains");
-        this.allowedDomains = Arrays.asList(domains.split(","));
+        this.allowedDomains = domains == null ? List.of() : Arrays.stream(domains.split(","))
+                .map(String::trim).filter(domain -> !domain.isEmpty()).toList();
     }
 
     @Override
@@ -51,7 +53,7 @@ public class RefererFilter implements Filter
         boolean allowed = false;
         for (String domain : allowedDomains)
         {
-            if (referer.contains(domain))
+            if (matchesOrigin(referer, domain))
             {
                 allowed = true;
                 break;
@@ -65,7 +67,33 @@ public class RefererFilter implements Filter
         }
         else
         {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer '" + referer + "' is not allowed");
+            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer is not allowed");
+        }
+    }
+
+    private boolean matchesOrigin(String referer, String domain)
+    {
+        try
+        {
+            URI actual = URI.create(referer);
+            boolean hasScheme = domain.contains("://");
+            URI expected = URI.create(hasScheme ? domain : "//" + domain);
+            String scheme = actual.getScheme();
+            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    || actual.getHost() == null || expected.getHost() == null
+                    || actual.getRawUserInfo() != null || expected.getRawUserInfo() != null
+                    || expected.getRawQuery() != null || expected.getRawFragment() != null
+                    || (expected.getRawPath() != null && !expected.getRawPath().isEmpty() && !"/".equals(expected.getRawPath())))
+                return false;
+            if (hasScheme && !scheme.equalsIgnoreCase(expected.getScheme())) return false;
+            int defaultPort = "https".equalsIgnoreCase(scheme) ? 443 : 80;
+            int actualPort = actual.getPort() == -1 ? defaultPort : actual.getPort();
+            int expectedPort = expected.getPort() == -1 ? defaultPort : expected.getPort();
+            return actual.getHost().equalsIgnoreCase(expected.getHost()) && actualPort == expectedPort;
+        }
+        catch (IllegalArgumentException exception)
+        {
+            return false;
         }
     }
 

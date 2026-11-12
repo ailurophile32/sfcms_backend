@@ -29,7 +29,8 @@ public class ResourcesConfig implements WebMvcConfigurer
     {
         /** 本地文件上传路径 */
         registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/**")
-                .addResourceLocations("file:" + LiangYuConfig.getProfile() + "/");
+                .addResourceLocations("file:" + LiangYuConfig.getProfile() + "/")
+                .resourceChain(false).addResolver(new ProfileResourceResolver());
     }
 
     /**

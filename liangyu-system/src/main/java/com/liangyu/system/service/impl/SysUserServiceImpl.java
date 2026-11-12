@@ -1025,7 +1025,7 @@ public class SysUserServiceImpl implements ISysUserService
             {
                 failureNum++;
                 String msg = "<br/>" + failureNum + "、账号 " + user.getUserName() + " 导入失败：";
-                failureMsg.append(msg + e.getMessage());
+                failureMsg.append(msg).append(com.liangyu.common.utils.ExceptionMessages.importMessage(e));
                 log.error(msg, e);
             }
         }

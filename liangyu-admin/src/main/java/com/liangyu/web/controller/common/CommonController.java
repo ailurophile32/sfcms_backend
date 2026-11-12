@@ -2,7 +2,7 @@ package com.liangyu.web.controller.common;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,12 +18,16 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Anonymous;
 import com.liangyu.common.config.LiangYuConfig;
-import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.ExceptionMessages;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.MimeTypeUtils;
+import com.liangyu.common.utils.file.SafeFilePaths;
+import com.liangyu.common.utils.file.TemporaryDownloadService;
 import com.liangyu.framework.config.ServerConfig;
 
 /**
@@ -40,6 +44,9 @@ public class CommonController
     @Autowired
     private ServerConfig serverConfig;
 
+    @Autowired
+    private TemporaryDownloadService temporaryDownloads;
+
     private static final String FILE_DELIMITER = ",";
 
     /** 专用照片上传：真实解码并生成缩略图，原件与元数据随业务表单关联。 */
@@ -52,7 +59,8 @@ public class CommonController
         }
         catch (Exception exception)
         {
-            return AjaxResult.error(exception.getMessage() == null ? "图片上传失败" : exception.getMessage());
+            log.error("图片上传失败", exception);
+            return AjaxResult.error(ExceptionMessages.uploadMessage(exception));
         }
     }
 
@@ -67,24 +75,22 @@ public class CommonController
     {
         try
         {
-            if (!FileUtils.checkAllowDownload(fileName))
-            {
-                throw new Exception(StringUtils.format("文件名称({})非法，不允许下载。 ", fileName));
-            }
+            Path file = temporaryDownloads.requireFile(fileName, SecurityUtils.getUserId());
             String realFileName = buildDownloadFileName(fileName, System.currentTimeMillis());
-            String filePath = LiangYuConfig.getDownloadPath() + fileName;
 
+            response.setHeader("Cache-Control", "no-store");
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
             FileUtils.setAttachmentResponseHeader(response, realFileName);
-            FileUtils.writeBytes(filePath, response.getOutputStream());
-            if (delete)
+            Files.copy(file, response.getOutputStream());
+            if (Boolean.TRUE.equals(delete))
             {
-                FileUtils.deleteFile(filePath);
+                Files.deleteIfExists(file);
+                temporaryDownloads.revoke(fileName);
             }
         }
         catch (Exception e)
         {
-            log.error("下载文件失败", e);
+            throw fileFailure(response, e);
         }
     }
 
@@ -136,7 +142,8 @@ public class CommonController
         }
         catch (Exception e)
         {
-            return AjaxResult.error(e.getMessage());
+            log.error("文件上传失败", e);
+            return AjaxResult.error(ExceptionMessages.uploadMessage(e));
         }
     }
 
@@ -164,7 +171,8 @@ public class CommonController
         }
         catch (Exception e)
         {
-            return AjaxResult.error(e.getMessage());
+            log.error("附件上传失败", e);
+            return AjaxResult.error(ExceptionMessages.uploadMessage(e));
         }
     }
 
@@ -204,7 +212,8 @@ public class CommonController
         }
         catch (Exception e)
         {
-            return AjaxResult.error(e.getMessage());
+            log.error("批量文件上传失败", e);
+            return AjaxResult.error(ExceptionMessages.uploadMessage(e));
         }
     }
 
@@ -219,21 +228,17 @@ public class CommonController
         {
             if (!FileUtils.checkAllowDownload(resource))
             {
-                throw new Exception(StringUtils.format("资源文件({})非法，不允许下载。 ", resource));
+                throw new ServiceException("文件类型不允许下载", HttpServletResponse.SC_FORBIDDEN);
             }
-            // 本地资源路径
-            String localPath = LiangYuConfig.getProfile();
-            // 数据库资源地址
-            String downloadPath = localPath + FileUtils.stripPrefix(resource);
-            // 下载名称
-            String downloadName = StringUtils.substringAfterLast(downloadPath, "/");
+            Path file = SafeFilePaths.publicResource(resource);
+            String downloadName = file.getFileName().toString();
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
             FileUtils.setAttachmentResponseHeader(response, downloadName);
-            FileUtils.writeBytes(downloadPath, response.getOutputStream());
+            Files.copy(file, response.getOutputStream());
         }
         catch (Exception e)
         {
-            log.error("下载文件失败", e);
+            throw fileFailure(response, e);
         }
     }
 
@@ -248,24 +253,33 @@ public class CommonController
     @GetMapping("/preview/text")
     public void textResourcePreview(String resource, HttpServletResponse response) throws Exception
     {
-        if (!StringUtils.startsWith(resource, Constants.RESOURCE_PREFIX + "/")
-                || !StringUtils.endsWithIgnoreCase(resource, ".txt")
-                || !FileUtils.checkAllowDownload(resource))
+        try
         {
-            throw new Exception(StringUtils.format("资源文件({})非法，不允许预览。 ", resource));
+            if (!StringUtils.endsWithIgnoreCase(resource, ".txt"))
+                throw new ServiceException("文件类型不允许预览", HttpServletResponse.SC_FORBIDDEN);
+            Path previewPath = SafeFilePaths.publicResource(resource);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType(MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8");
+            response.setHeader("Content-Disposition", "inline");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            Files.copy(previewPath, response.getOutputStream());
         }
-
-        Path profilePath = Paths.get(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
-        Path previewPath = profilePath.resolve(FileUtils.stripPrefix(resource).replaceFirst("^[\\\\/]+", ""))
-                .normalize();
-        if (!previewPath.startsWith(profilePath))
+        catch (Exception e)
         {
-            throw new Exception(StringUtils.format("资源文件({})非法，不允许预览。 ", resource));
+            throw fileFailure(response, e);
         }
+    }
 
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8");
-        response.setHeader("Content-Disposition", "inline");
-        FileUtils.writeBytes(previewPath.toString(), response.getOutputStream());
+    private ServiceException fileFailure(HttpServletResponse response, Exception exception)
+    {
+        log.error("文件读取失败", exception);
+        ServiceException failure = exception instanceof ServiceException serviceException ? serviceException
+                : new ServiceException("文件读取失败，请联系管理员", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        if (!response.isCommitted())
+        {
+            response.reset();
+            response.setStatus(failure.getCode() == null ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : failure.getCode());
+        }
+        return failure;
     }
 }

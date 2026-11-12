@@ -630,7 +630,7 @@ public class SysRoleServiceImpl implements ISysRoleService
             {
                 failureNum++;
                 String msg = "<br/>" + failureNum + "、角色 " + role.getRoleName() + " 导入失败：";
-                failureMsg.append(msg + e.getMessage());
+                failureMsg.append(msg).append(com.liangyu.common.utils.ExceptionMessages.importMessage(e));
                 log.error(msg, e);
             }
         }

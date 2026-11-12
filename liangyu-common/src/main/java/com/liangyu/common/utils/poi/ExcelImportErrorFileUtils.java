@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.LinkOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -43,9 +44,10 @@ import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFFont;
-import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.SafeFilePaths;
+import com.liangyu.common.utils.file.TemporaryDownloadService;
 
 /**
  * Excel 导入错误文件生成工具。
@@ -1234,27 +1236,24 @@ public final class ExcelImportErrorFileUtils
     private static String saveWorkbook(Workbook workbook, String originalFilename)
     {
         String fileName = buildStoredFileName(workbook, originalFilename);
-        Path downloadDirectory = Path.of(LiangYuConfig.getDownloadPath()).toAbsolutePath().normalize();
-        Path outputFile = downloadDirectory.resolve(fileName).normalize();
-        if (!outputFile.startsWith(downloadDirectory))
-        {
-            throw new UtilException("错误文件路径不合法");
-        }
+        Path outputFile = null;
         try
         {
-            Files.createDirectories(downloadDirectory);
-            cleanupExpiredErrorFiles(downloadDirectory);
+            outputFile = SafeFilePaths.writableFile(SafeFilePaths.profileRoot(),
+                    "download/" + SafeFilePaths.fileName(fileName));
+            cleanupExpiredErrorFiles(outputFile.getParent());
             try (OutputStream outputStream = Files.newOutputStream(outputFile))
             {
                 workbook.write(outputStream);
             }
+            TemporaryDownloadService.registerGeneratedFile(fileName);
             return outputFile.getFileName().toString();
         }
         catch (IOException e)
         {
             try
             {
-                Files.deleteIfExists(outputFile);
+                if (outputFile != null) Files.deleteIfExists(outputFile);
             }
             catch (IOException cleanupException)
             {
@@ -1339,7 +1338,7 @@ public final class ExcelImportErrorFileUtils
         Instant expiredBefore = Instant.now().minus(ERROR_FILE_TTL);
         try (Stream<Path> files = Files.list(downloadDirectory))
         {
-            files.filter(Files::isRegularFile)
+            files.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                 .filter(path -> ERROR_FILE_PATTERN.matcher(path.getFileName().toString()).matches())
                 .forEach(path -> deleteIfExpired(path, expiredBefore));
         }
