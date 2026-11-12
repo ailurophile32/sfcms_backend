@@ -2214,11 +2214,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
         }
-        // 第二节点发起时固定按“涉及事业部”匹配部门规则，按岗位没有规则可匹配。
-        if (OPERATOR_STRATEGY_POST.equals(trim(businessNodes.getJSONObject(1).getString("operatorStrategy"))))
-        {
-            throw new ServiceException("工作联系单第二节点按涉及事业部分派办理人，不支持按岗位");
-        }
         for (int i = 0; i < sections.length; i++)
         {
             JSONArray sectionKeys = businessNodes.getJSONObject(i).getJSONArray("sectionKeys");

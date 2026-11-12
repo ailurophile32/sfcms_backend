@@ -116,25 +116,6 @@ public interface ISysWorkflowInstanceService
             Integer directEndNodeIndex);
 
     /**
-     * 推进流程并以业务侧确定的人员替换目标节点办理人。
-     *
-     * 用于“由业务字段决定下一节点办理人”的场景：targetAssigneeIds 非空时取代快照中的默认办理人，
-     * 并写回实例冻结快照，保证退回、撤回再进入该节点时仍沿用同一批人；additionalTargetAssigneeIds 仍按追加处理。
-     */
-    SysWorkflowInstance advanceWorkflowInstanceWithTargetAssignees(Long instanceId, int expectedNodeIndex, String action,
-            Long operatorUserId, String operator, String opinion, String updateBy, List<Long> targetAssigneeIds,
-            List<Long> additionalTargetAssigneeIds);
-
-    /**
-     * 按业务单据所选部门匹配节点“按部门”规则中的人员。
-     *
-     * 输入：业务表单、业务主键（已发起取实例快照，未发起取当前启用快照）、节点序号和业务所选部门ID。
-     * 输出：每个所选部门均命中有效规则人员后的去重并集。
-     * 约束：部门必选且任一部门无有效办理人即阻断，不回退默认人员；精确匹配ID，不按上下级展开。
-     */
-    JSONArray resolveNodeAssigneesByDepartments(Integer formKey, Long businessId, int nodeIndex, List<Long> deptIds);
-
-    /**
      * 为当前会签节点幂等追加办理人。
      *
      * 仅原节点办理人可邀请启用用户；新增任务沿用当前实例轮次且不完成邀请人的任务、不推进节点。

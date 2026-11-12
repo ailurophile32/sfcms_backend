@@ -101,6 +101,21 @@ class SysWorkflowPostAssigneeTest
     }
 
     @Test
+    void workContactSecondNodeAllowsPostStrategy()
+    {
+        JSONArray nodes = JSONArray.parseArray("""
+                [{"type":0,"operatorStrategy":1,"sectionKeys":["stage1_info"]},
+                 {"type":1,"operatorStrategy":8,"sectionKeys":["stage2_pm"]},
+                 {"type":0,"operatorStrategy":1,"sectionKeys":["stage3_biz"]},
+                 {"type":1,"operatorStrategy":1,"sectionKeys":["stage4_audit"]}]
+                """);
+        ReflectionTestUtils.invokeMethod(configService, "validateWorkContactNodes", nodes);
+        nodes.set(1, postNode(STAFFED_KEY));
+        ReflectionTestUtils.invokeMethod(instanceService, "resolveInitiatorAssignees", nodes, "starter");
+        assertEquals(List.of(1L, 3L), userIds(nodes.getJSONObject(1).getJSONArray("assignees")));
+    }
+
+    @Test
     void legacyPostIdsResolveUsersOfTheirWholeGroup()
     {
         JSONObject node = postNode();
