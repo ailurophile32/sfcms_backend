@@ -39,6 +39,7 @@ class NauthmLoginServiceTest
     private final AtomicReference<JSONObject> sentBody = new AtomicReference<>();
     private final AtomicReference<Headers> sentHeaders = new AtomicReference<>();
     private final AtomicReference<String> sentMethod = new AtomicReference<>();
+    private final AtomicReference<String> sentQuery = new AtomicReference<>();
     private String responseBody = SUCCESS;
     private int responseStatus = 200;
     private int delayMs;
@@ -53,6 +54,7 @@ class NauthmLoginServiceTest
         server.createContext("/login", exchange -> {
             calls.incrementAndGet();
             sentMethod.set(exchange.getRequestMethod());
+            sentQuery.set(exchange.getRequestURI().getRawQuery());
             sentHeaders.set(exchange.getRequestHeaders());
             sentBody.set(JSON.parseObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             try
@@ -93,9 +95,10 @@ class NauthmLoginServiceTest
         assertEquals("00A01001", service.authenticate(request));
         assertEquals("POST", sentMethod.get());
         String auth = sentHeaders.get().getFirst("Authorization");
-        assertEquals("SGPCMS:SGPCMS2AUTH:fake-password", new String(
+        assertEquals("SGPSPC:SGPSPC2AUTH:fake-password", new String(
                 Base64.getDecoder().decode(auth.substring("Basic ".length())), StandardCharsets.UTF_8));
-        assertEquals("fake-gateway-key", sentHeaders.get().getFirst("X-Sec-App-Auth-Key"));
+        assertEquals("X-Sec-App-Auth-Key=fake-gateway-key", sentQuery.get());
+        assertNull(sentHeaders.get().getFirst("X-Sec-App-Auth-Key"));
         assertTrue(sentHeaders.get().getFirst("Content-Type").startsWith("application/json"));
         JSONObject body = sentBody.get();
         assertEquals(opaque, body.get("token"));
@@ -105,6 +108,20 @@ class NauthmLoginServiceTest
         assertEquals("cms-backend", body.getJSONObject("logInfo").get("host"));
         assertEquals(4, body.size());
         assertNull(sentHeaders.get().getFirst("Cookie"));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void configurableCredentialsAndEncodedGatewayKeyAreUsedWithoutChangingCode()
+    {
+        properties.setAppCode("OTHER_APP");
+        properties.setUsername("OTHER_ACCOUNT");
+        properties.setPassword("other-test-password");
+        properties.setAppAuthKey("key+/=&?#%");
+        assertEquals("00A01001", service.authenticate(request(new Cookie("LtpaToken", "token"))));
+        assertEquals("X-Sec-App-Auth-Key=key%2B%2F%3D%26%3F%23%25", sentQuery.get());
+        assertEquals("OTHER_APP:OTHER_ACCOUNT:other-test-password", new String(Base64.getDecoder().decode(
+                sentHeaders.get().getFirst("Authorization").substring("Basic ".length())), StandardCharsets.UTF_8));
         assertEquals(1, calls.get());
     }
 
@@ -247,8 +264,8 @@ class NauthmLoginServiceTest
     {
         var p = new NauthmProperties();
         p.setLoginUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/login");
-        p.setAppCode("SGPCMS");
-        p.setUsername("SGPCMS2AUTH");
+        p.setAppCode("SGPSPC");
+        p.setUsername("SGPSPC2AUTH");
         p.setPassword("fake-password");
         p.setAppAuthKey("fake-gateway-key");
         return p;

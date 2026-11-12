@@ -185,6 +185,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				OR u.external_dept like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 				OR u.active_flag like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 				OR case u.active_flag when 'Y' then '是' when 'N' then '否' else u.active_flag end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR hp.post_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.job_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 			)
 		</if>
 		<if test="deptId != null and deptId != 0">

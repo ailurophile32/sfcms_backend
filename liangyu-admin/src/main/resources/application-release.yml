@@ -89,12 +89,13 @@ sso:
   # 此地址只用于误访问 GET /login 时回到前端；门户令牌由后端调用 NAUTHM 验证。
   frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:/user/login}
   nauthm:
-    login-url: ${SSO_NAUTHM_LOGIN_URL:http://uatapi.shanghai-electric.com/apigatewaytest/NAUTHM/NAUTHM/services/api/account/login}
-    app-code: ${SSO_NAUTHM_APP_CODE:SGPCMS}
-    username: ${SSO_NAUTHM_USERNAME:SGPCMS2AUTH}
+    # NAUTHM_ACCOUNT_01 基础地址，不含查询参数；客户端从 app-auth-key 自动拼接网关密钥。
+    login-url: ${SSO_NAUTHM_LOGIN_URL:http://xapi.db.ad01.sec.com/apigateway/NAUTHM/NAUTHM/services/api/account/login}
+    app-code: ${SSO_NAUTHM_APP_CODE:SGPSPC}
+    username: ${SSO_NAUTHM_USERNAME:SGPSPC2AUTH}
     # 当前接口凭据按现场要求配置；部署时仍可由环境变量或外置 YAML 覆盖。
-    password: "${SSO_NAUTHM_PASSWORD:p3MS4NXi?95P}"
-    app-auth-key: "${SSO_NAUTHM_APP_AUTH_KEY:Db3S72tVSn2YeSw}"
+    password: "${SSO_NAUTHM_PASSWORD:i5@KrxE?knG!}"
+    app-auth-key: "${SSO_NAUTHM_APP_AUTH_KEY:c42a9411579f845d05e124e7272cab45}"
     # NAUTHM 登录日志中的服务器名/IP；留空使用后端本机地址，与门户入口域名及 Cookie 匹配无关。
     log-host: ${SSO_NAUTHM_LOG_HOST:}
     connect-timeout-ms: ${SSO_NAUTHM_CONNECT_TIMEOUT_MS:2000}
