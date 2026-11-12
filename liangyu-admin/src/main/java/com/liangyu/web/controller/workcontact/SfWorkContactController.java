@@ -233,16 +233,17 @@ public class SfWorkContactController extends BaseController
      * 发起工作联系单流程并进入项目经理协调。
      * 输入：当前创建人的草稿主键及读取详情时的版本号。
      * 输出：通用流程实例当前节点摘要。
-     * 约束：版本不一致时拒绝发起；办理人来自实例快照，接口不接受部门或人员参数。
+     * 约束：版本不一致时拒绝发起；选人参数由通用流程按目标节点策略重新校验，不接受部门分派参数。
      */
     @Log(title = "工作联系单发起流程", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @PostMapping("/{contactId}/start")
-    public AjaxResult start(@PathVariable Long contactId, @RequestParam Integer expectedRevision)
+    public AjaxResult start(@PathVariable Long contactId, @RequestParam Integer expectedRevision,
+            @RequestParam(required = false) List<Long> additionalTargetAssigneeIds)
     {
         SysWorkflowInstance instance = workContactService.startWorkflow(
                 contactId, expectedRevision, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission(),
-                hasDqtHandlePermission());
+                hasDqtHandlePermission(), additionalTargetAssigneeIds);
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
@@ -254,7 +255,7 @@ public class SfWorkContactController extends BaseController
      * 办理项目经理协调或业务部门处理节点。
      * 输入：详情版本、当前节点序号、办理意见及可选业务回复附件。
      * 输出：推进后的当前节点摘要和新联系单版本。
-     * 约束：接口不接收流程动作、办理部门或办理人员，最终权限由当前待办校验。
+     * 约束：接口不接收流程动作或办理部门，指定人员与最终权限由通用流程及当前待办校验。
      */
     @Log(title = "工作联系单节点办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
@@ -274,13 +275,13 @@ public class SfWorkContactController extends BaseController
     }
 
     /** 预览当前办理提交后的目标节点和办理人。 */
-    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:query,workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')"
             + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
     @GetMapping("/{contactId}/submitPreview")
-    public AjaxResult submitPreview(@PathVariable Long contactId,
-            @RequestParam(required = false) List<Long> involvedDeptIds)
+    public AjaxResult submitPreview(@PathVariable Long contactId)
     {
-        return success(workContactService.previewWorkContactSubmit(contactId, SecurityUtils.getUserId(), involvedDeptIds));
+        return success(workContactService.previewWorkContactSubmit(contactId, getUsername(), SecurityUtils.getUserId(),
+                hasDraftSubmitPermission(), hasDqtHandlePermission()));
     }
 
     /**

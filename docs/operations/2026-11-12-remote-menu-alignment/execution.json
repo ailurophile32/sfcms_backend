@@ -1,0 +1,179 @@
+{
+  "executed_at_beijing": "2026-11-12T11:20:53.737426+08:00",
+  "target": {
+    "host": "47.120.64.188",
+    "port": 15432,
+    "database": "sfjzcms",
+    "cluster": "7703571848586916136"
+  },
+  "committed": true,
+  "notices": [
+    "forward: updated 19 menu rows"
+  ],
+  "verified_from_new_connection": true,
+  "active_semantic_menu_count": 214,
+  "semantic_differences_remaining": 0,
+  "changed_menu_ids": [
+    1,
+    142,
+    143,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    169,
+    189,
+    221,
+    264,
+    265,
+    273,
+    288,
+    313,
+    319
+  ],
+  "changed_field_counts": {
+    "order_num": 19,
+    "visible": 1,
+    "status": 1,
+    "parent_id": 2,
+    "icon": 3
+  },
+  "role_menu_count": 718,
+  "role_menu_unchanged": true,
+  "all_other_menu_rows_unchanged": true,
+  "menu_row_count_before": 214,
+  "menu_row_count_after": 214,
+  "rehearsal": {
+    "rehearsal": "passed",
+    "forward_214_active_menus_semantically_aligned": true,
+    "rollback_all_214_target_rows_exactly_restored": true,
+    "forward_and_rollback_idempotent": true,
+    "role_menu_718_links_unchanged": true,
+    "committed_changes": false,
+    "notices": [
+      "forward: updated 19 menu rows",
+      "forward: updated 0 menu rows",
+      "rollback: updated 19 menu rows",
+      "rollback: updated 0 menu rows"
+    ]
+  },
+  "root_menus": [
+    {
+      "id": 141,
+      "name": "个人工作台",
+      "order": 0,
+      "icon": "DashboardOutlined"
+    },
+    {
+      "id": 313,
+      "name": "统计分析",
+      "order": 1,
+      "icon": "BarChartOutlined"
+    },
+    {
+      "id": 319,
+      "name": "月报管理",
+      "order": 2,
+      "icon": "CalendarOutlined"
+    },
+    {
+      "id": 142,
+      "name": "通知待办",
+      "order": 3,
+      "icon": "BellOutlined"
+    },
+    {
+      "id": 154,
+      "name": "监造协议台账",
+      "order": 6,
+      "icon": "FileDoneOutlined"
+    },
+    {
+      "id": 153,
+      "name": "核电质量计划",
+      "order": 7,
+      "icon": "FileProtectOutlined"
+    },
+    {
+      "id": 189,
+      "name": "中核质量计划变更单",
+      "order": 8,
+      "icon": "FileSyncOutlined"
+    },
+    {
+      "id": 169,
+      "name": "生产调度计划",
+      "order": 9,
+      "icon": "ScheduleOutlined"
+    },
+    {
+      "id": 152,
+      "name": "部套件计划",
+      "order": 10,
+      "icon": "AppstoreOutlined"
+    },
+    {
+      "id": 158,
+      "name": "厂内见证计划",
+      "order": 11,
+      "icon": "EyeOutlined"
+    },
+    {
+      "id": 273,
+      "name": "供方见证计划",
+      "order": 12,
+      "icon": "SolutionOutlined"
+    },
+    {
+      "id": 157,
+      "name": "见证通知管理",
+      "order": 13,
+      "icon": "NotificationOutlined"
+    },
+    {
+      "id": 155,
+      "name": "质量监装放行",
+      "order": 14,
+      "icon": "SafetyCertificateOutlined"
+    },
+    {
+      "id": 221,
+      "name": "工作联系单",
+      "order": 15,
+      "icon": "ContactsOutlined"
+    },
+    {
+      "id": 156,
+      "name": "意见整改单",
+      "order": 16,
+      "icon": "SearchOutlined"
+    },
+    {
+      "id": 265,
+      "name": "问题知识库",
+      "order": 17,
+      "icon": "FileDoneOutlined"
+    },
+    {
+      "id": 288,
+      "name": "资料归档管理",
+      "order": 18,
+      "icon": "FolderOpenOutlined"
+    },
+    {
+      "id": 143,
+      "name": "基础设置",
+      "order": 19,
+      "icon": "SettingOutlined"
+    },
+    {
+      "id": 1,
+      "name": "系统管理",
+      "order": 23,
+      "icon": "ControlOutlined"
+    }
+  ]
+}

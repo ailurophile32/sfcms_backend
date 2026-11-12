@@ -81,10 +81,10 @@ public interface ISfWorkContactService
 
     /**
      * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，
-     * 约束为预期版本必须与锁定草稿一致，且创建人必须是实例快照首节点办理人。
+     * 约束为预期版本必须与锁定草稿一致，且创建人必须是实例快照首节点办理人；指定人员由通用流程校验。
      */
     SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision, String operName, Long currentUserId,
-            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission);
+            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission, List<Long> additionalTargetAssigneeIds);
 
     /**
      * 办理项目经理协调或业务部门处理节点；输入版本、节点和当前节点表单，输出推进后的流程实例，
@@ -93,11 +93,9 @@ public interface ISfWorkContactService
     SysWorkflowInstance processCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
 
-    /**
-     * 预览当前节点提交后的目标节点和办理人。
-     * involvedDeptIds 仅信息录入节点重新提交时使用：传入页面尚未保存的涉及事业部，为空时按已保存值匹配项目经理协调办理人。
-     */
-    JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId, List<Long> involvedDeptIds);
+    /** 只读预览草稿或当前节点的提交目标；草稿须校验创建人、来源权限与首节点资格。 */
+    JSONObject previewWorkContactSubmit(Long contactId, String operName, Long currentUserId,
+            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission);
 
     /**
      * 退回当前联系单节点；输入版本、节点与退回意见，输出退回后的流程实例。

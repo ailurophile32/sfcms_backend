@@ -1,0 +1,30 @@
+{
+  "id": "local-package-tests",
+  "name": "local-package-tests",
+  "title": "修复本地打包的厂内见证计划过期测试断言",
+  "description": "",
+  "status": "completed",
+  "dev_type": "backend",
+  "scope": "tests",
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-12",
+  "completedAt": "2026-11-12",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "liangyu-system/src/test/java/com/liangyu/system/service/impl/SfInternalWitnessAgreementPointOptionsTest.java",
+    "liangyu-system/src/test/java/com/liangyu/system/utils/SfPlanListOrderByCoverageTest.java",
+    "liangyu-admin/src/test/java/com/liangyu/web/controller/plan/SfInternalWitnessPlanCompleteExportContractTest.java"
+  ],
+  "notes": "完整 package 成功；1173 项通过、4 项原有跳过。仅更新过期测试断言，产物和进程已核验。未提交、推送、部署或改库。",
+  "meta": {}
+}

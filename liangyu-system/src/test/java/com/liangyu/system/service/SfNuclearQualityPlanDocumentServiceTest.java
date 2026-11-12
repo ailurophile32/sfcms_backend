@@ -71,6 +71,7 @@ class SfNuclearQualityPlanDocumentServiceTest
                 NuclearQualityPlanWorkflowSignaturesTest.log(3, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 3),
                 NuclearQualityPlanWorkflowSignaturesTest.log(4, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 4),
                 NuclearQualityPlanWorkflowSignaturesTest.log(5, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 4)));
+        completeHistory(0);
         for (long id = 1; id <= 5; id++)
         {
             SysUser user = new SysUser(); user.setUserId(id); user.setUserName("account" + id); user.setNickName("签名人员" + id);
@@ -111,19 +112,19 @@ class SfNuclearQualityPlanDocumentServiceTest
         assertTrue(service.check(12L, 8L, "user").reason().contains("旧版二进制 DOC"));
     }
 
-    @Test void cgnExportsDynamicVersionsOwnDatesAndMissingHistoryWarningsWithoutChangingSource() throws Exception
+    @Test void cgnExportsCompleteDynamicVersionsOwnDatesWithoutChangingSource() throws Exception
     {
         byte[] original = Files.readAllBytes(source);
         var check = service.check(12L, 8L, "user");
-        assertTrue(check.allowed()); assertTrue(check.warnings().stream().anyMatch(w -> w.contains("版本 A")));
+        assertTrue(check.allowed()); assertTrue(check.warnings().isEmpty());
         MockHttpServletResponse response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
         assertTrue(response.getHeader("Content-Disposition").contains(".docx"));
         try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             XWPFTable table = document.getTables().get(0);
             assertEquals("B", table.getRow(0).getCell(0).getText()); assertEquals("2026-11-12", table.getRow(0).getCell(1).getText());
-            assertEquals("A", table.getRow(1).getCell(0).getText()); assertEquals("", table.getRow(1).getCell(1).getText());
-            assertEquals("历史说明", table.getRow(1).getCell(6).getText());
+            assertEquals("A", table.getRow(1).getCell(0).getText()); assertEquals("2024-01-02", table.getRow(1).getCell(1).getText());
+            assertEquals("旧版说明", table.getRow(1).getCell(6).getText());
             assertEquals(2, table.getRow(0).getCell(4).getParagraphs().stream().mapToInt(p -> p.getRuns().stream().mapToInt(r -> r.getEmbeddedPictures().size()).sum()).sum());
             String xml = document.getDocument().xmlText();
             assertTrue(xml.contains("已编辑的质量计划")); assertTrue(xml.contains("Q0.933.9999"));
@@ -134,27 +135,63 @@ class SfNuclearQualityPlanDocumentServiceTest
         verify(mapper, never()).updateNuclearQualityPlan(any());
     }
 
-    @Test void historicalSignaturesUseTheirOwnInstanceAndMissingImageDoesNotBlock() throws Exception
+    @ParameterizedTest @ValueSource(strings = {"missing", "invalid", "oversized", "unreadable"})
+    void missingOrInvalidSignatureBlocksCheckAndDirectDownload(String problem) throws Exception
     {
-        current.setPreviousPlanId(11L);
-        SfNuclearQualityPlan old = plan(11L, "A", 0, 111L); old.setVersionRootId(12L);
-        old.setFormJson("{\"data\":{\"modificationObservation\":\"旧版说明\"}}");
-        when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(old);
-        when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 11L));
-        var oldLog = NuclearQualityPlanWorkflowSignaturesTest.log(2, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 1);
-        oldLog.setOperateTime(java.util.Date.from(java.time.Instant.parse("2024-01-02T00:00:00Z")));
-        when(workflow.selectWorkflowLogsByInstanceId(111L)).thenReturn(List.of(oldLog));
+        switch (problem)
+        {
+            case "missing" -> when(signatures.resolveStoredSignature("2.png")).thenReturn(null);
+            case "invalid" -> Files.write(temporary.resolve("2.png"), new byte[] {1, 2, 3});
+            case "oversized" -> Files.write(temporary.resolve("2.png"), new byte[500 * 1024 + 1]);
+            case "unreadable" -> Files.delete(temporary.resolve("2.png"));
+            default -> fail("未知签名场景");
+        }
+        var check = assertCoverBlocked();
+        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("版本 B") && w.contains("签名人员2") && w.contains("电子签名缺失")));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"missingVersion", "missingRecord", "missingRows", "duplicateRevision", "mismatchedHistory"})
+    void everyCoverWarningBlocksCheckAndDirectDownload(String problem) throws Exception
+    {
+        switch (problem)
+        {
+            case "missingVersion" -> when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(null);
+            case "missingRecord" -> when(workflow.selectWorkflowLogsByInstanceId(112L)).thenReturn(List.of());
+            case "missingRows" -> current.setFormJson("{\"data\":{}}");
+            case "duplicateRevision" -> when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(plan(11L, "B", 0, 111L));
+            case "mismatchedHistory" -> when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 99L));
+            default -> fail("未知封面场景");
+        }
+        assertCoverBlocked();
+    }
+
+    @Test void allIssuesAreReturnedTogetherWithoutWritingDownloadResponse() throws Exception
+    {
+        when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(null);
         when(signatures.resolveStoredSignature("2.png")).thenReturn(null);
-        var check = service.check(12L, 8L, "user"); assertTrue(check.allowed());
-        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("签名人员2") && w.contains("电子签名缺失")));
-        var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
-        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
-        { assertEquals("2024-01-02", document.getTables().get(0).getRow(1).getCell(1).getText()); }
+        when(signatures.resolveStoredSignature("3.png")).thenReturn(null);
+        var check = assertCoverBlocked();
+        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("未找到对应历史版本")));
+        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("签名人员2")));
+        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("签名人员3")));
+    }
+
+    @Test void downloadRechecksSignatureFileAfterSuccessfulPreflight() throws Exception
+    {
+        assertTrue(service.check(12L, 8L, "user").allowed());
+        Files.delete(temporary.resolve("2.png"));
+        var response = new MockHttpServletResponse();
+        var error = assertThrows(ServiceException.class, () -> service.exportDocument(12L, 8L, "user", response));
+        assertTrue(error.getMessage().contains("签名人员2"));
+        assertEquals(0, response.getContentAsByteArray().length);
+        assertNull(response.getHeader("Content-Disposition"));
+        assertNull(response.getContentType());
     }
 
     @Test void cnncFillsHeaderBodyAndCountersignersAndExcludesOriginalBody() throws Exception
     {
         Files.write(source, template(true)); current.setTemplateType(1);
+        completeHistory(1);
         current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":1,\"fileName\":\"/profile/upload/source.doc\"}]");
         current.setFormJson("{\"data\":{\"planTitle\":\"新中核标题\",\"fileNo\":\"FILE-99\",\"qualityPlanNo\":\"PLAN-99\",\"tableInternalNo\":\"INTERNAL-88\"},\"revisionRows\":[{\"rev\":\"B\"}]}");
         var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
@@ -178,8 +215,6 @@ class SfNuclearQualityPlanDocumentServiceTest
         old.setFormJson("{\"data\":{\"coverRev\":\"A\",\"qualityPlanRev\":\"日期Date\"}}");
         when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(old);
         when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 11L));
-        when(workflow.selectWorkflowLogsByInstanceId(111L)).thenReturn(List.of(
-                NuclearQualityPlanWorkflowSignaturesTest.log(9, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 3)));
         var check = service.check(12L, 8L, "user");
         assertTrue(check.allowed());
         assertFalse(check.warnings().stream().anyMatch(warning -> warning.contains("未找到对应历史版本")));
@@ -246,6 +281,7 @@ class SfNuclearQualityPlanDocumentServiceTest
         {
             Path input = directory.resolve(cnnc ? "中核导入模板.docx" : "广核导入模板.doc");
             byte[] bytes = Files.readAllBytes(input); Files.write(source, bytes); current.setTemplateType(cnnc ? 1 : 0);
+            completeHistory(cnnc ? 1 : 0);
             var multipart = new MockMultipartFile("file", input.getFileName().toString(), "application/octet-stream", bytes);
             var importer = new SfNuclearQualityPlanServiceImpl();
             var imported = cnnc ? importer.importCnncProcessRows(multipart) : importer.importCgnProcessRows(multipart);
@@ -272,6 +308,42 @@ class SfNuclearQualityPlanDocumentServiceTest
                 assertEquals("1300MW等级发电机转子加工质量计划", imported.getJSONObject("data").getString("planTitle"));
             }
         }
+    }
+
+    /** 正常导出夹具提供完整历史事实，避免成功用例依赖缺失信息时的降级。 */
+    private void completeHistory(int template)
+    {
+        current.setPreviousPlanId(11L);
+        SfNuclearQualityPlan old = plan(11L, "A", template, 111L);
+        old.setFormJson("{\"data\":{\"modificationObservation\":\"旧版说明\"}}");
+        when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(old);
+        when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 11L));
+        var approval = NuclearQualityPlanWorkflowSignaturesTest.log(3, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 1);
+        approval.setOperateTime(java.util.Date.from(java.time.Instant.parse("2024-01-02T00:00:00Z")));
+        when(workflow.selectWorkflowLogsByInstanceId(111L)).thenReturn(List.of(
+                NuclearQualityPlanWorkflowSignaturesTest.log(1, NuclearQualityPlanWorkflowSignatures.PREPARATION, 1, 1),
+                NuclearQualityPlanWorkflowSignaturesTest.log(2, NuclearQualityPlanWorkflowSignatures.REVIEW, 2, 2),
+                approval,
+                NuclearQualityPlanWorkflowSignaturesTest.log(4, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 4)));
+    }
+
+    /** 同时验证完整问题列表、直接下载阻断和原件不变，防止仅在页面拦截。 */
+    private SfNuclearQualityPlanDocumentService.CoverCheck assertCoverBlocked() throws Exception
+    {
+        byte[] original = Files.readAllBytes(source);
+        var check = service.check(12L, 8L, "user");
+        assertFalse(check.allowed());
+        assertEquals("封面信息不完整，无法导出，请处理以下问题后重试", check.reason());
+        assertFalse(check.warnings().isEmpty());
+        var response = new MockHttpServletResponse();
+        var error = assertThrows(ServiceException.class, () -> service.exportDocument(12L, 8L, "user", response));
+        for (String warning : check.warnings()) assertTrue(error.getMessage().contains(warning));
+        assertEquals(0, response.getContentAsByteArray().length);
+        assertNull(response.getHeader("Content-Disposition"));
+        assertNull(response.getContentType());
+        assertArrayEquals(original, Files.readAllBytes(source));
+        verify(mapper, never()).updateNuclearQualityPlan(any());
+        return check;
     }
 
     private static SfNuclearQualityPlan plan(long id, String revision, int template, long instance)

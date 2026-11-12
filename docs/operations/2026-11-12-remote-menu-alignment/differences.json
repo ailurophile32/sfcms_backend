@@ -1,0 +1,220 @@
+[
+  {
+    "menu_id": 1,
+    "menu_name": "系统管理",
+    "changes": {
+      "order_num": {
+        "old": 21,
+        "new": 23
+      }
+    }
+  },
+  {
+    "menu_id": 142,
+    "menu_name": "通知待办",
+    "changes": {
+      "order_num": {
+        "old": 1,
+        "new": 3
+      }
+    }
+  },
+  {
+    "menu_id": 143,
+    "menu_name": "基础设置",
+    "changes": {
+      "order_num": {
+        "old": 17,
+        "new": 19
+      }
+    }
+  },
+  {
+    "menu_id": 152,
+    "menu_name": "部套件计划",
+    "changes": {
+      "order_num": {
+        "old": 8,
+        "new": 10
+      }
+    }
+  },
+  {
+    "menu_id": 153,
+    "menu_name": "核电质量计划",
+    "changes": {
+      "order_num": {
+        "old": 5,
+        "new": 7
+      }
+    }
+  },
+  {
+    "menu_id": 154,
+    "menu_name": "监造协议台账",
+    "changes": {
+      "order_num": {
+        "old": 4,
+        "new": 6
+      }
+    }
+  },
+  {
+    "menu_id": 155,
+    "menu_name": "质量监装放行",
+    "changes": {
+      "order_num": {
+        "old": 12,
+        "new": 14
+      }
+    }
+  },
+  {
+    "menu_id": 156,
+    "menu_name": "意见整改单",
+    "changes": {
+      "order_num": {
+        "old": 14,
+        "new": 16
+      }
+    }
+  },
+  {
+    "menu_id": 157,
+    "menu_name": "见证通知管理",
+    "changes": {
+      "order_num": {
+        "old": 11,
+        "new": 13
+      }
+    }
+  },
+  {
+    "menu_id": 158,
+    "menu_name": "厂内见证计划",
+    "changes": {
+      "order_num": {
+        "old": 9,
+        "new": 11
+      }
+    }
+  },
+  {
+    "menu_id": 169,
+    "menu_name": "生产调度计划",
+    "changes": {
+      "order_num": {
+        "old": 7,
+        "new": 9
+      }
+    }
+  },
+  {
+    "menu_id": 189,
+    "menu_name": "中核质量计划变更单",
+    "changes": {
+      "order_num": {
+        "old": 6,
+        "new": 8
+      }
+    }
+  },
+  {
+    "menu_id": 221,
+    "menu_name": "工作联系单",
+    "changes": {
+      "order_num": {
+        "old": 13,
+        "new": 15
+      }
+    }
+  },
+  {
+    "menu_id": 264,
+    "menu_name": "资料与知识管理",
+    "changes": {
+      "order_num": {
+        "old": 16,
+        "new": 18
+      },
+      "visible": {
+        "old": "0",
+        "new": "1"
+      },
+      "status": {
+        "old": "0",
+        "new": "1"
+      }
+    }
+  },
+  {
+    "menu_id": 265,
+    "menu_name": "问题知识库",
+    "changes": {
+      "parent_id": {
+        "old": 264,
+        "new": 0
+      },
+      "order_num": {
+        "old": 1,
+        "new": 17
+      },
+      "icon": {
+        "old": "documentation",
+        "new": "FileDoneOutlined"
+      }
+    }
+  },
+  {
+    "menu_id": 273,
+    "menu_name": "供方见证计划",
+    "changes": {
+      "order_num": {
+        "old": 10,
+        "new": 12
+      }
+    }
+  },
+  {
+    "menu_id": 288,
+    "menu_name": "资料归档管理",
+    "changes": {
+      "parent_id": {
+        "old": 264,
+        "new": 0
+      },
+      "order_num": {
+        "old": 2,
+        "new": 18
+      },
+      "icon": {
+        "old": "folder",
+        "new": "FolderOpenOutlined"
+      }
+    }
+  },
+  {
+    "menu_id": 313,
+    "menu_name": "统计分析",
+    "changes": {
+      "order_num": {
+        "old": 2,
+        "new": 1
+      }
+    }
+  },
+  {
+    "menu_id": 319,
+    "menu_name": "月报管理",
+    "changes": {
+      "order_num": {
+        "old": 3,
+        "new": 2
+      },
+      "icon": {
+        "old": "date",
+        "new": "CalendarOutlined"
+      }
+    }
+  }
+]

@@ -126,7 +126,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
     private static final int IMPORT_TEMPLATE_VERSION = 2;
 
-    /** 项目经理协调节点在工作联系单快照中的序号，其办理人按“涉及事业部”匹配。 */
+    /** 项目经理协调节点在工作联系单快照中的序号，办理人遵循通用流程配置。 */
     private static final int PM_NODE_INDEX = 1;
 
     private static final int FACTORY_SCOPE = 1;
@@ -902,18 +902,31 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision,
-            String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
+            String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission,
+            List<Long> additionalTargetAssigneeIds)
     {
         SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName, currentUserId);
         // 库内只存部门快照 JSON；先还原 ID，否则规范化会把未回填的 ID 列表当作“未选择”清空快照。
         contact.setInvolvedDeptIds(readDepartmentIds(contact.getInvolvedDeptJson()));
+        requireStartPermission(contact, operName, currentUserId, hasDraftSubmitPermission, hasDqtHandlePermission);
         normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
-        boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contactId) > 0;
-        if (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission)
+        SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
+                BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
+        requireWorkContactSnapshot(instance.getConfigSnapshot());
+        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+                currentUserId, operName, null, operName, additionalTargetAssigneeIds);
+    }
+
+    /** 草稿预览与正式发起共用创建人、来源权限和首节点资格，预览不得生成流程数据。 */
+    private void requireStartPermission(SfWorkContact contact, String operName, Long currentUserId,
+            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
+    {
+        if (!isCreator(contact, operName, currentUserId))
         {
-            throw new ServiceException("当前用户没有发起工作联系单流程权限");
+            throw new ServiceException("仅创建人可以发起草稿");
         }
-        if (currentUserId == null)
+        boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contact.getContactId()) > 0;
+        if (currentUserId == null || (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission))
         {
             throw new ServiceException("当前用户没有发起工作联系单流程权限");
         }
@@ -922,41 +935,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
         }
-        // 先完整匹配所有事业部，再冻结第二节点；不让通用启动按发起人部门提前解析该节点。
-        List<Long> pmAssigneeIds = departmentMatchedPmAssigneeIds(contactId, contact.getInvolvedDeptIds());
-        SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
-                BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName,
-                Map.of(PM_NODE_INDEX, pmAssigneeIds));
-        requireWorkContactSnapshot(instance.getConfigSnapshot());
-        return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0, "submit",
-                currentUserId, operName, null, operName,
-                pmAssigneeIds, null);
-    }
-
-    /**
-     * 按联系单“涉及事业部”匹配项目经理协调节点办理人。
-     * 输入：联系单主键和已校验的事业部ID。
-     * 输出：每个所选事业部均命中有效配置后的人员并集。
-     * 约束：未选择事业部或任一事业部无有效办理人时阻断，不使用节点默认人员兜底。
-     */
-    private List<Long> departmentMatchedPmAssigneeIds(Long contactId, List<Long> deptIds)
-    {
-        if (deptIds == null || deptIds.isEmpty())
-        {
-            throw new ServiceException("请选择涉及事业部后再提交");
-        }
-        JSONArray assignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
-                BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
-        List<Long> userIds = new ArrayList<>();
-        for (int i = 0; i < assignees.size(); i++)
-        {
-            userIds.add(assignees.getJSONObject(i).getLong("userId"));
-        }
-        if (userIds.isEmpty())
-        {
-            throw new ServiceException("项目经理协调节点未配置可用办理人");
-        }
-        return userIds;
     }
 
     /**
@@ -994,13 +972,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("请指定业务部门处理节点的办理人");
         }
         JSONObject before = WorkflowBusinessFormAudit.capture(contact);
-        List<Long> pmAssigneeIds = List.of();
         String personalAttachmentJson = null;
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
             normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
-            pmAssigneeIds = departmentMatchedPmAssigneeIds(contactId, contact.getInvolvedDeptIds());
             contact.setRevision(contact.getRevision() + 1);
             contact.setUpdateBy(operName);
             if (workContactMapper.updateWorkContact(contact) != 1)
@@ -1026,14 +1002,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         workflowInstanceService.recordFormSave(instance.getInstanceId(), currentUserId, operName, "提交",
                 WorkflowBusinessFormAudit.diff(BusinessFormKey.WORK_CONTACT, before,
                         WorkflowBusinessFormAudit.capture(contact)));
-        if (nodeIndex == 0)
-        {
-            // 退回后重新提交可能改了涉及事业部，必须按最新事业部重新冻结项目经理协调办理人。
-            return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0,
-                    action, currentUserId, operName, opinion, operName,
-                    pmAssigneeIds,
-                    request.getAdditionalTargetAssigneeIds());
-        }
         if (nodeIndex == 2)
         {
             return workflowInstanceService.advanceWorkflowInstanceWithAttachments(instance.getInstanceId(), nodeIndex,
@@ -1045,7 +1013,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     @Override
-    public JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId, List<Long> involvedDeptIds)
+    public JSONObject previewWorkContactSubmit(Long contactId, String operName, Long currentUserId,
+            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
         if (contact == null)
@@ -1054,37 +1023,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), contactId);
-        int nodeIndex = requireProcessableNode(instance, instance == null ? null : instance.getCurrentNodeIndex());
-        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
-        requireCurrentAssignee(instance, currentUserId);
-        // 先校验最新选择，避免缺少事业部规则时仍展示旧快照中的默认办理人。
-        JSONArray matchedAssignees = null;
-        if (nodeIndex == 0)
+        if (instance == null)
         {
-            List<Long> deptIds = involvedDeptIds == null
-                    ? readDepartmentIds(contact.getInvolvedDeptJson())
-                    : involvedDeptIds.stream().filter(Objects::nonNull).distinct().toList();
-            matchedAssignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
-                    BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
+            requireStartPermission(contact, operName, currentUserId, hasDraftSubmitPermission, hasDqtHandlePermission);
         }
-        JSONObject preview = workflowInstanceService.previewSubmit(
-                BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
-        if (nodeIndex == 0 && !Boolean.TRUE.equals(preview.getBoolean("completed")))
+        else
         {
-            JSONArray previewAssignees = new JSONArray();
-            for (int i = 0; i < matchedAssignees.size(); i++)
-            {
-                JSONObject source = matchedAssignees.getJSONObject(i);
-                JSONObject item = new JSONObject();
-                item.put("userId", source.getLong("userId"));
-                item.put("userName", StringUtils.defaultIfBlank(source.getString("nickName"), source.getString("userName")));
-                item.put("roleId", source.getLong("roleId"));
-                item.put("roleName", source.getString("roleName"));
-                previewAssignees.add(item);
-            }
-            preview.put("assignees", previewAssignees);
+            int nodeIndex = requireProcessableNode(instance, instance.getCurrentNodeIndex());
+            requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
+            requireCurrentAssignee(instance, currentUserId);
         }
-        return preview;
+        return workflowInstanceService.previewSubmit(BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
     }
 
     /**
@@ -2446,6 +2395,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     {
         validateDraftForSubmission(contact);
         normalizeAndValidateDepartments(contact);
+        // 事业部仍是提交必填业务字段，仅移除它与流程办理人的关联。
+        if (contact.getInvolvedDeptIds() == null || contact.getInvolvedDeptIds().isEmpty())
+        {
+            throw new ServiceException("请选择涉及事业部后再提交");
+        }
         normalizeAndValidateAttachments(contact);
     }
 
