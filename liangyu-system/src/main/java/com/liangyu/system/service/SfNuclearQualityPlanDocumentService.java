@@ -48,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SfNuclearQualityPlanDocumentService
 {
+    private static final String INCOMPLETE_COVER = "封面信息不完整，无法导出，请处理以下问题后重试";
     private static final Map<String, String> NODE_NAMES = Map.of(
             NuclearQualityPlanWorkflowSignatures.PREPARATION, "工艺编制",
             NuclearQualityPlanWorkflowSignatures.REVIEW, "工艺内部编审核",
@@ -82,7 +83,8 @@ public class SfNuclearQualityPlanDocumentService
         try
         {
             Prepared prepared = prepare(planId);
-            return new CoverCheck(true, "", prepared.warnings());
+            return new CoverCheck(prepared.warnings().isEmpty(),
+                    prepared.warnings().isEmpty() ? "" : INCOMPLETE_COVER, prepared.warnings());
         }
         catch (ServiceException error) { return new CoverCheck(false, error.getMessage(), List.of()); }
     }
@@ -93,6 +95,9 @@ public class SfNuclearQualityPlanDocumentService
     {
         planService.checkNuclearQualityPlanReadAccess(planId, userId, username);
         Prepared prepared = prepare(planId);
+        // 下载独立阻断全部预检问题，且在生成文件及写入下载响应之前失败。
+        if (!prepared.warnings().isEmpty())
+            throw invalid(INCOMPLETE_COVER + "\n" + String.join("\n", prepared.warnings()));
         byte[] bytes = NuclearQualityPlanCoverWord.generate(prepared.source(), prepared.cnnc(), prepared.data(),
                 prepared.revisions(), prepared.countersigners());
         String name = "核电质量计划封面_" + text(prepared.plan().getPlanNo()).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_")
@@ -135,7 +140,7 @@ public class SfNuclearQualityPlanDocumentService
         {
             rows = new JSONArray();
             JSONObject current = new JSONObject(); current.put("rev", plan.getRevision()); rows.add(current);
-            warnings.add("未找到升版记录，本次仅输出当前已保存版本");
+            warnings.add("未找到升版记录");
         }
         List<Revision> revisions = new ArrayList<>();
         // 升版服务在表末追加新记录；逆序输出，绝不按版本号字符串排序。
@@ -147,7 +152,7 @@ public class SfNuclearQualityPlanDocumentService
             SfNuclearQualityPlan version = versions.get(revision);
             JSONObject versionData = version == null ? null : form(version).getJSONObject("data");
             if (versionData == null) versionData = new JSONObject();
-            if (version == null) warnings.add("版本 " + revision + "：未找到对应历史版本，签名和日期留空");
+            if (version == null) warnings.add("版本 " + revision + "：未找到对应历史版本，无法确认签名和日期");
             Map<String, List<Signer>> signatures = version == null ? Map.of() : signatureCache.computeIfAbsent(version.getPlanId(),
                     id -> signers(version, users, images, warnings));
             revisions.add(new Revision(revision, text(versionData.getString("state")),
@@ -176,13 +181,13 @@ public class SfNuclearQualityPlanDocumentService
             Long previous = version.getPreviousPlanId();
             if (previous == null) break;
             version = planMapper.selectNuclearQualityPlanById(previous);
-            if (version == null) warnings.add("历史版本链存在缺失，无法关联的人员与日期留空");
+            if (version == null) warnings.add("历史版本链存在缺失，无法确认关联人员与日期");
             else if (visited.contains(version.getPlanId())) throw invalid("历史版本链存在循环，不能打印");
         }
         for (String revision : ambiguous)
         {
             result.remove(revision);
-            warnings.add("版本 " + revision + "：历史版次重复，无法确定人员与日期，已留空");
+            warnings.add("版本 " + revision + "：历史版次重复，无法确定人员与日期");
         }
         return result;
     }
@@ -195,7 +200,7 @@ public class SfNuclearQualityPlanDocumentService
         if (instance != null && (!Objects.equals(instance.getBusinessId(), version.getPlanId())
                 || !Objects.equals(instance.getFormKey(), BusinessFormKey.NUCLEAR_QUALITY_PLAN.code())))
         {
-            warnings.add("版本 " + text(version.getRevision()) + "：历史流程关联不匹配，签名和日期留空");
+            warnings.add("版本 " + text(version.getRevision()) + "：历史流程关联不匹配，无法确认签名和日期");
             instance = null;
         }
         Map<String, List<Fact>> facts = instance == null ? Map.of() : NuclearQualityPlanWorkflowSignatures.resolve(instance,
@@ -206,7 +211,7 @@ public class SfNuclearQualityPlanDocumentService
         {
             String context = "版本 " + text(version.getRevision()) + " / " + node.getValue();
             List<Fact> nodeFacts = facts.getOrDefault(node.getKey(), List.of());
-            if (nodeFacts.isEmpty()) warnings.add(context + "：没有可确认的办理记录，签名和日期留空");
+            if (nodeFacts.isEmpty()) warnings.add(context + "：没有可确认的办理记录，无法确认签名和日期");
             List<Signer> signers = new ArrayList<>();
             for (Fact fact : nodeFacts)
             {
@@ -229,8 +234,8 @@ public class SfNuclearQualityPlanDocumentService
                         image = images.get(path);
                     }
                 }
-                catch (IOException ignored) { /* 约定缺失签名非阻断，警告包含版本、节点和人员。 */ }
-                if (image == null) warnings.add(context + " / " + (name.isBlank() ? "未知人员" : name) + "：电子签名缺失或文件无效，已留空");
+                catch (IOException ignored) { /* 汇总文件读取问题，预检和下载统一阻断并返回完整明细。 */ }
+                if (image == null) warnings.add(context + " / " + (name.isBlank() ? "未知人员" : name) + "：电子签名缺失或文件无效");
                 signers.add(new Signer(name, department, NuclearQualityPlanWorkflowSignatures.date(fact.completedAt()), image));
             }
             result.put(node.getKey(), signers);
