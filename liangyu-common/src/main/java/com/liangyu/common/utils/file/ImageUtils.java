@@ -3,8 +3,12 @@ package com.liangyu.common.utils.file;
 import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.Path;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
+import com.liangyu.common.utils.http.HttpUtils;
 import java.util.Arrays;
 import org.apache.poi.util.IOUtils;
 import org.slf4j.Logger;
@@ -68,9 +72,12 @@ public class ImageUtils
         {
             if (url.startsWith("http"))
             {
-                // 网络地址
-                URL urlObj = new URL(url);
+                URL urlObj = HttpEndpointPolicy.requireAllowed(url, HttpUtils.getAllowedOrigins()).toURL();
                 URLConnection urlConnection = urlObj.openConnection();
+                if (urlConnection instanceof HttpURLConnection httpConn)
+                {
+                    httpConn.setInstanceFollowRedirects(false);
+                }
                 urlConnection.setConnectTimeout(30 * 1000);
                 urlConnection.setReadTimeout(60 * 1000);
                 urlConnection.setDoInput(true);
@@ -78,10 +85,14 @@ public class ImageUtils
             }
             else
             {
-                // 本机地址
-                String localPath = LiangYuConfig.getProfile();
-                String downloadPath = localPath + StringUtils.substringAfter(url, Constants.RESOURCE_PREFIX);
-                in = new FileInputStream(downloadPath);
+                Path baseDir = Path.of(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+                String relative = StringUtils.stripStart(StringUtils.substringAfter(url, Constants.RESOURCE_PREFIX), "/\\");
+                Path downloadPath = baseDir.resolve(relative).normalize();
+                if (!downloadPath.startsWith(baseDir))
+                {
+                    throw new IllegalArgumentException("非法文件路径");
+                }
+                in = new FileInputStream(downloadPath.toFile());
             }
             return IOUtils.toByteArray(in);
         }

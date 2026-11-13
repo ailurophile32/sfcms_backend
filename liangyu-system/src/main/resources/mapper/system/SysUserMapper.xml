@@ -199,7 +199,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			</foreach>
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by u.user_id desc NULLS LAST
 	</select>
 
@@ -263,7 +264,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<if test="filter != null and filter != ''">
 			AND (u.nick_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) OR u.user_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
 		</if>
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by
 		<if test="filter != null and filter != ''">
 			case
@@ -283,7 +285,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<foreach collection="userIds" item="userId" open="(" separator="," close=")">
 			#{userId}
 		</foreach>
-		${user.params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(user.params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by u.create_time desc NULLS LAST, u.user_id desc NULLS LAST
 	</select>
 
@@ -310,7 +313,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			AND u.phonenumber like (CAST('%' AS text) || CAST(#{phonenumber} AS text) || CAST('%' AS text))
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by u.user_id desc NULLS LAST
 	</select>
 
@@ -329,7 +333,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			AND u.phonenumber like (CAST('%' AS text) || CAST(#{phonenumber} AS text) || CAST('%' AS text))
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by u.user_id desc NULLS LAST
 	</select>
 
@@ -546,4 +551,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
 	</delete>
 
+    <sql id="boundDataScope">
+        <if test="_scope != null and !_scope.unrestricted">
+            AND (1 = 0
+                <if test="_scope.customRoleIds.size() > 0">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_role_dept WHERE role_id IN
+                        <foreach collection="_scope.customRoleIds" item="scopeRoleId" open="(" separator="," close=")">#{scopeRoleId}</foreach>)
+                </if>
+                <if test="_scope.department and _scope.deptId != null">OR d.dept_id = #{_scope.deptId}</if>
+                <if test="_scope.departmentTree and _scope.deptId != null">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{_scope.deptId}
+                        OR CAST(#{_scope.deptId} AS text) = ANY(string_to_array(ancestors, ',')))
+                </if>
+                <if test="_scope.self and _scope.userId != null">OR u.user_id = #{_scope.userId}</if>
+            )
+        </if>
+    </sql>
 </mapper>

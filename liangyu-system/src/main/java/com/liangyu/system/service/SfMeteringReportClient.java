@@ -5,10 +5,9 @@ import com.liangyu.common.exception.ServiceException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -45,18 +44,11 @@ public class SfMeteringReportClient
             throw new ServiceException("计量报告返回数据不完整");
         byte[] bytes = get("file?recordId=" + data.getString("recordId") + "&reportId="
                 + data.getString("reportId") + "&sha256=" + data.getString("sha256"), 50 * 1024 * 1024);
-        try
-        {
-            String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-            if (!actual.equals(data.getString("sha256")) || bytes.length < 5
-                    || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"))
-                throw new ServiceException("报告文件已变化或不是有效PDF，请重新查询");
-            return new Report(data, bytes);
-        }
-        catch (java.security.NoSuchAlgorithmException e)
-        {
-            throw new IllegalStateException(e);
-        }
+        String actual = DigestUtils.sha256Hex(bytes);
+        if (!actual.equals(data.getString("sha256")) || bytes.length < 5
+                || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"))
+            throw new ServiceException("报告文件已变化或不是有效PDF，请重新查询");
+        return new Report(data, bytes);
     }
 
     private byte[] get(String endpoint, int maxBytes)

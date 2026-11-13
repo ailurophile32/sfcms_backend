@@ -1,0 +1,57 @@
+{
+  "suites": [
+    {
+      "suite": "com.liangyu.config.RequiredCredentialsConfigurationTest",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.liangyu.web.controller.system.NauthmConfigurationTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.liangyu.web.controller.system.SysLoginControllerSsoTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.liangyu.framework.web.service.NauthmLoginServiceTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.liangyu.framework.web.service.SysLoginServiceSsoTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "total": {
+    "tests": 57,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "jar": {
+    "path": "liangyu-admin\\target\\liangyu-admin.jar",
+    "sha256": "e2ce8e4a437a97f67b3cc1977a38e8e5c42f8163cd8613776f56d7ac7a2221e9",
+    "audit": "passed"
+  },
+  "audit_negative_checks": [
+    "valid",
+    "resource-injection",
+    "nested-injection"
+  ],
+  "status": "withdrawn_by_user_scope_change",
+  "note": "历史测试与JAR记录，不代表撤回后的代码；配置整改已撤回。"
+}

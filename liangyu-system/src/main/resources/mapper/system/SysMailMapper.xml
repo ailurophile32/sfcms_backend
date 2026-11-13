@@ -189,20 +189,37 @@
     </resultMap>
 
     <!-- 已登记过的同一批次不再取出，避免重叠窗口内的消息每轮重复渲染；最终去重仍由唯一键保证。 -->
+    <sql id="mailSourceIdCol">
+        <choose>
+            <when test="sourceIdColumn == 't.task_id'">t.task_id</when>
+            <when test="sourceIdColumn == 'n.notification_id'">n.notification_id</when>
+            <otherwise>r.recipient_id</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="mailOccurrenceCol">
+        <choose>
+            <when test="occurrenceColumn == 't.due_soon_time'">t.due_soon_time</when>
+            <when test="occurrenceColumn == 't.due_time'">t.due_time</when>
+            <when test="occurrenceColumn == 't.notify_time'">t.notify_time</when>
+            <when test="occurrenceColumn == 'n.active_time'">n.active_time</when>
+            <otherwise>r.notify_time</otherwise>
+        </choose>
+    </sql>
+
     <sql id="notRegistered">
         and not exists (
             select 1 from sys_mail_task mt
-            where mt.source_type = #{sourceType} and mt.source_id = ${sourceIdColumn}
-              and mt.recipient_user_id = ${recipientColumn}
+            where mt.source_type = #{sourceType} and mt.source_id = <include refid="mailSourceIdCol"/>
+              and mt.recipient_user_id = <choose><when test="recipientColumn == 't.assignee_user_id'">t.assignee_user_id</when><when test="recipientColumn == 'n.recipient_user_id'">n.recipient_user_id</when><otherwise>r.recipient_user_id</otherwise></choose>
               and mt.mail_type in <foreach collection="mailTypes" item="mailType" open="(" separator="," close=")">#{mailType}</foreach>
-              and mt.occurrence_time = ${occurrenceColumn} and mt.del_flag = '0'
+              and mt.occurrence_time = <include refid="mailOccurrenceCol"/> and mt.del_flag = '0'
         )
     </sql>
 
-    <!-- 按（生效时间, 主键）翻页：同一秒写入超过一页的消息时，下一页从上一页最后一行之后继续。 -->
     <sql id="afterCursor">
         <if test="afterTime != null">
-            and (${occurrenceColumn} &gt; #{afterTime} or (${occurrenceColumn} = #{afterTime} and ${sourceIdColumn} &gt; #{afterId}))
+            and (<include refid="mailOccurrenceCol"/> &gt; #{afterTime} or (<include refid="mailOccurrenceCol"/> = #{afterTime} and <include refid="mailSourceIdCol"/> &gt; #{afterId}))
         </if>
     </sql>
 

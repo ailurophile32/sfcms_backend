@@ -5,18 +5,17 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -524,15 +523,7 @@ public final class ExcelImportErrorFileUtils
                 appendDigestToken(canonical, cell.toString());
             }
         }
-        try
-        {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new UtilException("当前运行环境不支持 SHA-256", e);
-        }
+        return DigestUtils.sha256Hex(canonical.toString());
     }
 
     private static void appendDigestToken(StringBuilder canonical, String value)

@@ -180,9 +180,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'product_type asc NULLS FIRST'">order by product_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'product_type desc NULLS LAST'">order by product_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'is_nuclear asc NULLS FIRST'">order by is_nuclear asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'is_nuclear desc NULLS LAST'">order by is_nuclear desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'work_area_value asc NULLS FIRST'">order by work_area_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'work_area_value desc NULLS LAST'">order by work_area_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'component_name asc NULLS FIRST'">order by component_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'component_name desc NULLS LAST'">order by component_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'witness_point_value asc NULLS FIRST'">order by witness_point_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'witness_point_value desc NULLS LAST'">order by witness_point_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'plan_process_value asc NULLS FIRST'">order by plan_process_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'plan_process_value desc NULLS LAST'">order by plan_process_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'match_offset asc NULLS FIRST'">order by match_offset asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'match_offset desc NULLS LAST'">order by match_offset desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'update_time asc NULLS FIRST'">order by update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'update_time desc NULLS LAST'">order by update_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'create_time asc NULLS FIRST'">order by create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'create_time desc NULLS LAST'">order by create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'remark asc NULLS FIRST'">order by remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'remark desc NULLS LAST'">order by remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'create_by asc NULLS FIRST'">order by create_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'create_by desc NULLS LAST'">order by create_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'update_by asc NULLS FIRST'">order by update_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'update_by desc NULLS LAST'">order by update_by desc NULLS LAST</when>
             <otherwise>
                 order by update_time desc NULLS LAST, create_time desc NULLS LAST, template_id desc NULLS LAST
             </otherwise>

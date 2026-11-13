@@ -39,7 +39,27 @@
             </if>
         </where>
         <!-- orderClause 仅由 Service 从固定字段映射和方向白名单生成，禁止直接透传请求。 -->
-        ORDER BY ${orderClause}
+        <choose>
+            <when test="orderClause == 'nick_name ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY nick_name ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'nick_name DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY nick_name DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'event_type ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY event_type ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'event_type DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY event_type DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'login_method ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY login_method ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'login_method DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY login_method DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'ip_address ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY ip_address ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'ip_address DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY ip_address DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'client_info ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY client_info ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'client_info DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY client_info DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'occurred_at ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY occurred_at ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'occurred_at DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY occurred_at DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'status ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY status ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'status DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY status DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'user_name ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY user_name ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'user_name DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY user_name DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'failure_reason ASC NULLS FIRST, audit_id DESC NULLS LAST'">ORDER BY failure_reason ASC NULLS FIRST, audit_id DESC NULLS LAST</when>
+            <when test="orderClause == 'failure_reason DESC NULLS LAST, audit_id DESC NULLS LAST'">ORDER BY failure_reason DESC NULLS LAST, audit_id DESC NULLS LAST</when>
+            <otherwise>ORDER BY occurred_at DESC NULLS LAST, audit_id DESC NULLS LAST</otherwise>
+        </choose>
     </sql>
     <select id="selectList" resultMap="Audit">
         SELECT <include refid="Columns"/> FROM sys_auth_audit

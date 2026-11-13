@@ -1,0 +1,50 @@
+{
+  "static_checks": {
+    "SfImportDictionaryConfirmationService/plain_sha_removed": true,
+    "SfImportDictionaryConfirmationService/instance_key": true,
+    "SfImportDictionaryConfirmationService/uuid_unchanged": true,
+    "SfImportDictionaryConfirmationService/ttl_unchanged": true,
+    "SfImportDictionaryConfirmationService/public_signatures_unchanged": true,
+    "SfPlanImportSyncService/plain_sha_removed": true,
+    "SfPlanImportSyncService/instance_key": true,
+    "SfPlanImportSyncService/uuid_unchanged": true,
+    "SfPlanImportSyncService/ttl_unchanged": true,
+    "SfPlanImportSyncService/public_signatures_unchanged": true,
+    "SfWitnessPointTemplateServiceImpl/plain_sha_removed": true,
+    "SfWitnessPointTemplateServiceImpl/instance_key": true,
+    "SfWitnessPointTemplateServiceImpl/uuid_unchanged": true,
+    "SfWitnessPointTemplateServiceImpl/ttl_unchanged": true,
+    "SfWitnessPointTemplateServiceImpl/public_signatures_unchanged": true,
+    "HrpClient/sign_unchanged": true,
+    "HrpClient/transport_unchanged": true,
+    "HrpClient/snapshot_budget_unchanged": true,
+    "HrpClient/request_key_fixed_length_fingerprint": true
+  },
+  "passed": 19,
+  "total": 19,
+  "new_junit_cases": 14,
+  "junit_cases_executed": 0,
+  "java_syntax_files": 10,
+  "java_syntax_errors": 0,
+  "project_build_executed": false,
+  "java_unit_tests_executed": false,
+  "customer_rescan_executed": false,
+  "frontend_src_files_inspected": 502,
+  "secrets_or_internal_urls_emitted": false,
+  "baseline_preservation": {
+    "sfjzcms": {
+      "baseline_files": 78,
+      "byte_identical_files": 68,
+      "head_unchanged": true
+    },
+    "sfjzcms_ui": {
+      "baseline_files": 12,
+      "byte_identical_files": 12,
+      "head_unchanged": true
+    }
+  },
+  "unexpected_changed_baseline_files": [],
+  "missing_baseline_files": [],
+  "git_diff_check_exit_code": 0,
+  "temporary_java_probe_removed": true
+}

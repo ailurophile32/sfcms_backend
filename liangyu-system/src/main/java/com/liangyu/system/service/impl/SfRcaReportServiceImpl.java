@@ -22,9 +22,7 @@ import com.liangyu.common.utils.file.FileUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.util.TreeMap;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
@@ -2588,15 +2586,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         snapshot.add(instance == null ? null : instance.getCurrentNodeIndex());
         snapshot.add(instance == null ? null : instance.getCurrentNodeRound());
         snapshot.add(canonicalEditSnapshot(form.getJSONObject(section)));
-        try
-        {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(snapshot.toJSONString().getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException exception)
-        {
-            throw new IllegalStateException("当前JVM不支持SHA-256", exception);
-        }
+        return DigestUtils.sha256Hex(snapshot.toJSONString());
     }
 
     /** 响应中的 canEdit 不是业务变更事实；保留数组顺序并递归稳定对象键顺序。 */

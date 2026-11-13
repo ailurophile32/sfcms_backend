@@ -1,0 +1,11 @@
+{
+  "head": "4f13cf1b53f267c361c28527e870ee7ed82e7ee3",
+  "files": {
+    "config/proxy.ts": "4c4e1b718c04722b7941377814be519fa7dae0f3f576cd2f8d003d8f3bd3d23d",
+    "mock/user.ts": "d7df56f29659c36c9db744db0e950512f8bdc0f372c451a9a8f4abce3339a0fa",
+    "src/requestErrorConfig.ts": "a72a176fbb1f1fcf79ea8db0373be50adccb66f628bfb6d18aa6b126140d97ea",
+    "src/services/system/auth.ts": "e9ef1ae4ed137e8137aeacf0000c6442f4e208d868b13f20f5b8ae354adedff7",
+    "dist.tar.gz": "a7622afac5754fa97bd9347a03600b25e4aea8dc1ec08470cd8cb21354ce11c0",
+    "scripts/mock-user-credentials.test.ts": "50163f3503f7cd43adef32a6f2c28d3afeca2507a1af7c7737f36f34a6a500ab"
+  }
+}

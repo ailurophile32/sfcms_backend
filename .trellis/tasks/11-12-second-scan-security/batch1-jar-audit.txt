@@ -1,0 +1,10 @@
+历史记录：对应的配置整改已撤回，本文件不作为当前制品验收依据。
+PASS: application*.yml, META-INF/spring.factories
+application.yml: token.secret
+application-dev.yml: spring.datasource.druid.master.password, spring.datasource.druid.statViewServlet.login-username, spring.datasource.druid.statViewServlet.login-password
+application-localhost.yml: spring.datasource.druid.master.password, spring.datasource.druid.statViewServlet.login-username, spring.datasource.druid.statViewServlet.login-password
+application-release.yml: spring.datasource.druid.master.password, spring.datasource.druid.statViewServlet.login-username, spring.datasource.druid.statViewServlet.login-password, spring.datasource.druid.master.username, sso.nauthm.password, sso.nauthm.app-auth-key
+application-test.yml: spring.datasource.druid.master.password, spring.datasource.druid.statViewServlet.login-username, spring.datasource.druid.statViewServlet.login-password, spring.mail.password
+application-desktop.yml: token.secret, spring.datasource.druid.master.password
+PASS build-environment: SFJ_TOKEN_SECRET, BASE_DB_USERNAME, BASE_DB_PASSWORD, SFJ_PG_PASSWORD, DRUID_LOGIN_USERNAME, DRUID_LOGIN_PASSWORD, SSO_NAUTHM_PASSWORD, SSO_NAUTHM_APP_AUTH_KEY, SFJZ_TEST_MAIL_PASSWORD
+PASS build-environment: application resources and nested libraries

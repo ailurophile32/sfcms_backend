@@ -110,7 +110,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         }
         catch (Exception ex)
         {
-            LOG.warn("流程待办临期字段初始化失败，请执行通知设置升级脚本后重启服务：{}", ex.getMessage());
+            LOG.warn("流程待办临期字段初始化失败，请执行通知设置升级脚本后重启服务，errorType={}", ex.getClass().getSimpleName());
         }
     }
 

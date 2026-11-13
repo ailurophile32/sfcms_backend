@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -22,6 +23,7 @@ import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.*;
 import com.liangyu.system.support.DirectoryLinkSupport;
 
@@ -75,6 +77,24 @@ class DocumentTemplateSecurityTest
         assertThrows(ServiceException.class, () -> service.list("test"));
         assertThrows(ServiceException.class, () -> service.upload("test", upload("业务.docx")));
         assertFalse(Files.exists(profile.resolve("export-templates")));
+    }
+
+    @Test void understatedUploadSizeStopsReadingAndRemovesTemporaryFile() throws Exception
+    {
+        var content = new ByteArrayInputStream(new byte[Math.toIntExact(FileUploadUtils.DEFAULT_MAX_SIZE) + 8192]);
+        var file = new MockMultipartFile("file", "超限模板.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new byte[] { 1 })
+        {
+            @Override public InputStream getInputStream() { return content; }
+        };
+
+        assertEquals(1L, file.getSize());
+        assertThrows(ServiceException.class, () -> service.upload("test", file));
+        assertTrue(content.available() > 0, "实际流超限后必须停止读取，不能等到文档解析时才拒绝");
+        try (var files = Files.list(profile.resolve("export-templates/work-contact")))
+        {
+            assertEquals(0L, files.count());
+        }
     }
 
     @ParameterizedTest @ValueSource(booleans = { true, false })

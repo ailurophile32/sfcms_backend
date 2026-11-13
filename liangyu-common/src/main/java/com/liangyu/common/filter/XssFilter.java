@@ -25,17 +25,27 @@ public class XssFilter implements Filter
      * 排除链接
      */
     public List<String> excludes = new ArrayList<>();
+    private final List<SafePathPattern> excludePatterns = new ArrayList<>();
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException
     {
         String tempExcludes = filterConfig.getInitParameter("excludes");
+        excludes.clear();
+        excludePatterns.clear();
         if (StringUtils.isNotEmpty(tempExcludes))
         {
             String[] urls = tempExcludes.split(",");
+            if (urls.length > 64) throw new ServletException("XSS 排除规则不能超过64条");
             for (String url : urls)
             {
-                excludes.add(url);
+                try
+                {
+                    String pattern = url.trim();
+                    excludePatterns.add(new SafePathPattern(pattern));
+                    excludes.add(pattern);
+                }
+                catch (IllegalArgumentException invalid) { throw new ServletException("XSS 排除规则格式无效"); }
             }
         }
     }
@@ -46,6 +56,11 @@ public class XssFilter implements Filter
     {
         HttpServletRequest req = (HttpServletRequest) request;
         HttpServletResponse resp = (HttpServletResponse) response;
+        if (req.getServletPath() != null && req.getServletPath().length() > SafePathPattern.MAX_PATH_LENGTH)
+        {
+            resp.sendError(HttpServletResponse.SC_REQUEST_URI_TOO_LONG);
+            return;
+        }
         if (handleExcludeURL(req, resp))
         {
             chain.doFilter(request, response);
@@ -64,7 +79,7 @@ public class XssFilter implements Filter
         {
             return true;
         }
-        return StringUtils.matches(url, excludes);
+        return excludePatterns.stream().anyMatch(pattern -> pattern.matches(url));
     }
 
     @Override

@@ -277,6 +277,27 @@ class SfDispatchPlanImportRegressionTest
     }
 
     @Test
+    void previewBindsFileNameContentTitleMenuAndUser() throws Exception
+    {
+        try (MockedStatic<com.liangyu.common.utils.SecurityUtils> security = syncSecurity())
+        {
+            SyncHarness h = syncHarness("T");
+            MockMultipartFile original = syncFile();
+            String token = (String) h.service.preview("dispatch", original, "任意日期", "测试").get("previewToken");
+            MockMultipartFile renamed = new MockMultipartFile("file", "renamed.xlsx", original.getContentType(), original.getBytes());
+            MockMultipartFile changed = new MockMultipartFile("file", original.getOriginalFilename(), original.getContentType(), new byte[] { 9 });
+            assertThrows(ServiceException.class, () -> h.service.confirm("dispatch", renamed, "任意日期", "测试", token, Map.of(), java.util.Set.of()));
+            assertThrows(ServiceException.class, () -> h.service.confirm("dispatch", changed, "任意日期", "测试", token, Map.of(), java.util.Set.of()));
+            assertThrows(ServiceException.class, () -> h.service.confirm("dispatch", original, "任意日期", "其他标题", token, Map.of(), java.util.Set.of()));
+            assertThrows(ServiceException.class, () -> h.service.confirm("component", original, "任意日期", "测试", token, Map.of(), java.util.Set.of()));
+            security.when(com.liangyu.common.utils.SecurityUtils::getUserId).thenReturn(2L);
+            assertThrows(ServiceException.class, () -> h.service.confirm("dispatch", original, "任意日期", "测试", token, Map.of(), java.util.Set.of()));
+            verify(h.dispatch, never()).saveConfirmedImport(anyList(), anyString(), anyString(), anyString(), anyString());
+            verify(h.mapper, never()).lockImports();
+        }
+    }
+
+    @Test
     void missingProcessKeepsAgreementAndProtectsStartedWitness()
     {
         try (MockedStatic<com.liangyu.common.utils.SecurityUtils> security = syncSecurity())

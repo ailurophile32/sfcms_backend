@@ -1,6 +1,7 @@
 package com.liangyu.framework.security;
 
 import java.net.URI;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.time.Duration;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,13 +64,15 @@ public final class AuthCookieUtils
         {
             try
             {
-                URI uri = URI.create(origin);
+                URI uri = HttpEndpointPolicy.httpUri(origin);
                 String host = request.getHeader("Host");
-                // IIS/反代必须保留原 Host；不信任浏览器可填写的 X-Forwarded-Host。
-                return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
-                        && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null
+                if (host == null || host.isBlank() || host.length() > 512) return false;
+                // 反代保留原 Host；不信任请求中的 X-Forwarded-Host，兼容显式默认端口。
+                URI expected = HttpEndpointPolicy.httpUri(uri.getScheme() + "://" + host);
+                return uri.getRawQuery() == null && expected.getRawQuery() == null
                         && (uri.getRawPath() == null || uri.getRawPath().isEmpty())
-                        && uri.getRawAuthority() != null && uri.getRawAuthority().equalsIgnoreCase(host);
+                        && (expected.getRawPath() == null || expected.getRawPath().isEmpty())
+                        && HttpEndpointPolicy.sameOrigin(uri, expected);
             }
             catch (IllegalArgumentException ignored) { return false; }
         }

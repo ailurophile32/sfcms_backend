@@ -17,8 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
-import java.util.HexFormat;
-import java.security.MessageDigest;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -67,6 +65,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 import com.liangyu.system.service.ISysDictTypeService;
 import com.liangyu.system.utils.SfImportDictResolver;
+import com.liangyu.system.utils.ImportConfirmationMac;
 import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
@@ -152,6 +151,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private PlatformTransactionManager transactionManager;
 
     private final Map<String, ImportConfirmation> importConfirmations = new ConcurrentHashMap<>();
+    private final ImportConfirmationMac confirmationMac = new ImportConfirmationMac();
 
     private static final long CONFIRMATION_TTL_MILLIS = 15 * 60 * 1000L;
 
@@ -765,7 +765,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         String digest;
         try
         {
-            digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));
+            digest = confirmationMac.sign("witness-template-file", file.getBytes());
         }
         catch (Exception e)
         {
@@ -777,7 +777,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             ImportConfirmation confirmation = importConfirmations.get(confirmationToken);
             if (confirmation == null || !Objects.equals(userId, confirmation.userId)
-                || !digest.equals(confirmation.digest))
+                || !ImportConfirmationMac.matches(confirmation.digest, digest))
             {
                 throw new ServiceException("导入确认已失效或文件已更换，请重新导入完整文件");
             }

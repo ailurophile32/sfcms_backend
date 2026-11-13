@@ -40,8 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -1108,20 +1107,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private String sha256(String value)
     {
-        try
-        {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte item : digest)
-            {
-                hex.append(String.format("%02x", item));
-            }
-            return hex.toString();
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new IllegalStateException("当前JVM不支持SHA-256", e);
-        }
+        return DigestUtils.sha256Hex(value);
     }
 
     /** 联系号码按普通文本处理，只校验存储容量，供手工录入和导入共用。 */

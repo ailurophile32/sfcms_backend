@@ -224,9 +224,72 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="SfInternalWitnessPlanResult">
         <include refid="selectInternalWitnessPlanListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'p.job_no asc NULLS FIRST'">order by p.job_no asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.job_no desc NULLS LAST'">order by p.job_no desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.capacity_mw asc NULLS FIRST'">order by p.capacity_mw asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.capacity_mw desc NULLS LAST'">order by p.capacity_mw desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.project_name asc NULLS FIRST'">order by p.project_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.project_name desc NULLS LAST'">order by p.project_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.product_type asc NULLS FIRST'">order by p.product_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.product_type desc NULLS LAST'">order by p.product_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_basis asc NULLS FIRST'">order by p.plan_basis asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_basis desc NULLS LAST'">order by p.plan_basis desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.component_name asc NULLS FIRST'">order by p.component_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.component_name desc NULLS LAST'">order by p.component_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_process_value asc NULLS FIRST'">order by p.plan_process_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_process_value desc NULLS LAST'">order by p.plan_process_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.witness_point_value asc NULLS FIRST'">order by p.witness_point_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.witness_point_value desc NULLS LAST'">order by p.witness_point_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.witness_point_type asc NULLS FIRST'">order by p.witness_point_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.witness_point_type desc NULLS LAST'">order by p.witness_point_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.source_point_name asc NULLS FIRST'">order by p.source_point_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.source_point_name desc NULLS LAST'">order by p.source_point_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.planned_witness_date asc NULLS FIRST'">order by p.planned_witness_date asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.planned_witness_date desc NULLS LAST'">order by p.planned_witness_date desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.notice_work_days asc NULLS FIRST'">order by p.notice_work_days asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.notice_work_days desc NULLS LAST'">order by p.notice_work_days desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.notice_date asc NULLS FIRST'">order by p.notice_date asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.notice_date desc NULLS LAST'">order by p.notice_date desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.owner_name asc NULLS FIRST'">order by p.owner_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.owner_name desc NULLS LAST'">order by p.owner_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_status asc NULLS FIRST'">order by p.plan_status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_status desc NULLS LAST'">order by p.plan_status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.source_type asc NULLS FIRST'">order by p.source_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.source_type desc NULLS LAST'">order by p.source_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.is_ab asc NULLS FIRST'">order by p.is_ab asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.is_ab desc NULLS LAST'">order by p.is_ab desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.is_nuclear asc NULLS FIRST'">order by p.is_nuclear asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.is_nuclear desc NULLS LAST'">order by p.is_nuclear desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.work_area_value asc NULLS FIRST'">order by p.work_area_value asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.work_area_value desc NULLS LAST'">order by p.work_area_value desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_finish_date asc NULLS FIRST'">order by p.plan_finish_date asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_finish_date desc NULLS LAST'">order by p.plan_finish_date desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.match_offset asc NULLS FIRST'">order by p.match_offset asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.match_offset desc NULLS LAST'">order by p.match_offset desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.match_status asc NULLS FIRST'">order by p.match_status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.match_status desc NULLS LAST'">order by p.match_status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.serial_no asc NULLS FIRST'">order by p.serial_no asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.serial_no desc NULLS LAST'">order by p.serial_no desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.witness_notice_date asc NULLS FIRST'">order by p.witness_notice_date asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.witness_notice_date desc NULLS LAST'">order by p.witness_notice_date desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.linked_notice_no asc NULLS FIRST'">order by p.linked_notice_no asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.linked_notice_no desc NULLS LAST'">order by p.linked_notice_no desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.linked_work_order_no asc NULLS FIRST'">order by p.linked_work_order_no asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.linked_work_order_no desc NULLS LAST'">order by p.linked_work_order_no desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.reason asc NULLS FIRST'">order by p.reason asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.reason desc NULLS LAST'">order by p.reason desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.online_flow_flag asc NULLS FIRST'">order by p.online_flow_flag asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.online_flow_flag desc NULLS LAST'">order by p.online_flow_flag desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.remark asc NULLS FIRST'">order by p.remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.remark desc NULLS LAST'">order by p.remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.create_by asc NULLS FIRST'">order by p.create_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.create_by desc NULLS LAST'">order by p.create_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.create_time asc NULLS FIRST'">order by p.create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.create_time desc NULLS LAST'">order by p.create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.update_by asc NULLS FIRST'">order by p.update_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.update_by desc NULLS LAST'">order by p.update_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.update_time asc NULLS FIRST'">order by p.update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.update_time desc NULLS LAST'">order by p.update_time desc NULLS LAST</when>
             <otherwise>
                 order by p.plan_id desc NULLS LAST
             </otherwise>
@@ -278,7 +341,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and (p.plan_status is null or p.plan_status != #{completedStatus})
     </select>
 
-    <!-- 单条与整批写入共用原字段、默认值和审计字段条件；prefix 仅由本文件静态指定。 -->
     <sql id="insertPlanColumns">
         source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
             active_key, job_no, capacity_mw, project_name, product_type, plan_basis, component_name,
@@ -289,36 +351,62 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
-            <if test="${prefix}createBy != null and ${prefix}createBy != ''">create_by,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
     </sql>
     <sql id="insertPlanValues">
-        #{${prefix}sourceType}, #{${prefix}sourcePlanId}, #{${prefix}sourceDetailId}, #{${prefix}sourceRowKey}, #{${prefix}templateId}, #{${prefix}workflowInstanceId},
-            #{${prefix}activeKey}, #{${prefix}jobNo}, #{${prefix}capacityMw}, #{${prefix}projectName}, #{${prefix}productType}, #{${prefix}planBasis}, #{${prefix}componentName},
-            #{${prefix}planProcessValue}, #{${prefix}planProcessName},
-            #{${prefix}witnessPointValue}, #{${prefix}witnessPointName}, #{${prefix}witnessPointType}, #{${prefix}sourcePointName},
-            #{${prefix}plannedWitnessDate}, #{${prefix}noticeDays}, #{${prefix}noticeDate}, #{${prefix}ownerUserId}, #{${prefix}ownerName},
-            #{${prefix}planStatus}, #{${prefix}isAb}, #{${prefix}isNuclear}, #{${prefix}workAreaValue}, #{${prefix}workAreaName},
-            #{${prefix}matchOffset}, #{${prefix}onlineFlowFlag}, #{${prefix}responsibleAreaJson},
-            #{${prefix}reason}, #{${prefix}serialNo}, #{${prefix}witnessNoticeDate}, #{${prefix}linkedNoticeNo}, #{${prefix}linkedWorkOrderNo}, #{${prefix}attachmentJson},
-            #{${prefix}matchStatus}, '0', #{${prefix}remark},
-            <if test="${prefix}createBy != null and ${prefix}createBy != ''">#{${prefix}createBy},</if>
+        #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
+            #{activeKey}, #{jobNo}, #{capacityMw}, #{projectName}, #{productType}, #{planBasis}, #{componentName},
+            #{planProcessValue}, #{planProcessName},
+            #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
+            #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
+            #{planStatus}, #{isAb}, #{isNuclear}, #{workAreaValue}, #{workAreaName},
+            #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
+            #{reason}, #{serialNo}, #{witnessNoticeDate}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
+            #{matchStatus}, '0', #{remark},
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
+    </sql>
+    <sql id="insertBatchPlanColumns">
+        source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
+            active_key, job_no, capacity_mw, project_name, product_type, plan_basis, component_name,
+            plan_process_value, plan_process_name,
+            witness_point_value, witness_point_name, witness_point_type, source_point_name,
+            planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
+            plan_status, is_ab, is_nuclear, work_area_value, work_area_name,
+            match_offset, online_flow_flag, responsible_area_json,
+            reason, serial_no, witness_notice_date, linked_notice_no, linked_work_order_no, attachment_json,
+            match_status, del_flag, remark,
+            <if test="plans[0].createBy != null and plans[0].createBy != ''">create_by,</if>
+            create_time, update_time
+    </sql>
+    <sql id="insertBatchPlanValues">
+        #{plan.sourceType}, #{plan.sourcePlanId}, #{plan.sourceDetailId}, #{plan.sourceRowKey}, #{plan.templateId}, #{plan.workflowInstanceId},
+            #{plan.activeKey}, #{plan.jobNo}, #{plan.capacityMw}, #{plan.projectName}, #{plan.productType}, #{plan.planBasis}, #{plan.componentName},
+            #{plan.planProcessValue}, #{plan.planProcessName},
+            #{plan.witnessPointValue}, #{plan.witnessPointName}, #{plan.witnessPointType}, #{plan.sourcePointName},
+            #{plan.plannedWitnessDate}, #{plan.noticeDays}, #{plan.noticeDate}, #{plan.ownerUserId}, #{plan.ownerName},
+            #{plan.planStatus}, #{plan.isAb}, #{plan.isNuclear}, #{plan.workAreaValue}, #{plan.workAreaName},
+            #{plan.matchOffset}, #{plan.onlineFlowFlag}, #{plan.responsibleAreaJson},
+            #{plan.reason}, #{plan.serialNo}, #{plan.witnessNoticeDate}, #{plan.linkedNoticeNo}, #{plan.linkedWorkOrderNo}, #{plan.attachmentJson},
+            #{plan.matchStatus}, '0', #{plan.remark},
+            <if test="plans[0].createBy != null and plans[0].createBy != ''">#{plan.createBy},</if>
             (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
     </sql>
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_internal_witness_plan(
-            <include refid="insertPlanColumns"><property name="prefix" value=""/></include>
+            <include refid="insertPlanColumns"/>
         ) values (
-            <include refid="insertPlanValues"><property name="prefix" value=""/></include>
+            <include refid="insertPlanValues"/>
         )
     </insert>
 
     <select id="insertInternalWitnessPlans" resultMap="SfInternalWitnessPlanResult" affectData="true" flushCache="true">
         insert into sf_internal_witness_plan(
-            <include refid="insertPlanColumns"><property name="prefix" value="plans[0]."/></include>
+            <include refid="insertBatchPlanColumns"/>
         ) values
         <foreach collection="plans" item="plan" separator=",">
-            (<include refid="insertPlanValues"><property name="prefix" value="plan."/></include>)
+            (<include refid="insertBatchPlanValues"/>)
         </foreach>
         returning plan_id, active_key
     </select>

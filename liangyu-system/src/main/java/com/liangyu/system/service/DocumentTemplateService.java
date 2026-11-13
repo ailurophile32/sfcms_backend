@@ -47,6 +47,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
+import com.liangyu.common.utils.file.LimitedStreams;
 import com.liangyu.common.utils.file.SafeFilePaths;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.BusinessDocument;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldDefinition;
@@ -138,7 +139,7 @@ public class DocumentTemplateService
         {
             temporary = Files.createTempFile(directory, ".upload-", ".tmp");
             requireDirectChild(directory, temporary);
-            try (InputStream input = file.getInputStream())
+            try (InputStream input = LimitedStreams.limit(file.getInputStream(), FileUploadUtils.DEFAULT_MAX_SIZE))
             {
                 Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
             }
@@ -1025,12 +1026,7 @@ public class DocumentTemplateService
                     {
                         throw new ServiceException("DOCX 包含过多文件");
                     }
-                    String name = entry.getName().replace('\\', '/');
-                    Path entryPath = Path.of(name).normalize();
-                    if (entryPath.isAbsolute() || name.startsWith("/") || name.contains("../"))
-                    {
-                        throw new ServiceException("DOCX 包含非法路径");
-                    }
+                    String name = SafeFilePaths.zipEntryName(entry.getName());
                     String lowerName = name.toLowerCase(Locale.ROOT);
                     if (lowerName.equals("[content_types].xml")) contentTypes = true;
                     if (lowerName.equals("word/document.xml")) documentXml = true;

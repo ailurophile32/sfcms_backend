@@ -27,8 +27,7 @@ import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -2353,21 +2352,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private String fingerprint(String configJson)
     {
-        try
-        {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(configJson.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte item : hash)
-            {
-                hex.append(String.format("%02x", item));
-            }
-            return hex.toString();
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new ServiceException("生成流程配置指纹失败");
-        }
+        return DigestUtils.sha256Hex(configJson);
     }
 
     @Override

@@ -8,6 +8,8 @@ import com.liangyu.system.utils.NuclearQualityPlanRevision;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.common.utils.file.FileUploadUtils;
+import com.liangyu.common.utils.file.LimitedStreams;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.enums.BusinessTextMode;
@@ -2147,6 +2149,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：请选择工艺 Excel 文件");
         }
+        if (file.getSize() > FileUploadUtils.DEFAULT_MAX_SIZE)
+            throw new ServiceException("导入失败：文件大小不能超过10MB");
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
         if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls") && !fileName.endsWith(".csv"))
         {
@@ -2160,6 +2164,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：请选择广核质量计划模板文件");
         }
+        if (file.getSize() > FileUploadUtils.DEFAULT_MAX_SIZE)
+            throw new ServiceException("导入失败：文件大小不能超过10MB");
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
         if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls") && !fileName.endsWith(".csv")
                 && !fileName.endsWith(".doc") && !fileName.endsWith(".docx"))
@@ -2174,6 +2180,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：请选择中核质量计划 Word 模板文件");
         }
+        if (file.getSize() > FileUploadUtils.DEFAULT_MAX_SIZE)
+            throw new ServiceException("导入失败：文件大小不能超过10MB");
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
         if (!fileName.endsWith(".doc") && !fileName.endsWith(".docx"))
         {
@@ -3074,7 +3082,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONArray readWorkbookRows(MultipartFile file, Integer templateType) throws Exception
     {
-        try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
+        try (InputStream inputStream = LimitedStreams.limit(file.getInputStream(), FileUploadUtils.DEFAULT_MAX_SIZE); Workbook workbook = WorkbookFactory.create(inputStream))
         {
             Sheet sheet = workbook.getSheetAt(0);
             Map<String, Integer> header = findImportHeader(sheet, templateType);
@@ -3084,39 +3092,29 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONArray readCsvRows(MultipartFile file, Integer templateType) throws Exception
     {
-        List<String[]> lines = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8)))
+        Map<String, Integer> header = new HashMap<>();
+        boolean headerFound = false;
+        JSONArray rows = new JSONArray();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                LimitedStreams.limit(file.getInputStream(), FileUploadUtils.DEFAULT_MAX_SIZE), StandardCharsets.UTF_8)))
         {
             String line;
+            int lineNumber = 0;
             while ((line = reader.readLine()) != null)
             {
-                lines.add(splitCsvLine(line));
+                String[] cells = splitCsvLine(line);
+                if (!headerFound)
+                {
+                    if (lineNumber++ >= 20) throw new ServiceException("导入失败：未找到工序明细表头");
+                    header = findHeader(cells, templateType);
+                    headerFound = isImportHeaderValid(header, templateType);
+                    continue;
+                }
+                JSONObject row = buildImportRow(cells, header, templateType);
+                if (!isImportRowBlank(row, templateType)) rows.add(row);
             }
         }
-        Map<String, Integer> header = new HashMap<>();
-        int headerRow = -1;
-        for (int i = 0; i < Math.min(lines.size(), 20); i++)
-        {
-            header = findHeader(lines.get(i), templateType);
-            if (isImportHeaderValid(header, templateType))
-            {
-                headerRow = i;
-                break;
-            }
-        }
-        if (headerRow < 0)
-        {
-            throw new ServiceException("导入失败：未找到工序明细表头");
-        }
-        JSONArray rows = new JSONArray();
-        for (int i = headerRow + 1; i < lines.size(); i++)
-        {
-            JSONObject row = buildImportRow(lines.get(i), header, templateType);
-            if (!isImportRowBlank(row, templateType))
-            {
-                rows.add(row);
-            }
-        }
+        if (!headerFound) throw new ServiceException("导入失败：未找到工序明细表头");
         return rows;
     }
 

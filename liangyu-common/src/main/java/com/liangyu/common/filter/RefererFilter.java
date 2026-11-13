@@ -2,6 +2,7 @@ package com.liangyu.common.filter;
 
 import java.io.IOException;
 import java.net.URI;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.util.Arrays;
 import java.util.List;
 import jakarta.servlet.Filter;
@@ -75,9 +76,9 @@ public class RefererFilter implements Filter
     {
         try
         {
-            URI actual = URI.create(referer);
+            URI actual = HttpEndpointPolicy.httpUri(referer);
             boolean hasScheme = domain.contains("://");
-            URI expected = URI.create(hasScheme ? domain : "//" + domain);
+            URI expected = HttpEndpointPolicy.httpUri(hasScheme ? domain : actual.getScheme() + "://" + domain);
             String scheme = actual.getScheme();
             if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                     || actual.getHost() == null || expected.getHost() == null

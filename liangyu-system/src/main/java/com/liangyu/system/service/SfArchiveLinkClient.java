@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.LogSanitizer;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -22,6 +23,8 @@ public class SfArchiveLinkClient
 
     @Value("${archive.generateLinkUrl:http://10.16.88.214:8080/fm2/api/open/bom/generateLink}")
     private String generateLinkUrl;
+    @Value("${archive.allowed-origins:http://10.16.88.214:8080}")
+    private String allowedOrigins = "http://10.16.88.214:8080";
     @Value("${archive.connect-timeout-ms:5000}")
     private int connectTimeout;
     @Value("${archive.read-timeout-ms:10000}")
@@ -40,7 +43,8 @@ public class SfArchiveLinkClient
             // 分别编码参数，保留编号中的 +、&、/ 等字符含义。
             String query = "account=" + URLEncoder.encode(account, StandardCharsets.UTF_8)
                     + "&msCode=" + URLEncoder.encode(msCode, StandardCharsets.UTF_8);
-            URI uri = URI.create(generateLinkUrl + (generateLinkUrl.contains("?") ? "&" : "?") + query);
+            URI uri = HttpEndpointPolicy.requireAllowed(
+                    generateLinkUrl + (generateLinkUrl.contains("?") ? "&" : "?") + query, allowedOrigins);
             connection = (HttpURLConnection) uri.toURL().openConnection();
             connection.setRequestMethod("GET");
             connection.setInstanceFollowRedirects(false);
@@ -90,7 +94,7 @@ public class SfArchiveLinkClient
     {
         try
         {
-            URI uri = URI.create(generateLinkUrl);
+            URI uri = HttpEndpointPolicy.requireAllowed(generateLinkUrl, allowedOrigins);
             if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                     || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
                     || uri.getPort() < -1 || uri.getPort() == 0 || uri.getPort() > 65535)

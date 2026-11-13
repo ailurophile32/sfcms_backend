@@ -38,6 +38,15 @@ public final class SafeFilePaths
         return relative;
     }
 
+    /** ZIP 路径遵循统一相对路径规则；目录条目允许一个结尾斜杠。 */
+    public static String zipEntryName(String name)
+    {
+        if (name == null) throw denied();
+        String value = name.replace('\\', '/');
+        if (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        return relative(value);
+    }
+
     /** 解析已有正规文件，并逐层检查实际路径仍在根目录内。 */
     public static Path existingFile(Path root, String name) throws IOException
     {
@@ -130,7 +139,14 @@ public final class SafeFilePaths
         {
             current = current.resolve(part);
             if (createParents && !current.equals(target)
-                    && !Files.exists(current, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(current);
+                    && !Files.exists(current, LinkOption.NOFOLLOW_LINKS))
+            {
+                try { Files.createDirectory(current); }
+                catch (java.nio.file.FileAlreadyExistsException concurrentCreation)
+                {
+                    if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) throw denied();
+                }
+            }
             if (Files.isSymbolicLink(current)) throw denied();
             if (Files.exists(current, LinkOption.NOFOLLOW_LINKS))
             {

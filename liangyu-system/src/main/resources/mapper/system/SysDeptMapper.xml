@@ -56,7 +56,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			AND status = #{status}
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by d.parent_id, d.order_num
     </select>
 
@@ -176,4 +177,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		update sys_dept set del_flag = CAST(dept_id AS text) where dept_id = #{deptId} and del_flag = '0'
 	</delete>
 
+    <sql id="boundDataScope">
+        <if test="_scope != null and !_scope.unrestricted">
+            AND (1 = 0
+                <if test="_scope.customRoleIds.size() > 0">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_role_dept WHERE role_id IN
+                        <foreach collection="_scope.customRoleIds" item="scopeRoleId" open="(" separator="," close=")">#{scopeRoleId}</foreach>)
+                </if>
+                <if test="_scope.department and _scope.deptId != null">OR d.dept_id = #{_scope.deptId}</if>
+                <if test="_scope.departmentTree and _scope.deptId != null">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{_scope.deptId}
+                        OR CAST(#{_scope.deptId} AS text) = ANY(string_to_array(ancestors, ',')))
+                </if>
+            )
+        </if>
+    </sql>
 </mapper>

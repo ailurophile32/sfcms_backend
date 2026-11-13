@@ -89,7 +89,7 @@ public class ReflectUtils
         }
         catch (IllegalAccessException e)
         {
-            logger.error("不可能抛出的异常{}", e.getMessage());
+            logger.error("不可能抛出的异常{}", e.getClass().getSimpleName());
         }
         return result;
     }
@@ -112,7 +112,7 @@ public class ReflectUtils
         }
         catch (IllegalAccessException e)
         {
-            logger.error("不可能抛出的异常: {}", e.getMessage());
+            logger.error("不可能抛出的异常: {}", e.getClass().getSimpleName());
         }
     }
 

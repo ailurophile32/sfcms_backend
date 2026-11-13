@@ -41,10 +41,12 @@ class HttpUtilsTransportSecurityTest
         server.setExecutor(executor);
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
+        new HttpUtils().configureAllowedOrigins(base);
     }
 
     @AfterEach void close()
     {
+        new HttpUtils().configureAllowedOrigins("https://whois.pconline.com.cn");
         server.stop(0);
         executor.shutdownNow();
     }
@@ -107,6 +109,23 @@ class HttpUtilsTransportSecurityTest
         assertEquals("", HttpUtils.sendPost(url, ""));
     }
 
+    @Test void redirectsAndUnapprovedTargetsNeverReceiveRequests()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/destination", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().set("Location", base + "/destination");
+            exchange.sendResponseHeaders(302, -1); exchange.close();
+        });
+        assertEquals("", HttpUtils.sendGet(base + "/redirect"));
+        assertEquals("", HttpUtils.sendPost(base + "/redirect", "x=1"));
+        assertEquals("", HttpUtils.sendGet(base.replace("http://", "http://user:secret@") + "/destination"));
+        assertEquals("", HttpUtils.sendGet(base + "/destination#fragment"));
+        new HttpUtils().configureAllowedOrigins("https://whois.pconline.com.cn");
+        assertEquals("", HttpUtils.sendGet(base + "/destination"));
+        assertEquals(0, hits.get());
+    }
+
     @Test @Timeout(40)
     void sslUsesDefaultTrustAndHostnameVerification() throws Exception
     {
@@ -142,6 +161,8 @@ class HttpUtilsTransportSecurityTest
             try (var output = exchange.getResponseBody()) { output.write(bytes); }
         });
         https.start();
+        new HttpUtils().configureAllowedOrigins(base + ",https://localhost:" + https.getAddress().getPort()
+                + ",https://127.0.0.1:" + https.getAddress().getPort());
         var originalFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
         var originalVerifier = HttpsURLConnection.getDefaultHostnameVerifier();
         try

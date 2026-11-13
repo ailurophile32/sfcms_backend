@@ -104,9 +104,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectDictTypeList" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'd.dict_id asc NULLS FIRST'">order by d.dict_id asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.dict_id desc NULLS LAST'">order by d.dict_id desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.menu_id asc NULLS FIRST'">order by d.menu_id asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.menu_id desc NULLS LAST'">order by d.menu_id desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'm.menu_name asc NULLS FIRST'">order by m.menu_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'm.menu_name desc NULLS LAST'">order by m.menu_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.dict_name asc NULLS FIRST'">order by d.dict_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.dict_name desc NULLS LAST'">order by d.dict_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.dict_type asc NULLS FIRST'">order by d.dict_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.dict_type desc NULLS LAST'">order by d.dict_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'ref_pages asc NULLS FIRST'">order by ref_pages asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'ref_pages desc NULLS LAST'">order by ref_pages desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'data_count asc NULLS FIRST'">order by data_count asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'data_count desc NULLS LAST'">order by data_count desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'enabled_data_count asc NULLS FIRST'">order by enabled_data_count asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'enabled_data_count desc NULLS LAST'">order by enabled_data_count desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.status asc NULLS FIRST'">order by d.status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.status desc NULLS LAST'">order by d.status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.remark asc NULLS FIRST'">order by d.remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.remark desc NULLS LAST'">order by d.remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.create_by asc NULLS FIRST'">order by d.create_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.create_by desc NULLS LAST'">order by d.create_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.update_by asc NULLS FIRST'">order by d.update_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.update_by desc NULLS LAST'">order by d.update_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.create_time asc NULLS FIRST'">order by d.create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.create_time desc NULLS LAST'">order by d.create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'd.update_time asc NULLS FIRST'">order by d.update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'd.update_time desc NULLS LAST'">order by d.update_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'data_count asc NULLS FIRST, enabled_data_count asc NULLS FIRST'">order by data_count asc NULLS FIRST, enabled_data_count asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'data_count desc NULLS LAST, enabled_data_count desc NULLS LAST'">order by data_count desc NULLS LAST, enabled_data_count desc NULLS LAST</when>
             <otherwise>
                 order by d.dict_id desc NULLS LAST
             </otherwise>

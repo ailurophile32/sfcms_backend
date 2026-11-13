@@ -35,6 +35,7 @@ class SfArchiveLinkClientSecurityTest
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
         client = new SfArchiveLinkClient();
+        ReflectionTestUtils.setField(client, "allowedOrigins", base);
         ReflectionTestUtils.setField(client, "generateLinkUrl", base + "/generate?source=1");
         ReflectionTestUtils.setField(client, "connectTimeout", 5000);
         ReflectionTestUtils.setField(client, "readTimeout", 10000);
@@ -119,6 +120,15 @@ class SfArchiveLinkClientSecurityTest
         ServiceException error = assertThrows(ServiceException.class, () -> client.generateLink("tester", "A"));
         assertEquals("档案系统响应超时，请稍后重试", error.getMessage());
         assertTrue((System.nanoTime() - started) / 1_000_000 < 2400);
+    }
+
+    @Test void unapprovedOriginIsRejectedBeforeNetworkAccess()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/generate", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        ReflectionTestUtils.setField(client, "allowedOrigins", "http://127.0.0.1:1");
+        assertThrows(ServiceException.class, () -> client.generateLink("tester", "A"));
+        assertEquals(0, hits.get());
     }
 
     @Test void businessErrorMessagesRemainUsable()
