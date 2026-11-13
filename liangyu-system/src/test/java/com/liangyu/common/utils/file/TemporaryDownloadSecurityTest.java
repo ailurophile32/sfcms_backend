@@ -32,6 +32,7 @@ import com.liangyu.common.utils.poi.ExcelSheet;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.common.utils.spring.SpringUtils;
 
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class TemporaryDownloadSecurityTest
 {
     @TempDir Path profile;

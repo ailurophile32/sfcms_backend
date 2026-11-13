@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 使用真实 BoundSql 和 H2 内存数据验证项目去重、分页及计划精确过滤，不连接业务库。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessNuclearProjectOptionsTest
 {
     private Configuration configuration;

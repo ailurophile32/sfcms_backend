@@ -34,6 +34,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 
 /** 调度导入回归：通过公开入口验证字典匹配、错误提示与日志长度，不连接业务数据库。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfDispatchPlanImportRegressionTest
 {
     private SfDispatchPlanServiceImpl service;

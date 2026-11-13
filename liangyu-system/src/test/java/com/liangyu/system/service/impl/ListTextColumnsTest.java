@@ -23,6 +23,7 @@ import com.liangyu.system.mapper.SysDictDataMapper;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
 
 /** 非 JSON 列回归：验证菜单查询、编码标签及新增文本列的真实 Excel 输出，不写业务数据库。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class ListTextColumnsTest
 {
     @Test

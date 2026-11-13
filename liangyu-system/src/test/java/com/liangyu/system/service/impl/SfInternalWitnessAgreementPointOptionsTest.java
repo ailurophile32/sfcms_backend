@@ -68,6 +68,7 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
  * 输出：逐计划明细候选、稳定来源键及失效候选错误。
  * 约束：不连接数据库，仅验证 Service 层的查询与匹配编排。
  */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessAgreementPointOptionsTest
 {
     private static final int TEMPLATE_COUNT = 50;

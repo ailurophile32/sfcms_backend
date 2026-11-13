@@ -27,7 +27,7 @@ import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import java.nio.charset.StandardCharsets;
-import org.apache.commons.codec.digest.DigestUtils;
+import com.liangyu.common.utils.security.BusinessIntegrity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -2352,7 +2352,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private String fingerprint(String configJson)
     {
-        return DigestUtils.sha256Hex(configJson);
+        return BusinessIntegrity.sign("workflow-runtime-v1", configJson);
     }
 
     @Override

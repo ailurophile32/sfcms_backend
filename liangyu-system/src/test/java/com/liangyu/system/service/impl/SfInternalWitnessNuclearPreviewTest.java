@@ -22,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 核电第二步候选、选择重建和版本批量补齐回归；不连接数据库、不启动 Spring。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessNuclearPreviewTest
 {
     private SfInternalWitnessPlanServiceImpl service;

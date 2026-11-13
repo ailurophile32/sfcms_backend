@@ -39,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 核电候选来源、业主备注及创建前重校验回归；仅使用 Mapper 替身，不连接数据库。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessNuclearPointOptionsTest
 {
     private SfInternalWitnessPlanServiceImpl service;

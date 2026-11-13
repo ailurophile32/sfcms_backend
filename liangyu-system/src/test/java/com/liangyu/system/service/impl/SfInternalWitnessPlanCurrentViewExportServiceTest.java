@@ -49,6 +49,7 @@ import com.liangyu.system.service.ISysTableColumnPreferenceService;
  * 输出：按视图列顺序生成的工作簿或非法列校验错误。
  * 约束：不改变固定完整导出的既有列契约。
  */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessPlanCurrentViewExportServiceTest
 {
     private SfInternalWitnessPlanServiceImpl service;

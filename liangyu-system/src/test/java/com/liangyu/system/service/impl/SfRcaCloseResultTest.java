@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** 关闭结果元数据、历史回显兼容及绕过前端的暂存/关闭校验回归。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfRcaCloseResultTest
 {
     @Test

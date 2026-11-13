@@ -95,6 +95,7 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
  * 输出：生成的联系单编号和新增持久化调用。
  * 约束：不连接数据库；项目有效性与编号生成通过服务依赖模拟。
  */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfWorkContactServiceImplTest
 {
     @TempDir

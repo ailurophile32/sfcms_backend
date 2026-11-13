@@ -43,6 +43,7 @@ import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContex
  * 输出：按屏幕顺序生成的 Excel 表头、展示值和明确失败信息。
  * 约束：不连接数据库，不改变原15列业务完整导出契约。
  */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfSupervisionAgreementCurrentViewExportServiceTest
 {
     private SfSupervisionAgreementServiceImpl service;

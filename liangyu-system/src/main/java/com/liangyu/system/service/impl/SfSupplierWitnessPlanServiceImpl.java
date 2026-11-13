@@ -40,7 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import org.apache.commons.codec.digest.DigestUtils;
+import com.liangyu.common.utils.security.BusinessIntegrity;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -1091,7 +1091,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     {
         String raw = String.join("\u001f", normalizeKeyPart(plan.getJobNo()), normalizeKeyPart(plan.getPlanProcess()),
                 normalizeKeyPart(plan.getComponentName()), normalizeKeyPart(plan.getWitnessPoint()));
-        return sha256(raw);
+        return BusinessIntegrity.planKey("supplier-plan-key-v1", raw);
     }
 
     private String normalizeKeyPart(String value)
@@ -1102,12 +1102,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private String saltedActiveKey(SfSupplierWitnessPlan plan)
     {
-        return sha256(activeKey(plan) + "\u001f" + UUID.randomUUID());
-    }
-
-    private String sha256(String value)
-    {
-        return DigestUtils.sha256Hex(value);
+        return BusinessIntegrity.planKey("supplier-plan-confirmed-duplicate-v1", activeKey(plan), UUID.randomUUID().toString());
     }
 
     /** 联系号码按普通文本处理，只校验存储容量，供手工录入和导入共用。 */

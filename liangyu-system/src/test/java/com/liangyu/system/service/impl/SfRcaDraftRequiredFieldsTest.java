@@ -49,6 +49,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfRcaDraftRequiredFieldsTest
 {
     /** 改名只替换前缀：预览不耗号，实际分配沿用原规则计数和不重置周期。 */
