@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liangyu.system.mapper.SysWorkflowTaskMapper">
+    <select id="existsWorkflowSupplementParticipant" resultType="boolean">
+        select exists (
+            select 1 from sys_workflow_instance i
+            where i.form_key = #{formKey} and i.del_flag = '0'
+              and exists (
+                select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
+                where node-&gt;'sectionKeys' @&gt; '["cust_attend"]'::jsonb
+                  and node-&gt;'supplementUserIds' @&gt; jsonb_build_array(cast(#{userId} as bigint))
+              )
+        )
+    </select>
     <resultMap type="com.liangyu.system.domain.SysWorkflowTask" id="SysWorkflowTaskResult">
         <id property="taskId" column="task_id"/>
         <result property="instanceId" column="instance_id"/>
@@ -87,6 +98,7 @@
     <!-- 铃铛中流程任务的展示文案；邮件登记（SysMailMapper）也引用它作为事项摘要，保证两边一致。
          要求外层别名为 base，且提供 rcaFormKey、ccNoticeRecordType、taskRecordType、internalWitnessPlanFormKey 参数。 -->
     <sql id="taskNoticeContent">
+               <bind name="witnessSupplementFormKey" value="@com.liangyu.system.enums.BusinessFormKey@WITNESS_NOTICE.code()"/>
                <!-- RCA 协填和质量放行附件协作用通知型记录承载字段权限，入口按待办展示。 -->
                case when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'analysisFill'
@@ -94,6 +106,9 @@
                     when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'measureFill'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「纠正措施」' AS text))
+                    when base.form_key = #{witnessSupplementFormKey}
+                         and base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「项目经理意见及附件」' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请上传「' AS text) || CAST(case when base.node_code = 'APPROVAL_CLOSE' then '放行单附件'
                                      else '监装确认附件' end AS text) || CAST('」' AS text))

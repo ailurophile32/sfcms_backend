@@ -31,7 +31,14 @@ public class SfWitnessMaterialService
     /** 上传原件及预览副本，返回待随通知暂存的回执；不修改通知版本。 */
     public JSONObject upload(Long noticeId, Long userId, String username, MultipartFile file)
     {
-        if (file == null || file.isEmpty()) throw new ServiceException("请选择现场资料文件");
+        return upload(noticeId, userId, username, file, SITE_SECTION);
+    }
+
+    /** 专用补充分区复用签名回执，禁止客户端直接拼接已上传文件地址。 */
+    public JSONObject upload(Long noticeId, Long userId, String username, MultipartFile file, String section)
+    {
+        boolean supplement = com.liangyu.system.utils.WitnessNoticeSupplementSupport.SECTION.equals(section);
+        if (file == null || file.isEmpty()) throw new ServiceException(supplement ? "请选择补充附件文件" : "请选择现场资料文件");
         try
         {
             var uploaded = FileUploadUtils.uploadOriginalNameWithPreview(uploadDirectory(),
@@ -43,14 +50,14 @@ public class SfWitnessMaterialService
             value.put("previewFileName", uploaded.getPreviewFileName());
             value.put("url", uploaded.getFileName());
             value.put("size", file.getSize());
-            value.put("sectionKey", SITE_SECTION);
+            value.put("sectionKey", section);
             value.put("uploadBy", username);
             value.put("uploadTime", Instant.now().toString());
             return issueReceipt(noticeId, userId, value);
         }
         catch (Exception e)
         {
-            throw new ServiceException("现场资料上传失败：" + e.getMessage());
+            throw new ServiceException((supplement ? "补充附件上传失败：" : "现场资料上传失败：") + e.getMessage());
         }
     }
 

@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.github.pagehelper.PageHelper;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
@@ -21,6 +22,7 @@ import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
+import com.liangyu.system.utils.WitnessNoticeSupplementSupport;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -181,6 +183,32 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     @Override
     public boolean hasWorkflowViewPermission(Integer formKey, Long userId)
     {
+        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && userId != null
+                && workflowTaskMapper.existsWorkflowSupplementParticipant(formKey, userId)) return true;
+        return hasStandardWorkflowViewPermission(formKey, userId);
+    }
+
+    @Override
+    public boolean isWitnessSupplementOnlyViewer(Long userId)
+    {
+        if (userId == null || SecurityUtils.isAdmin(userId)) return false;
+        // Controller 已启动业务分页；权限 SQL 不能消耗它或继承 n.* 的业务排序别名。
+        var page = PageHelper.getLocalPage();
+        PageHelper.clearPage();
+        try
+        {
+            Set<String> rolePermissions = menuService.selectMenuPermsByUserId(userId);
+            if (rolePermissions != null && SecurityUtils.hasPermi(rolePermissions, "planManagement:witnessNotice:query")) return false;
+            return !hasStandardWorkflowViewPermission(BusinessFormKey.WITNESS_NOTICE.code(), userId);
+        }
+        finally
+        {
+            if (page != null) PageHelper.setLocalPage(page);
+        }
+    }
+
+    private boolean hasStandardWorkflowViewPermission(Integer formKey, Long userId)
+    {
         if (userId == null)
         {
             return false;
@@ -308,6 +336,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         snapshot.viewFormKeys.addAll(safeFormKeys(workflowTaskMapper.selectWorkflowParticipantFormKeys(
                 userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE)));
         snapshot.viewFormKeys.addAll(safeFormKeys(workflowMessageMapper.selectWorkflowMessageRecipientFormKeys(userId)));
+        if (workflowTaskMapper.existsWorkflowSupplementParticipant(BusinessFormKey.WITNESS_NOTICE.code(), userId))
+            snapshot.viewFormKeys.add(BusinessFormKey.WITNESS_NOTICE.code());
         snapshot.actionFormKeys.addAll(safeFormKeys(workflowTaskMapper.selectPendingWorkflowAssigneeFormKeys(
                 userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode())));
         if (snapshot.actionFormKeys.contains(BusinessFormKey.INTERNAL_WITNESS_PLAN.code())
@@ -391,6 +421,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                 return;
             }
             JSONArray nodes = readConfigNodes(config.getConfigJson());
+            if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
+                snapshot.viewFormKeys.add(formKey);
             if (containsConfiguredAssignee(nodes, userId))
             {
                 snapshot.viewFormKeys.add(formKey);
@@ -429,6 +461,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             return false;
         }
         JSONArray nodes = readConfigNodes(publishedSnapshot.getConfigSnapshot());
+        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
+            snapshot.viewFormKeys.add(formKey);
         if (containsPublishedAssignee(nodes, userId))
         {
             snapshot.viewFormKeys.add(formKey);

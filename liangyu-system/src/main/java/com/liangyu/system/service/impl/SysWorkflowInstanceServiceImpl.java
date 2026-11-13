@@ -4,6 +4,7 @@ import com.liangyu.system.enums.WorkflowMessageHandleStatus;
 import com.liangyu.common.core.domain.model.LoginUser;
 
 import com.liangyu.system.utils.WorkflowNodeActions;
+import com.liangyu.system.utils.WitnessNoticeSupplementSupport;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONException;
@@ -1393,6 +1394,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 : requireQualityReleaseDirectEnd(instance, nodes, currentNodeIndex, directEndNodeIndex);
         boolean consumeRollbackContext = rollbackContext != null
                 && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex");
+        finishWitnessSupplementTasks(instance, updateBy);
         if (nextIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nextIndex)))
         {
             if (additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())
@@ -4706,6 +4708,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void createCcNotificationTasks(SysWorkflowInstance instance, JSONObject node, int nodeIndex,
             Integer nodeRound, WorkflowCcTiming timing)
     {
+        // 独立协作待办不受抄送开关控制，所有进入路径（含退回重办）共用此入口。
+        if (timing == WorkflowCcTiming.NODE_ENTERED) createWitnessSupplementTasks(instance, node);
         WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
         if ((nodeType != WorkflowNodeType.FILL && nodeType != WorkflowNodeType.APPROVAL)
                 || !isEnabled(node.get("ccEnabled")))
@@ -4776,6 +4780,58 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             insertWorkflowTasks(tasks);
         }
     }
+    private void createWitnessSupplementTasks(SysWorkflowInstance instance, JSONObject node)
+    {
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+                || !WitnessNoticeSupplementSupport.isActive(instance)) return;
+        JSONArray ids = node.getJSONArray("supplementUserIds");
+        if (ids == null || ids.isEmpty()) return;
+        Set<Long> requested = normalizePositiveIds(ids.toJavaList(Long.class));
+        for (SysWorkflowTask old : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
+            if (WitnessNoticeSupplementSupport.TASK_ACTION.equals(old.getActionCode()))
+                requested.remove(old.getAssigneeUserId());
+        if (requested.isEmpty()) return;
+        List<SysWorkflowTask> tasks = new ArrayList<>();
+        // 补充人员后来停用时不阻断主流程；只为当前有效的冻结名单成员创建待办。
+        for (SysUser user : selectWorkflowAssigneeUsers(new ArrayList<>(requested)))
+        {
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setInstanceId(instance.getInstanceId());
+            task.setRecordType(RECORD_TYPE_CC_NOTICE);
+            task.setNodeRound(instance.getCurrentNodeRound());
+            task.setNodeIndex(instance.getCurrentNodeIndex());
+            task.setNodeCode(instance.getCurrentNodeCode());
+            task.setNodeName(instance.getCurrentNodeName());
+            task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
+            task.setAssigneeUserId(user.getUserId());
+            task.setAssigneeUserName(userDisplayName(user));
+            task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setActionCode(WitnessNoticeSupplementSupport.TASK_ACTION);
+            task.setFormKey(instance.getFormKey());
+            task.setNoticeEnabled(1);
+            applyTaskDeadline(task, emptyTaskDeadline(new Date()));
+            task.setRemark(WitnessNoticeSupplementSupport.TASK_REMARK);
+            task.setDelFlag(DEL_FLAG_NORMAL);
+            tasks.add(task);
+        }
+        if (!tasks.isEmpty()) insertWorkflowTasks(tasks);
+    }
+
+    /** 只有主节点真正通过才办结补充待办；暂存、上传以及未完成会签均不办结。 */
+    private void finishWitnessSupplementTasks(SysWorkflowInstance instance, String updateBy)
+    {
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+                || !WitnessNoticeSupplementSupport.isActive(instance)) return;
+        for (SysWorkflowTask task : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
+        {
+            if (!WitnessNoticeSupplementSupport.TASK_ACTION.equals(task.getActionCode())
+                    || !Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())) continue;
+            task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+            task.setUpdateBy(updateBy);
+            persistWorkflowTask(task);
+        }
+    }
+
     /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与临期/逾期索引查询。 */
     private WorkflowTaskDeadline resolveTaskDeadline(JSONObject node, Date notifyTime)
     {

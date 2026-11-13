@@ -7,6 +7,9 @@ import java.util.Set;
 /** Grants workflow participants and communication recipients the minimum dynamic menu permissions they need. */
 public interface IWorkflowDynamicPermissionService
 {
+    /** 仅因见证通知补充身份获得查看入口时，业务查询须限制到冻结名单命中的单据。 */
+    boolean isWitnessSupplementOnlyViewer(Long userId);
+
     /** Returns extra permission strings granted by published workflow snapshots. */
     Set<String> selectDynamicPermissions(Long userId);
 

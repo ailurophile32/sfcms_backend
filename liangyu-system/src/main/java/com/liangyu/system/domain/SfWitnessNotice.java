@@ -124,12 +124,18 @@ public class SfWitnessNotice extends BaseEntity
 
     @Excel(name = "是否核电")
     private String isNuclearLabel;
+    /** 兼容字段，业务值只由 productType 派生；作为列表入参时仍表示核电筛选。 */
     private Integer isNuclear;
 
+    /** 兼容字段，业务值只由 categoryType 派生，不作为来源计划身份。 */
     private Integer supplierWitness;
     private String supplierContact;
     private String supplierPhone;
     private String customerAttendJson;
+    /** 本次明确编辑的项目经理意见补丁；缺省时保留数据库最新值，不落独立列。 */
+    private JSONObject projectManagerSupplement;
+    /** 补充分区权限独立于 canOperate，不授予任何流程动作。 */
+    private Boolean canEditProjectManagerSupplement;
     private String internalAttendJson;
 
     @JsonDeserialize(using = FlexibleDateDeserializer.class)

@@ -98,7 +98,7 @@ public final class WorkflowBusinessFormAudit
     {
         JSONObject view = fields(notice, "categoryType", "productType", "jobNo", "projectName", "planBasis",
                 "componentName", "supplierName", "planProcess", "witnessPoint", "plannedWitnessDate", "witnessDate",
-                "noticeDays", "noticeDate", "workArea", "serialNo", "isAb", "matchOffset", "isNuclear",
+                "noticeDays", "noticeDate", "workArea", "serialNo", "isAb", "matchOffset",
                 "supplierContact", "supplierPhone", "customerAttendDate", "witnessResult", "witnessStatus", "isOverPoint", "remark");
         view.put("form", parsed(notice.getFormJson()));
         view.put("customerAttend", attendance(notice.getCustomerAttendJson()));
@@ -183,7 +183,7 @@ public final class WorkflowBusinessFormAudit
                 "jobNo:工号", "projectName:项目名称", "planBasis:计划依据", "componentName:见证部件", "supplierName:供方名称",
                 "planProcess:作业工序", "witnessPoint:见证点", "plannedWitnessDate:计划见证日期", "witnessDate:见证日期",
                 "noticeDays:提前通知天数", "noticeDate:通知日期", "workArea:发起通知处室或工区", "serialNo:序号",
-                "isAb:是否AB类", "matchOffset:匹配偏移", "isNuclear:是否核电", "supplierContact:供方联系人",
+                "isAb:是否AB类", "matchOffset:匹配偏移", "supplierContact:供方联系人",
                 "supplierPhone:供方联系电话", "customerAttendDate:客户出席计划日期", "witnessResult:见证结论", "witnessStatus:见证状态", "isOverPoint:是否越点", "remark:备注",
                 "form:通知信息", "customerAttend:客户出席安排", "internalAttend:内部出席安排", "execution:见证执行", "audit:审核关闭");
         labels(rules, "form.", "witnessLocation:见证地点", "onsiteContacts:现场联系人", "mqcpNo:MQCP序号", "contactPhone:手机号",
@@ -195,6 +195,7 @@ public final class WorkflowBusinessFormAudit
             people(rules, prefix + "attendees");
             rules.format(prefix + "participate", optionLabel(SfWitnessNoticeParticipation.options()));
         }
+        rules.label("customerAttend.projectManagerOpinion", "项目经理意见");
         labels(rules, "execution.", "detail:见证详细情况", "witnessResult:见证结论", "personnel:见证人员", "executionDate:见证日期");
         people(rules, "execution.personnel");
         attachments(rules, "execution.gaugeReports", "量具报告");
@@ -206,8 +207,9 @@ public final class WorkflowBusinessFormAudit
                 .ignore("audit.reviewer", "audit.reviewDate");
         rules.format("witnessStatus", WorkflowFormDiff.codeLabel(code -> SfInternalWitnessResult.fromCode(code).getLabel()))
                 .format("isOverPoint", WorkflowFormDiff.yesNo());
-        rules.format("productType", WorkflowFormDiff.codeLabel(code -> SfWitnessProductClass.fromCode(code).getLabel()))
-                .format("isNuclear", WorkflowFormDiff.yesNo());
+        rules.format("productType", WorkflowFormDiff.codeLabel(code -> SfWitnessProductClass.fromCode(code).getLabel()));
+        // 兼容旧审计视图，不把已移除的派生字段重复记为人工变更。
+        rules.ignore("isNuclear", "supplierWitness");
         return rules;
     }
 

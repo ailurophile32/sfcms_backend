@@ -23,6 +23,7 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.utils.WorkflowBusinessFormAudit;
+import com.liangyu.system.utils.WitnessNoticeSupplementSupport;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -141,6 +142,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         if (editable && containsText(sections, "notice_entry"))
         {
+            notice.setCategoryType(incoming.getCategoryType());
+            notice.setProductType(incoming.getProductType());
             notice.setJobNo(incoming.getJobNo());
             notice.setComponentName(incoming.getComponentName());
             notice.setSupplierName(incoming.getSupplierName());
@@ -154,6 +157,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             notice.setFormJson(form.toJSONString());
         }
         notice.setBatchItems(null);
+        syncClassificationFlags(notice);
         return notice;
     }
 
@@ -164,6 +168,193 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private record NoticeWorkflowSubmission(SfWitnessNotice notice, SysWorkflowInstance instance, boolean firstSubmit) { }
     @Autowired
     private com.liangyu.system.service.SfWitnessMaterialService materialService;
+    @Autowired
+    private com.liangyu.system.service.IWorkflowDynamicPermissionService dynamicPermissionService;
+
+    private boolean canEditSupplement(SfWitnessNotice notice, Long userId)
+    {
+        if (notice == null || userId == null || notice.getWorkflowInstanceId() == null || isTerminal(notice)
+                || Boolean.TRUE.equals(notice.getHistoricalVersion())) return false;
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(notice.getWorkflowInstanceId());
+        return WitnessNoticeSupplementSupport.isActive(instance)
+                && (WitnessNoticeSupplementSupport.containsUser(instance, userId) || canOperate(notice, userId));
+    }
+
+    private void requireSupplementPermission(SfWitnessNotice notice, Long userId)
+    {
+        if (!canEditSupplement(notice, userId))
+            throw new ServiceException("仅当前客户出席节点办理人或配置的意见及附件填写人可修改补充内容");
+    }
+
+    private void requireSupplementView(SfWitnessNotice notice, Long userId)
+    {
+        if (dynamicPermissionService != null && dynamicPermissionService.isWitnessSupplementOnlyViewer(userId)
+                && (notice.getWorkflowInstanceId() == null
+                    || !WitnessNoticeSupplementSupport.containsUser(requireWorkflowInstance(notice), userId)))
+            throw new ServiceException("当前用户无此见证通知的查看权限");
+    }
+
+    @Override
+    public JSONObject uploadProjectManagerSupplement(Long noticeId, Long userId, String username,
+            org.springframework.web.multipart.MultipartFile file)
+    {
+        requireSupplementPermission(requireExisting(noticeId), userId);
+        return materialService.upload(noticeId, userId, username, file, WitnessNoticeSupplementSupport.SECTION);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice saveProjectManagerSupplement(Long noticeId, JSONObject body, String username, Long userId)
+    {
+        return writeProjectManagerSupplement(noticeId, body, username, userId, "opinion");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice addProjectManagerSupplementAttachment(Long noticeId, JSONObject body, String username, Long userId)
+    {
+        return writeProjectManagerSupplement(noticeId, body, username, userId, "add");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice removeProjectManagerSupplementAttachment(Long noticeId, JSONObject body, String username, Long userId)
+    {
+        return writeProjectManagerSupplement(noticeId, body, username, userId, "remove");
+    }
+
+    /** 同批先锁来源、再锁完整单据及实例；全部权限和版本通过后才开始写入。 */
+    private SfWitnessNotice writeProjectManagerSupplement(Long noticeId, JSONObject body, String username, Long userId, String action)
+    {
+        if (body == null || body.getInteger("expectedVersion") == null) throw new ServiceException("请提交单据版本后重试");
+        Set<String> allowed = Set.of("expectedVersion", "batchItems", "opinion", "attachment", "uid");
+        if (!allowed.containsAll(body.keySet())) throw new ServiceException("补充接口只允许修改意见及附件");
+        SfWitnessNotice anchor = requireExisting(noticeId);
+        List<SfWitnessNotice> all;
+        if (anchor.getBatchId() == null) all = List.of(requireLockedExisting(noticeId));
+        else
+        {
+            batchSourcePlans(anchor.getInternalPlanId(), true);
+            all = witnessNoticeMapper.selectBatchNoticesForUpdate(anchor.getBatchId());
+        }
+        Map<Long, Integer> versions = new LinkedHashMap<>();
+        if (anchor.getBatchId() != null)
+        {
+            JSONArray requested = body.getJSONArray("batchItems");
+            if (requested == null || requested.size() != all.size()) throw new ServiceException("必须提交完整批次及各单版本，请刷新后重试");
+            for (int i = 0; i < requested.size(); i++)
+            {
+                JSONObject row = requested.getJSONObject(i);
+                Long id = row == null ? null : row.getLong("noticeId");
+                if (id == null || row.getInteger("version") == null || versions.put(id, row.getInteger("version")) != null)
+                    throw new ServiceException("批次通知单ID或版本无效");
+            }
+            if (!versions.keySet().equals(all.stream().map(SfWitnessNotice::getNoticeId).collect(Collectors.toSet())))
+                throw new ServiceException("不允许替换批次成员");
+        }
+        else versions.put(noticeId, body.getInteger("expectedVersion"));
+        SfWitnessNotice lockedAnchor = all.stream().filter(item -> Objects.equals(noticeId, item.getNoticeId())).findFirst()
+                .orElseThrow(() -> new ServiceException("通知单已不属于当前批次"));
+        if (!Objects.equals(body.getInteger("expectedVersion"), lockedAnchor.getVersion()))
+            throw new ServiceException("通知单已被更新，请刷新后重试；未保存的意见请先保留");
+        for (SfWitnessNotice item : all)
+            if (!Objects.equals(item.getVersion(), versions.get(item.getNoticeId())))
+                throw new ServiceException("通知单【" + item.getNoticeNo() + "】已被更新，请刷新整批后重试");
+        List<SfWitnessNotice> targets = all.stream().filter(item -> !isTerminal(item)).toList();
+        if (targets.isEmpty() || isTerminal(lockedAnchor)) throw new ServiceException("当前通知单已结束，不能修改补充内容");
+        requireBatchAligned(targets);
+        return withSupplementLocks(targets, 0, userId, () -> {
+            for (SfWitnessNotice item : targets) requireSupplementPermission(item, userId);
+            String opinion = null;
+            JSONObject attachment = null;
+            String uid = body.getString("uid");
+            if ("opinion".equals(action))
+            {
+                if (!(body.get("opinion") instanceof String)) throw new ServiceException("意见必须为文本，清空请提交空字符串");
+                opinion = body.getString("opinion");
+                if (opinion.length() > 500) throw new ServiceException("项目经理意见不能超过500字");
+            }
+            else if ("add".equals(action))
+            {
+                JSONObject candidate = body.getJSONObject("attachment");
+                if (candidate == null || !WitnessNoticeSupplementSupport.SECTION.equals(candidate.getString("sectionKey")))
+                    throw new ServiceException("请选择有效的补充分区附件");
+                attachment = materialService.resolve(noticeId, userId, new JSONArray(List.of(candidate)), new JSONArray()).getJSONObject(0);
+            }
+            else if (trim(uid).isEmpty()) throw new ServiceException("附件标识不能为空");
+            for (SfWitnessNotice item : targets)
+            {
+                JSONObject before = WorkflowBusinessFormAudit.capture(item);
+                if ("opinion".equals(action))
+                {
+                    JSONObject data = parseJsonObject(item.getCustomerAttendJson(), "客户出席信息");
+                    if (Objects.equals(StringUtils.defaultString(data.getString(WitnessNoticeSupplementSupport.OPINION)), opinion)) continue;
+                    data.put(WitnessNoticeSupplementSupport.OPINION, opinion);
+                    item.setCustomerAttendJson(data.toJSONString());
+                }
+                else
+                {
+                    JSONArray files = JSON.parseArray(defaultJsonArray(item.getAttachmentJson()));
+                    if ("add".equals(action))
+                    {
+                        JSONObject trusted = attachment;
+                        if (files.stream().filter(value -> value instanceof JSONObject file
+                                && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey"))).count() >= 50)
+                            throw new ServiceException("每张通知最多关联50项项目经理附件");
+                        if (files.stream().anyMatch(value -> value instanceof JSONObject file
+                                && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey"))
+                                && (Objects.equals(file.getString("uid"), trusted.getString("uid"))
+                                    || Objects.equals(file.getString("name"), trusted.getString("name")))))
+                            throw new ServiceException("补充附件已存在，请勿重复上传同名文件");
+                        files.add(JSON.parseObject(trusted.toJSONString()));
+                    }
+                    else if (!files.removeIf(value -> value instanceof JSONObject file
+                            && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey"))
+                            && Objects.equals(uid, file.getString("uid"))))
+                        throw new ServiceException("补充附件不存在，请刷新后重试");
+                    item.setAttachmentJson(files.toJSONString());
+                }
+                item.setVersion(item.getVersion() + 1);
+                item.setUpdateBy(username);
+                if (persistWitnessNotice(item) <= 0) throw new ServiceException("补充内容保存失败，请重试");
+                recordFormChange(before, item, userId, username, "项目经理补充");
+            }
+            return selectWitnessNoticeById(noticeId, userId);
+        });
+    }
+
+    private <T> T withSupplementLocks(List<SfWitnessNotice> items, int index, Long userId, java.util.function.Supplier<T> write)
+    {
+        if (index == items.size()) return write.get();
+        return workflowInstanceService.withLockedWorkflowInstance(FORM_KEY, items.get(index).getWorkflowInstanceId(), userId,
+                () -> withSupplementLocks(items, index + 1, userId, write));
+    }
+
+    /** 普通整单载荷不拥有补充分区；仅明确的意见补丁允许更新，附件始终由专用接口维护。 */
+    private void protectProjectManagerSupplement(SfWitnessNotice incoming, SfWitnessNotice previous, Long userId)
+    {
+        JSONObject old = parseJsonObject(previous.getCustomerAttendJson(), "客户出席信息");
+        JSONObject data = parseJsonObject(incoming.getCustomerAttendJson() == null ? previous.getCustomerAttendJson() : incoming.getCustomerAttendJson(), "客户出席信息");
+        JSONObject patch = incoming.getProjectManagerSupplement();
+        if (patch != null)
+        {
+            requireSupplementPermission(previous, userId);
+            if (!Objects.equals(previous.getVersion(), patch.getInteger("expectedVersion")))
+                throw new ServiceException("项目经理补充内容已被更新，请刷新后重试；未保存的意见请先保留");
+            if (!(patch.get("opinion") instanceof String) || patch.getString("opinion").length() > 500)
+                throw new ServiceException("项目经理意见必须为不超过500字的文本");
+            data.put(WitnessNoticeSupplementSupport.OPINION, patch.getString("opinion"));
+        }
+        else if (old.containsKey(WitnessNoticeSupplementSupport.OPINION))
+            data.put(WitnessNoticeSupplementSupport.OPINION, old.get(WitnessNoticeSupplementSupport.OPINION));
+        else data.remove(WitnessNoticeSupplementSupport.OPINION);
+        incoming.setCustomerAttendJson(data.toJSONString());
+        JSONArray files = JSON.parseArray(defaultJsonArray(incoming.getAttachmentJson() == null ? previous.getAttachmentJson() : incoming.getAttachmentJson()));
+        files.removeIf(value -> value instanceof JSONObject file && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey")));
+        for (Object value : JSON.parseArray(defaultJsonArray(previous.getAttachmentJson())))
+            if (value instanceof JSONObject file && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey"))) files.add(file);
+        incoming.setAttachmentJson(files.toJSONString());
+    }
     @Autowired
     private com.liangyu.system.service.SfMeteringReportClient meteringReportClient;
 
@@ -205,6 +396,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 整单请求仅允许执行办理人改变现场资料；回执将客户端元数据替换为服务端事实。 */
     private void protectExecutionMaterials(SfWitnessNotice incoming, SfWitnessNotice previous, Long userId)
     {
+        protectProjectManagerSupplement(incoming, previous, userId);
         JSONArray oldAttachments = JSON.parseArray(defaultJsonArray(previous.getAttachmentJson()));
         JSONArray attachments = incoming.getAttachmentJson() == null ? oldAttachments
                 : JSON.parseArray(defaultJsonArray(incoming.getAttachmentJson()));
@@ -527,9 +719,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             for (SfInternalWitnessPlan source : witnessNoticeMapper.selectInternalWitnessPlansByIds(planIds))
                 sources.put(source.getPlanId(), source);
         // 完整成员由服务端读取；同次回调复用原判权及会签逻辑，不逐单再查通知、实例和任务。
-        return workflowInstanceService.withWorkflowReadSnapshot(all.stream().map(SfWitnessNotice::getWorkflowInstanceId).toList(),
-                () -> combineBatchNotice(noticeDetail(storedAnchor, userId, sources),
-                        stored.stream().map(item -> noticeDetail(item, userId, sources)).toList(), userId));
+        return workflowInstanceService.withWorkflowReadSnapshot(all.stream().map(SfWitnessNotice::getWorkflowInstanceId).toList(), () -> {
+            if (dynamicPermissionService != null && dynamicPermissionService.isWitnessSupplementOnlyViewer(userId))
+                for (SfWitnessNotice item : stored)
+                    if (item.getWorkflowInstanceId() == null || !WitnessNoticeSupplementSupport.containsUser(requireWorkflowInstance(item), userId))
+                        throw new ServiceException("批次包含当前用户无权查看的通知单，请单张查看");
+            return combineBatchNotice(noticeDetail(storedAnchor, userId, sources),
+                    stored.stream().map(item -> noticeDetail(item, userId, sources)).toList(), userId);
+        });
     }
 
     /** 明细集中读取后仍逐单比较流向与动作权限，不能用入口单权限代替整批权限。 */
@@ -574,6 +771,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 action.put("disabledReason", anchor.getBatchBlockedReason());
             }
         anchor.setCanOperate(anchor.getBatchBlockedReason() == null && items.stream().allMatch(item -> Boolean.TRUE.equals(item.getCanOperate())));
+        anchor.setCanEditProjectManagerSupplement(anchor.getBatchBlockedReason() == null && !items.isEmpty()
+                && items.stream().allMatch(item -> Boolean.TRUE.equals(item.getCanEditProjectManagerSupplement())));
         anchor.setCanTerminate(anchor.getBatchBlockedReason() == null && items.stream().allMatch(item -> Boolean.TRUE.equals(item.getCanTerminate())));
         anchor.setCanWithdraw(anchor.getBatchBlockedReason() == null && items.stream().allMatch(item -> Boolean.TRUE.equals(item.getCanWithdraw())));
         anchor.setBatchItems(allItems);
@@ -596,7 +795,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                     .map(keys -> keys.getString(0)).findFirst().orElse("notice_entry");
         List<String> fields = switch (section)
         {
-            case "notice_entry" -> List.of("categoryType", "productType", "isNuclear", "componentName", "jobNo", "supplierName",
+            case "notice_entry" -> List.of("categoryType", "productType", "componentName", "jobNo", "supplierName",
                     "witnessDate", "noticeDate", "workArea", "formJson", "attachmentJson");
             case "cust_attend" -> List.of("customerAttendJson", "customerAttendDate", "attachmentJson");
             case "int_attend" -> List.of("internalAttendJson", "attachmentJson");
@@ -656,6 +855,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         result.setWorkflowOpinion(common.getWorkflowOpinion());
         result.setAdditionalTargetAssigneeIds(common.getAdditionalTargetAssigneeIds());
+        if (common.getProjectManagerSupplement() != null)
+        {
+            JSONObject patch = JSON.parseObject(common.getProjectManagerSupplement().toJSONString());
+            patch.put("expectedVersion", row.getVersion());
+            result.setProjectManagerSupplement(patch);
+        }
         result.setRollbackTargetNodeCode(common.getRollbackTargetNodeCode());
         return result;
     }
@@ -941,6 +1146,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 已持有完整批次行锁时只保存最终值，普通保存继续立即写库并保留返回行数校验。 */
     private int persistWitnessNotice(SfWitnessNotice notice)
     {
+        syncClassificationFlags(notice);
         Map<Long, SfWitnessNotice> current = batchWriteNotices.get();
         if (current == null) return witnessNoticeMapper.updateWitnessNotice(notice);
         if (!current.containsKey(notice.getNoticeId())) throw new ServiceException("整批事务不能写入其它通知单");
@@ -1060,7 +1266,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             option.put("label", labels.get(option.getInteger("value")));
         }
         data.put("stageOptions", stageOptions);
-        data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 }, { "供方见证", 1 } }));
+        data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证点", 0 }, { "供方见证点", 1 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
         data.put("menuId", BusinessFormKey.WITNESS_NOTICE.legacyMenuId());
         data.put("dictTypes", Map.of(
@@ -1085,6 +1291,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public List<SfWitnessNotice> selectWitnessNoticeList(SfWitnessNotice notice)
     {
         normalizeQuery(notice);
+        Long userId = SecurityUtils.getUserId();
+        notice.getParams().remove("supplementViewerId");
+        if (dynamicPermissionService != null && dynamicPermissionService.isWitnessSupplementOnlyViewer(userId))
+            notice.getParams().put("supplementViewerId", userId);
         List<SfWitnessNotice> rows = witnessNoticeMapper.selectWitnessNoticeList(notice);
         Map<Integer, String> labels = stageLabels(readEnabledNodesOrEmpty());
         for (SfWitnessNotice row : rows)
@@ -1093,6 +1303,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
                 SfWitnessNotice::getWorkflowInstanceId, this::isTerminal, SfWitnessNotice::setCanOperate);
+        List<Long> instances = rows.stream().map(SfWitnessNotice::getWorkflowInstanceId).filter(Objects::nonNull).distinct().toList();
+        if (!instances.isEmpty()) workflowInstanceService.withWorkflowReadSnapshot(instances, () -> {
+            for (SfWitnessNotice row : rows) row.setCanEditProjectManagerSupplement(canEditSupplement(row, userId));
+            return null;
+        });
         return rows;
     }
 
@@ -1446,6 +1661,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (batchWriteNotices.get() != null && batchWriteNotices.get().containsKey(noticeId))
             return batchWriteNotices.get().get(noticeId);
         SfWitnessNotice stored = requireExisting(noticeId);
+        requireSupplementView(stored, userId);
         if (expandBatch && !Boolean.TRUE.equals(stored.getHistoricalVersion()) && stored.getBatchId() != null && !WitnessNoticeBatchContext.active())
             return expandBatchNotice(stored, userId);
         if (stored.getWorkflowInstanceId() == null) return noticeDetail(stored, userId, null);
@@ -1467,6 +1683,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         // 先确定实例真实阶段，再生成文案，避免旧业务阶段与完成节点名称混用。
         fillLabels(notice, stageLabels(notice.getWorkflowNodes()));
         notice.setCanOperate(canOperate(notice, userId));
+        notice.setCanEditProjectManagerSupplement(canEditSupplement(notice, userId));
         notice.setCanTerminate(canTerminate(notice, userId));
         notice.setCanWithdraw(canWithdraw(notice, userId));
         return notice;
@@ -1559,6 +1776,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public JSONObject selectWorkflowHistory(Long noticeId)
     {
         SfWitnessNotice notice = requireExisting(noticeId);
+        if (dynamicPermissionService != null) requireSupplementView(notice, SecurityUtils.getUserId());
         JSONObject result = new JSONObject();
         JSONArray rounds = new JSONArray();
         result.put("rounds", rounds);
@@ -1832,7 +2050,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             notice.setCategoryType(incoming.getCategoryType());
             notice.setProductType(incoming.getProductType());
-            notice.setIsNuclear(incoming.getIsNuclear());
             notice.setComponentName(incoming.getComponentName());
             notice.setJobNo(incoming.getJobNo());
             notice.setSupplierName(incoming.getSupplierName());
@@ -2025,7 +2242,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         // 只接收通知录入字段，不能携带旧执行结论或客户端流程身份。
         next.setCategoryType(incoming.getCategoryType());
         next.setProductType(incoming.getProductType());
-        next.setIsNuclear(incoming.getIsNuclear());
         next.setComponentName(incoming.getComponentName());
         next.setSupplierName(incoming.getSupplierName());
         next.setWitnessPoint(incoming.getWitnessPoint());
@@ -2051,7 +2267,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public List<SfWitnessNotice> selectVersions(Long noticeId)
     {
         SfWitnessNotice notice = requireExisting(noticeId);
+        if (dynamicPermissionService != null) requireSupplementView(notice, SecurityUtils.getUserId());
         List<SfWitnessNotice> versions = witnessNoticeMapper.selectNoticeVersions(notice.getRevisionRootId());
+        if (dynamicPermissionService != null && dynamicPermissionService.isWitnessSupplementOnlyViewer(SecurityUtils.getUserId()))
+        {
+            Long userId = SecurityUtils.getUserId();
+            List<SfWitnessNotice> candidates = versions;
+            versions = workflowInstanceService.withWorkflowReadSnapshot(candidates.stream().map(SfWitnessNotice::getWorkflowInstanceId)
+                    .filter(Objects::nonNull).toList(), () -> candidates.stream().filter(item -> item.getWorkflowInstanceId() != null
+                    && WitnessNoticeSupplementSupport.containsUser(requireWorkflowInstance(item), userId)).toList());
+        }
         Map<Integer, String> labels = stageLabels(readEnabledNodesOrEmpty());
         versions.forEach(item -> fillLabels(item, labels));
         return versions;
@@ -2111,7 +2336,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         protectExecutionMaterials(notice, old, userId);
         mergeStableFields(notice, old);
         normalize(notice);
-        syncSupplierWitnessFromSource(notice);
         syncCustomerWitnessFromCustomerAttendance(notice, old);
         notice.setUpdateBy(operName);
         notice.setVersion((old.getVersion() == null ? 0 : old.getVersion()) + 1);
@@ -2139,8 +2363,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         copy.setSourceProductType(null);
         copy.setActiveKey(null);
         copy.setCustomerWitness(defaultCustomerWitness());
-        // 复制后不再绑定来源计划，供方见证摘要按非供方来源写“否”，不能清空必填列。
-        copy.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
         copy.setWorkflowInstanceId(null);
         copy.setStage(STAGE_ENTRY);
         copy.setProgress(SfWitnessNoticeStage.NOTICE_ENTRY.getProgress());
@@ -2183,7 +2405,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         normalize(current);
         current.setInternalPlanId(source.getPlanId());
         current.setActiveKey("IWP:" + source.getPlanId());
-        syncSupplierWitnessFromSource(current);
         current.setUpdateBy(operName);
         current.setVersion((current.getVersion() == null ? 0 : current.getVersion()) + 1);
         persistWitnessNotice(current);
@@ -2230,7 +2451,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
             requireLinkedSourceBeforeStart(current);
             current = saveIncoming(current, incoming, operName, userId, "提交");
-            syncSupplierWitnessFromSource(current);
+            syncClassificationFlags(current);
             syncCustomerWitnessFromCustomerAttendance(current, current);
             backfillCloseAuditSnapshot(current, operName);
             validateCurrentStage(current);
@@ -2734,8 +2955,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setProductType(nuclear ? SfWitnessProductClass.NUCLEAR.getCode() : SfWitnessProductClass.REGULAR.getCode());
         applySource(notice, source);
         notice.setCustomerWitness(defaultCustomerWitness());
-        notice.setIsNuclear(nuclear ? SfWitnessNoticeYesNo.YES.getCode() : SfWitnessNoticeYesNo.NO.getCode());
-        notice.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
         notice.setStage(STAGE_ENTRY);
         notice.setProgress(SfWitnessNoticeStage.NOTICE_ENTRY.getProgress());
         notice.setStatus(STATUS_DRAFT);
@@ -2778,8 +2997,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setNoticeDays(source.getNoticeDays());
         notice.setNoticeDate(source.getNoticeDate());
         notice.setCustomerWitness(defaultCustomerWitness());
-        notice.setIsNuclear(source.getIsNuclear());
-        notice.setSupplierWitness(SfWitnessNoticeYesNo.YES.getCode());
         notice.setSupplierContact(source.getSupplierContact());
         notice.setSupplierPhone(source.getSupplierPhone());
         notice.setWitnessResult(source.getWitnessResult());
@@ -2830,7 +3047,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         protectExecutionMaterials(incoming, current, userId);
         mergeStableFields(incoming, current);
         normalize(incoming);
-        syncSupplierWitnessFromSource(incoming);
         syncCustomerWitnessFromCustomerAttendance(incoming, current);
         incoming.setUpdateBy(operName);
         incoming.setVersion((current.getVersion() == null ? 0 : current.getVersion()) + 1);
@@ -2864,24 +3080,17 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setCustomerWitness(customerWitness);
     }
 
-    /**
-     * 供方见证摘要是来源事实：供方计划生成写是，厂内计划生成写否，客户端 payload 不能改写。
-     */
-    private void syncSupplierWitnessFromSource(SfWitnessNotice target)
+    /** 旧是否字段仅为兼容快照，始终按第一行分类派生，不能由客户端或来源计划覆盖。 */
+    private void syncClassificationFlags(SfWitnessNotice target)
     {
         if (target == null)
         {
             return;
         }
-        if (target.getSupplierPlanId() != null)
-        {
-            target.setSupplierWitness(SfWitnessNoticeYesNo.YES.getCode());
-            return;
-        }
-        if (target.getInternalPlanId() != null)
-        {
-            target.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
-        }
+        target.setIsNuclear(Objects.equals(target.getProductType(), SfWitnessProductClass.NUCLEAR.getCode())
+                ? SfWitnessNoticeYesNo.YES.getCode() : SfWitnessNoticeYesNo.NO.getCode());
+        target.setSupplierWitness(Objects.equals(target.getCategoryType(), SfWitnessNoticePlanSourceType.SUPPLIER.getCode())
+                ? SfWitnessNoticeYesNo.YES.getCode() : SfWitnessNoticeYesNo.NO.getCode());
     }
 
     /** 完成态仅来自真实完成的实例；审核节点仍可办理，终止不等同于完成。 */
@@ -3494,8 +3703,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setIsAb(source.getIsAb());
         target.setMatchOffset(source.getMatchOffset());
         target.setCustomerWitness(source.getCustomerWitness());
-        target.setIsNuclear(source.getIsNuclear());
-        target.setSupplierWitness(source.getSupplierWitness());
         target.setSupplierContact(source.getSupplierContact());
         target.setSupplierPhone(source.getSupplierPhone());
         target.setCustomerAttendJson(source.getCustomerAttendJson());
@@ -3523,6 +3730,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     private void normalize(SfWitnessNotice notice)
     {
+        syncClassificationFlags(notice);
         if (notice.getWitnessStatus() != null && !Integer.valueOf(SfInternalWitnessResult.FIRST_PASS.getCode()).equals(notice.getWitnessStatus())
                 && !Integer.valueOf(SfInternalWitnessResult.NON_FIRST_PASS.getCode()).equals(notice.getWitnessStatus()))
             throw new ServiceException("见证状态只能为一次通过或非一次通过");
@@ -3638,7 +3846,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setWitnessStatusLabel(witnessStatus == null ? null : witnessStatus.getLabel());
         notice.setIsOverPointLabel(Integer.valueOf(BusinessYesNo.YES.getCode()).equals(notice.getIsOverPoint())
                 ? BusinessYesNo.YES.getLabel() : BusinessYesNo.NO.getLabel());
-        syncSupplierWitnessFromSource(notice);
         if (notice.getCategoryType() == null)
         {
             notice.setCategoryType(0);
@@ -3647,8 +3854,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             notice.setProductType(0);
         }
-        notice.setCategoryTypeLabel(notice.getCategoryType() == 0 ? "厂内见证"
-                : notice.getCategoryType() == 1 ? "供方见证" : String.valueOf(notice.getCategoryType()));
+        syncClassificationFlags(notice);
+        notice.setCategoryTypeLabel(notice.getCategoryType() == 0 ? "厂内见证点"
+                : notice.getCategoryType() == 1 ? "供方见证点" : String.valueOf(notice.getCategoryType()));
         notice.setProductTypeLabel(notice.getProductType() == 0 ? "常规" : "核电");
         notice.setCustomerWitnessLabel(SfWitnessNoticeYesNo.label(notice.getCustomerWitness()));
         notice.setIsNuclearLabel(SfWitnessNoticeYesNo.label(notice.getIsNuclear()));
@@ -4040,8 +4248,24 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 在业务保存与流程推进之间追加差异；外层事务失败时业务和审计一起回滚，日志归属原节点。 */
     private void recordFormChange(JSONObject before, SfWitnessNotice current, Long userId, String operName, String source)
     {
-        if (current.getWorkflowInstanceId() == null) return;
+        if (current.getWorkflowInstanceId() == null || before == null) return;
+        JSONObject after = WorkflowBusinessFormAudit.capture(current);
+        JSONObject previousAttend = before.getJSONObject("customerAttend");
+        JSONObject nextAttend = after.getJSONObject("customerAttend");
+        if (!Objects.equals(previousAttend == null ? null : previousAttend.getString(WitnessNoticeSupplementSupport.OPINION),
+                    nextAttend == null ? null : nextAttend.getString(WitnessNoticeSupplementSupport.OPINION))
+                || !Objects.equals(supplementAttachments(before.getJSONArray("attachments")), supplementAttachments(after.getJSONArray("attachments"))))
+            source += WitnessNoticeSupplementSupport.containsUser(requireWorkflowInstance(current), userId)
+                    ? "（项目经理本人补充）" : "（节点办理人代填）";
         workflowInstanceService.recordFormSave(current.getWorkflowInstanceId(), userId, operName, source,
-                WorkflowBusinessFormAudit.diff(BusinessFormKey.WITNESS_NOTICE, before, WorkflowBusinessFormAudit.capture(current)));
+                WorkflowBusinessFormAudit.diff(BusinessFormKey.WITNESS_NOTICE, before, after));
+    }
+
+    private JSONArray supplementAttachments(JSONArray files)
+    {
+        JSONArray result = new JSONArray();
+        if (files != null) for (Object value : files)
+            if (value instanceof JSONObject file && WitnessNoticeSupplementSupport.SECTION.equals(file.getString("sectionKey"))) result.add(file);
+        return result;
     }
 }

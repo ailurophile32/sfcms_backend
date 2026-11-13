@@ -102,6 +102,10 @@ class SfWitnessNoticeReissueSubmitTest
         SfWitnessNotice submitted = new SfWitnessNotice();
         doReturn(submitted).when(service).submitWitnessNotice(eq(NEW_ID), any(), eq("tester"), eq(USER_ID), eq(true));
         SfWitnessNotice incoming = new SfWitnessNotice();
+        incoming.setCategoryType(0);
+        incoming.setProductType(1);
+        incoming.setSupplierWitness(1);
+        incoming.setIsNuclear(0);
         incoming.setWitnessPoint("水压试验");
         incoming.setWorkflowOpinion("重发");
         incoming.setAdditionalTargetAssigneeIds(List.of(9L));
@@ -116,6 +120,9 @@ class SfWitnessNoticeReissueSubmitTest
         assertSame(submitted, result);
         assertEquals("JZTZ-V2", draft.getNoticeNo());
         assertEquals("水压试验", draft.getWitnessPoint());
+        assertEquals(0, draft.getSupplierWitness());
+        assertEquals(1, draft.getIsNuclear());
+        assertEquals(8L, draft.getSupplierPlanId());
         assertEquals("重发", draft.getWorkflowOpinion());
         assertEquals(List.of(9L), draft.getAdditionalTargetAssigneeIds());
         InOrder order = inOrder(mapper, supplierPlans, service);

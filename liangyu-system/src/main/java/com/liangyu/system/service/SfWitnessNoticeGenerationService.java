@@ -7,6 +7,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.system.domain.*;
 import com.liangyu.system.enums.NuclearTemplateType;
+import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.WitnessNoticeTemplateType;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
@@ -202,15 +203,19 @@ public class SfWitnessNoticeGenerationService
             if (internal != null && Objects.equals(internal.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
             {
                 if (internal.getSourcePlanId() != null) plan = nuclearPlanMapper.selectNuclearQualityPlanById(internal.getSourcePlanId());
-                if (plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode())) detected = WitnessNoticeTemplateType.CGN;
-                else if (plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode())) detected = WitnessNoticeTemplateType.CNNC;
             }
-            else if (internal != null && Objects.equals(internal.getIsNuclear(), 0)) detected = WitnessNoticeTemplateType.REGULAR;
         }
         else if (notice.getSupplierPlanId() != null && notice.getInternalPlanId() == null)
         {
             supplier = noticeMapper.selectSupplierWitnessPlanById(notice.getSupplierPlanId());
-            if (supplier != null && Objects.equals(supplier.getIsNuclear(), 0)) detected = WitnessNoticeTemplateType.REGULAR;
+        }
+        // 常规/核电只认通知第一行；来源质量计划仅用于进一步识别核电模板，不反向覆盖分类。
+        if (Objects.equals(notice.getProductType(), SfWitnessProductClass.REGULAR.getCode()))
+            detected = WitnessNoticeTemplateType.REGULAR;
+        else if (Objects.equals(notice.getProductType(), SfWitnessProductClass.NUCLEAR.getCode()) && plan != null)
+        {
+            if (Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode())) detected = WitnessNoticeTemplateType.CGN;
+            else if (Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode())) detected = WitnessNoticeTemplateType.CNNC;
         }
         return new SourceMaterial(internal, supplier, plan, detected);
     }

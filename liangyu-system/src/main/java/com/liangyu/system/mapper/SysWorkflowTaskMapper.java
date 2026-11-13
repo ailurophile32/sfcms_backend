@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
 /** 流程用户任务及其办理历史的数据访问接口。 */
 public interface SysWorkflowTaskMapper
 {
+    /** 独立补充人员只有查看和字段权限，不生成办理任务。 */
+    boolean existsWorkflowSupplementParticipant(@Param("formKey") Integer formKey, @Param("userId") Long userId);
+
     /** 按传入任务类型和状态查询用户在实例当前轮次的唯一待办。 */
     SysWorkflowTask selectPendingWorkflowTask(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("userId") Long userId,

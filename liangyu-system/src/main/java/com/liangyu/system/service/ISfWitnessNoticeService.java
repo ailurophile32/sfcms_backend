@@ -10,6 +10,15 @@ import java.util.List;
 
 public interface ISfWitnessNoticeService
 {
+    JSONObject uploadProjectManagerSupplement(Long noticeId, Long userId, String username,
+            org.springframework.web.multipart.MultipartFile file);
+
+    SfWitnessNotice saveProjectManagerSupplement(Long noticeId, JSONObject body, String username, Long userId);
+
+    SfWitnessNotice addProjectManagerSupplementAttachment(Long noticeId, JSONObject body, String username, Long userId);
+
+    SfWitnessNotice removeProjectManagerSupplementAttachment(Long noticeId, JSONObject body, String username, Long userId);
+
     /** 不占号、不落库的重发草稿。 */
     SfWitnessNotice prepareReissue(Long noticeId, Long userId);
     /** 重发草稿附带当前用户的首节点提交动作，仍不占号、不落库。 */

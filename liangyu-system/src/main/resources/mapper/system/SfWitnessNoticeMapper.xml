@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfWitnessNotice" id="SfWitnessNoticeResult">
         <id property="noticeId" column="notice_id"/>
+        <result property="canEditProjectManagerSupplement" column="can_edit_project_manager_supplement"/>
         <result property="revisionRootId" column="revision_root_id"/>
         <result property="previousNoticeId" column="previous_notice_id"/>
         <result property="revisionNo" column="revision_no"/>
@@ -36,8 +37,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="isAb" column="is_ab"/>
         <result property="matchOffset" column="match_offset"/>
         <result property="customerWitness" column="customer_witness"/>
-        <result property="isNuclear" column="is_nuclear"/>
-        <result property="supplierWitness" column="supplier_witness"/>
+        <!-- 包含锁定查询的 n.* 路径，兼容字段始终映射第一行，不能读旧列。 -->
+        <result property="isNuclear" column="product_type"/>
+        <result property="supplierWitness" column="category_type"/>
         <result property="supplierContact" column="supplier_contact"/>
         <result property="supplierPhone" column="supplier_phone"/>
         <result property="customerAttendJson" column="customer_attend_json"/>
@@ -125,6 +127,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="hasOngoingNotice" column="has_ongoing_notice"/>
     </resultMap>
 
+    <!-- 旧是否列仅保留存储兼容；查询时按第一行分类派生，历史冲突值不再影响业务。 -->
     <sql id="selectWitnessNoticeVo">
         select n.notice_id, n.revision_root_id, n.previous_notice_id, n.revision_no,
                exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id and newer.revision_no > n.revision_no and newer.del_flag = '0') as historical_version, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
@@ -133,7 +136,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
                n.planned_witness_date, n.witness_date, n.notice_work_days as notice_days, n.notice_date,
                n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
-               n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
+               n.supplier_contact, n.supplier_phone,
                n.customer_attend_json, n.internal_attend_json, n.customer_attend_date,
                n.execution_json, n.witness_result, n.witness_status, n.is_over_point, n.audit_json, n.audit_result,
                n.form_json, n.attachment_json, n.stage, n.progress, n.status, n.version,
@@ -152,7 +155,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
                n.planned_witness_date, n.witness_date, n.notice_work_days as notice_days, n.notice_date,
                n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
-               n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
+               n.supplier_contact, n.supplier_phone,
                n.customer_attend_date, n.witness_result, n.witness_status, n.is_over_point, n.audit_result,
                n.stage, n.progress, n.status, n.version,
                n.del_flag, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
@@ -173,6 +176,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             n.del_flag = '0'
+            <if test="params.supplementViewerId != null">
+                and exists (
+                    select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
+                    where node-&gt;'sectionKeys' @&gt; '["cust_attend"]'::jsonb
+                      and node-&gt;'supplementUserIds' @&gt; jsonb_build_array(cast(#{params.supplementViewerId} as bigint))
+                )
+            </if>
             and not exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id
                 and newer.revision_no > n.revision_no and newer.del_flag = '0')
             <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like (CAST('%' AS text) || CAST(#{noticeNo} AS text) || CAST('%' AS text))</if>
@@ -180,7 +190,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="componentName != null and componentName != ''">AND n.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
             <if test="supplierName != null and supplierName != ''">AND n.supplier_name like (CAST('%' AS text) || CAST(#{supplierName} AS text) || CAST('%' AS text))</if>
             <if test="customerWitness != null">AND n.customer_witness = #{customerWitness}</if>
-            <if test="isNuclear != null">AND n.is_nuclear = #{isNuclear}</if>
+            <if test="isNuclear != null">AND coalesce(n.product_type, 0) = #{isNuclear}</if>
             <if test="stage != null">AND n.stage = #{stage}</if>
             <if test="status != null">AND n.status = #{status}</if>
             <if test="beginCreateTime != null">AND n.create_time &gt;= #{beginCreateTime}</if>
@@ -211,7 +221,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'componentName'">n.component_name</when>
             <when test="params.exportOrderByColumn == 'supplierName'">n.supplier_name</when>
             <when test="params.exportOrderByColumn == 'customerWitness'">n.customer_witness</when>
-            <when test="params.exportOrderByColumn == 'isNuclear'">n.is_nuclear</when>
+            <when test="params.exportOrderByColumn == 'isNuclear'">coalesce(n.product_type, 0)</when>
             <when test="params.exportOrderByColumn == 'witnessDate'">n.witness_date</when>
             <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
             <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
@@ -226,7 +236,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'noticeDate'">n.notice_date</when>
             <when test="params.exportOrderByColumn == 'workArea'">n.work_area</when>
             <when test="params.exportOrderByColumn == 'serialNo'">n.serial_no</when>
-            <when test="params.exportOrderByColumn == 'supplierWitness'">n.supplier_witness</when>
+            <when test="params.exportOrderByColumn == 'supplierWitness'">coalesce(n.category_type, 0)</when>
             <when test="params.exportOrderByColumn == 'supplierContact'">n.supplier_contact</when>
             <when test="params.exportOrderByColumn == 'supplierPhone'">n.supplier_phone</when>
             <when test="params.exportOrderByColumn == 'customerAttendDate'">n.customer_attend_date</when>
@@ -501,7 +511,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{noticeNo}, #{categoryType}, #{productType}, #{sourceProductType},
             #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{supplierName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
-            #{isAb}, #{matchOffset}, #{customerWitness}, #{isNuclear}, #{supplierWitness}, #{supplierContact},
+            #{isAb}, #{matchOffset}, #{customerWitness}, coalesce(#{productType}, 0), coalesce(#{categoryType}, 0), #{supplierContact},
             #{supplierPhone}, CAST(#{customerAttendJson} AS jsonb), CAST(#{internalAttendJson} AS jsonb), #{customerAttendDate},
             CAST(#{executionJson} AS jsonb), #{witnessResult}, #{witnessStatus}, #{isOverPoint}, CAST(#{auditJson} AS jsonb), #{auditResult}, CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb),
             #{stage}, #{progress}, #{status}, #{version}, #{delFlag}, #{remark},
@@ -538,8 +548,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             is_ab = #{isAb},
             match_offset = #{matchOffset},
             customer_witness = #{customerWitness},
-            is_nuclear = #{isNuclear},
-            supplier_witness = #{supplierWitness},
+            is_nuclear = coalesce(#{productType}, 0),
+            supplier_witness = coalesce(#{categoryType}, 0),
             supplier_contact = #{supplierContact},
             supplier_phone = #{supplierPhone},
             customer_attend_json = CAST(#{customerAttendJson} AS jsonb),
@@ -662,8 +672,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             is_ab = cast(p.value->>'isAb' as smallint),
             match_offset = cast(p.value->>'matchOffset' as integer),
             customer_witness = cast(p.value->>'customerWitness' as smallint),
-            is_nuclear = cast(p.value->>'isNuclear' as smallint),
-            supplier_witness = cast(p.value->>'supplierWitness' as smallint),
+            is_nuclear = coalesce(cast(p.value->>'productType' as smallint), 0),
+            supplier_witness = coalesce(cast(p.value->>'categoryType' as smallint), 0),
             supplier_contact = cast(p.value->>'supplierContact' as text),
             supplier_phone = cast(p.value->>'supplierPhone' as text),
             customer_attend_json = cast(p.value->>'customerAttendJson' as jsonb),

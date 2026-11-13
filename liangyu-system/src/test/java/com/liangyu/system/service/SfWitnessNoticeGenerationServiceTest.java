@@ -11,6 +11,8 @@ import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
+import com.liangyu.system.enums.SfWitnessProductClass;
+import com.liangyu.system.enums.WitnessNoticeTemplateType;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
@@ -44,8 +46,34 @@ class SfWitnessNoticeGenerationServiceTest
     private final SfInternalWitnessPlanMapper internalPlans = mock(SfInternalWitnessPlanMapper.class);
     private final SfNuclearQualityPlanMapper nuclearPlans = mock(SfNuclearQualityPlanMapper.class);
     private final SfSupervisionAgreementMapper agreements = mock(SfSupervisionAgreementMapper.class);
+    private final SfWitnessNoticeMapper notices = mock(SfWitnessNoticeMapper.class);
     private final SfWitnessNoticeGenerationService service = new SfWitnessNoticeGenerationService(
-            internalPlans, nuclearPlans, agreements, mock(SfWitnessNoticeMapper.class), mock(ISfDictDataService.class));
+            internalPlans, nuclearPlans, agreements, notices, mock(ISfDictDataService.class));
+
+    @Test
+    void regularClassificationOverridesNuclearSourceForRecommendedTemplate()
+    {
+        SfWitnessNotice notice = noticeWithCgnSource();
+        notice.setProductType(SfWitnessProductClass.REGULAR.getCode());
+        notice.setIsNuclear(1);
+        assertEquals(WitnessNoticeTemplateType.REGULAR.getCode(), service.prepare(notice).get("detectedTemplateType"));
+    }
+
+    @Test
+    void nuclearClassificationDoesNotFallBackToRegularSupplierSource()
+    {
+        var source = new com.liangyu.system.domain.SfSupplierWitnessPlan();
+        source.setIsNuclear(0);
+        when(notices.selectSupplierWitnessPlanById(8L)).thenReturn(source);
+        var notice = new SfWitnessNotice();
+        notice.setSupplierPlanId(8L);
+        notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
+        notice.setIsNuclear(0);
+        assertNull(service.prepare(notice).get("detectedTemplateType"));
+        notice.setProductType(SfWitnessProductClass.REGULAR.getCode());
+        source.setIsNuclear(1);
+        assertEquals(WitnessNoticeTemplateType.REGULAR.getCode(), service.prepare(notice).get("detectedTemplateType"));
+    }
 
     @ParameterizedTest(name = "广核字体统一黑色，手选模板={0}")
     @NullSource
@@ -387,6 +415,7 @@ class SfWitnessNoticeGenerationServiceTest
         when(agreements.selectSupervisionAgreementsByJobNo("JOB-001")).thenReturn(List.of(agreement));
         var notice = new SfWitnessNotice();
         notice.setNoticeNo("NOTICE-001");
+        notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
         notice.setJobNo("JOB-001");
         notice.setInternalPlanId(10L);
         notice.setWitnessPoint("point-1");

@@ -61,6 +61,38 @@ public class SfWitnessNoticeController extends BaseController
     @Autowired
     private PermissionService permissionService;
 
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-supplement/attachments/upload")
+    public AjaxResult uploadProjectManagerSupplement(@PathVariable Long noticeId,
+            org.springframework.web.multipart.MultipartFile file)
+    {
+        JSONObject uploaded = witnessNoticeService.uploadProjectManagerSupplement(noticeId, SecurityUtils.getUserId(), getUsername(), file);
+        AjaxResult result = AjaxResult.success();
+        result.putAll(uploaded);
+        return result;
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PutMapping("/{noticeId}/project-manager-supplement")
+    public AjaxResult saveProjectManagerSupplement(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.saveProjectManagerSupplement(noticeId, body, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-supplement/attachments")
+    public AjaxResult addProjectManagerSupplementAttachment(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.addProjectManagerSupplementAttachment(noticeId, body, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-supplement/attachments/remove")
+    public AjaxResult removeProjectManagerSupplementAttachment(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.removeProjectManagerSupplementAttachment(noticeId, body, getUsername(), SecurityUtils.getUserId()));
+    }
+
     @Autowired
     private SfWitnessNoticeDocumentService witnessNoticeDocumentService;
 
