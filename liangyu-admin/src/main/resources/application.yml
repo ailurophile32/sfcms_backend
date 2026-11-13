@@ -55,7 +55,6 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
   # 内网 SMTP 中继，无需认证或加密连接
   mail:
-
     host: 10.16.88.34
     port: 25
     username: stgc_system@shanghai-electric.com
@@ -100,6 +99,15 @@ token:
   secret: abcdefghijklmnopqrstuvwxyz
   # 令牌有效期（默认30分钟）
   expireTime: 30
+
+# 业务完整性校验：普通签名与计划唯一键使用独立密钥，所有后端实例须保持一致。
+security:
+  integrity:
+    active-key-id: ${SFJZ_INTEGRITY_ACTIVE_KEY_ID:sign-v1}
+    # 计划密钥参与持久化唯一键，已有数据后不可直接更换标识或密钥。
+    plan-key-id: ${SFJZ_INTEGRITY_PLAN_KEY_ID:plan-v1}
+    # 密钥环格式：标识=32字节随机密钥的Base64，多个条目用分号分隔。
+    key-ring: "${SFJZ_INTEGRITY_KEY_RING:sign-v1=McErBDEghSSiCb9PRb/03ueAh0+sqkEPeTBCPu3shKE=;plan-v1=Uy3UXkpBOKmUqHjezMD7VOCbMlIHJuh4TFXAjZ+L6EE=}"
 
 # 邮件通知业务配置，含义见 com.liangyu.system.config.MailProperties；修改后需重启
 sfjz:
