@@ -187,4 +187,30 @@ class HttpUtilsTransportSecurityTest
             https.stop(0);
         }
     }
+
+    @Test void endpointPolicyValidatesWithoutUriCreateAndPreservesIpv6AndPreEncodedQuery()
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8080/a#frag", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://user@127.0.0.1:8080/a", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8081/a", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8080/a\\b", "http://127.0.0.1:8080"));
+
+        java.net.URI ipv6 = HttpEndpointPolicy.requireAllowed(
+                "http://[::1]:8080/api/link?code=%2B1&k=中文", "http://[::1]:8080");
+        assertEquals("[::1]", ipv6.getHost());
+        assertEquals(8080, ipv6.getPort());
+        assertEquals("/api/link", ipv6.getRawPath());
+        assertEquals("code=%2B1&k=%E4%B8%AD%E6%96%87", ipv6.getRawQuery());
+
+        HttpEndpointPolicy.AllowedEndpoint endpoint = HttpEndpointPolicy.requireAllowedEndpoint(
+                "http://127.0.0.1:8080/fm2/api?fixed=1", "http://127.0.0.1:8080");
+        java.net.URI combined = HttpEndpointPolicy.appendAllowedQuery(endpoint, "account=%E7%94%A8%E6%88%B7%2BA");
+        assertEquals("http://127.0.0.1:8080/fm2/api?fixed=1&account=%E7%94%A8%E6%88%B7%2BA", combined.toString());
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.appendAllowedQuery(endpoint, "a=1#frag"));
+    }
 }

@@ -141,4 +141,16 @@ class SfArchiveLinkClientSecurityTest
         assertEquals("未找到对应档案", assertThrows(ServiceException.class,
                 () -> client.generateLink("tester", "A")).getMessage());
     }
+
+    @Test void unsafeOrOversizedMsCodeIsRejectedBeforeNetworkAccess()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/generate", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        for (String invalid : new String[] { "A\r\nB", "A\nB", "A#frag", "A\\path", "X".repeat(257) })
+        {
+            ServiceException error = assertThrows(ServiceException.class, () -> client.generateLink("tester", invalid));
+            assertEquals("文件编号格式无效", error.getMessage());
+        }
+        assertEquals(0, hits.get());
+    }
 }

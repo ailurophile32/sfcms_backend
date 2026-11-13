@@ -1,7 +1,9 @@
 package com.liangyu.common.utils.http;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /** HTTP 目标及来源校验；白名单必须来自服务端配置，不接受请求提供。 */
 public final class HttpEndpointPolicy
@@ -18,30 +20,30 @@ public final class HttpEndpointPolicy
         }
     }
 
+    /** 已通过服务端白名单校验的目标端点（不含动态查询参数）。 */
+    public record AllowedEndpoint(Origin origin, int explicitPort, String path, String query) { }
+
+    private record AuthorityParts(Origin origin, int explicitPort) { }
+
+    private record UrlParts(Origin origin, int explicitPort, String path, String query) { }
+
     private HttpEndpointPolicy() { }
 
     /** 解析仅包含 scheme://host[:port]（可选单个末尾斜杠）的严格来源，避免调用 URI.create 处理请求头。 */
     public static Origin parseOrigin(String value, boolean allowTrailingSlash)
     {
-        return parseOriginInternal(value, allowTrailingSlash, false);
+        return parseUrlParts(value, allowTrailingSlash, false).origin();
     }
 
     /** 解析带路径或查询串的 HTTP/HTTPS URL 来源（例如 Referer），仍拒绝用户信息、片段、换行和非法主机。 */
     public static Origin parseUrlOrigin(String value)
     {
-        return parseOriginInternal(value, true, true);
+        return parseUrlParts(value, true, true).origin();
     }
 
-    private static Origin parseOriginInternal(String value, boolean allowTrailingSlash, boolean allowPathAndQuery)
+    private static UrlParts parseUrlParts(String value, boolean allowTrailingSlash, boolean allowPathAndQuery)
     {
-        if (value == null || value.isEmpty() || value.length() > MAX_LENGTH)
-            throw new IllegalArgumentException("非法地址");
-        for (int i = 0; i < value.length(); i++)
-        {
-            char c = value.charAt(i);
-            if (Character.isISOControl(c) || Character.isWhitespace(c) || c == '\\')
-                throw new IllegalArgumentException("非法地址");
-        }
+        validateNoUnsafeChars(value, false);
         int sep = value.indexOf("://");
         if (sep <= 0) throw new IllegalArgumentException("非法地址");
         String rawScheme = value.substring(0, sep);
@@ -51,25 +53,29 @@ public final class HttpEndpointPolicy
         else throw new IllegalArgumentException("非法地址");
 
         int authStart = sep + 3;
-        int authEnd = value.length();
+        int pathStart = -1;
+        int queryStart = -1;
         for (int i = authStart; i < value.length(); i++)
         {
             char c = value.charAt(i);
-            if (c == '#') throw new IllegalArgumentException("非法地址");
-            if (c == '/' || c == '?')
-            {
-                if (authEnd == value.length()) authEnd = i;
-            }
+            if (c == '/' && pathStart < 0 && queryStart < 0) pathStart = i;
+            else if (c == '?' && queryStart < 0) queryStart = i;
         }
+        int authEnd = value.length();
+        if (pathStart >= 0) authEnd = pathStart;
+        if (queryStart >= 0 && queryStart < authEnd) authEnd = queryStart;
         if (authEnd < value.length() && !allowPathAndQuery)
         {
-            if (!(allowTrailingSlash && value.substring(authEnd).equals("/")))
+            if (!(allowTrailingSlash && "/".equals(value.substring(authEnd))))
                 throw new IllegalArgumentException("非法地址");
         }
-        return parseAuthority(scheme, value.substring(authStart, authEnd));
+        AuthorityParts authority = parseRawAuthority(scheme, value.substring(authStart, authEnd));
+        String path = pathStart >= 0 ? value.substring(pathStart, queryStart >= 0 ? queryStart : value.length()) : "";
+        String query = queryStart >= 0 ? value.substring(queryStart + 1) : null;
+        return new UrlParts(authority.origin(), authority.explicitPort(), path, query);
     }
 
-    private static Origin parseAuthority(String scheme, String authority)
+    private static AuthorityParts parseRawAuthority(String scheme, String authority)
     {
         if (authority.isEmpty() || authority.indexOf('@') >= 0 || authority.indexOf(',') >= 0)
             throw new IllegalArgumentException("非法地址");
@@ -105,7 +111,7 @@ public final class HttpEndpointPolicy
             host = host.toLowerCase(Locale.ROOT);
         }
         int effectivePort = port > 0 ? port : ("https".equals(scheme) ? 443 : 80);
-        return new Origin(scheme, host, effectivePort);
+        return new AuthorityParts(new Origin(scheme, host, effectivePort), port);
     }
 
     private static boolean isValidHostname(String host)
@@ -151,16 +157,11 @@ public final class HttpEndpointPolicy
         return value;
     }
 
+    /** 解析并重构为合法 HTTP/HTTPS URI，仅使用逐字符解析，避免直接对外部输入调用 URI.create。 */
     public static URI httpUri(String value)
     {
-        if (value == null || value.length() > 8192
-                || value.chars().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("非法地址");
-        URI uri = URI.create(value);
-        if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-                || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
-                || uri.getPort() < -1 || uri.getPort() == 0 || uri.getPort() > 65535)
-            throw new IllegalArgumentException("非法地址");
-        return uri;
+        UrlParts parts = parseUrlParts(value, true, true);
+        return buildUri(parts.origin(), parts.explicitPort(), parts.path(), parts.query());
     }
 
     public static boolean sameOrigin(URI first, URI second)
@@ -171,17 +172,110 @@ public final class HttpEndpointPolicy
 
     public static URI requireAllowed(String value, String allowedOrigins)
     {
-        URI actual = httpUri(value);
+        AllowedEndpoint endpoint = requireAllowedEndpoint(value, allowedOrigins);
+        return buildUri(endpoint.origin(), endpoint.explicitPort(), endpoint.path(), endpoint.query());
+    }
+
+    /** 校验静态端点必须命中服务端白名单，并绑定白名单中的标准来源，供后续仅追加安全查询参数。 */
+    public static AllowedEndpoint requireAllowedEndpoint(String value, String allowedOrigins)
+    {
+        UrlParts actual = parseUrlParts(value, true, true);
+        Origin allowed = matchAllowedOrigin(actual.origin(), allowedOrigins);
+        int port = actual.explicitPort() > 0 ? allowed.port() : -1;
+        return new AllowedEndpoint(allowed, port, actual.path(), actual.query());
+    }
+
+    /** 基于已鉴权端点重新装配查询串，不允许查询参数改变协议、主机、端口或路径。 */
+    public static URI appendAllowedQuery(AllowedEndpoint endpoint, String encodedQuery)
+    {
+        if (endpoint == null) throw new IllegalArgumentException("非法地址");
+        String combinedQuery = endpoint.query();
+        if (encodedQuery != null && !encodedQuery.isEmpty())
+        {
+            validateNoUnsafeChars(encodedQuery, true);
+            combinedQuery = (combinedQuery == null || combinedQuery.isEmpty())
+                    ? encodedQuery
+                    : combinedQuery + "&" + encodedQuery;
+        }
+        return buildUri(endpoint.origin(), endpoint.explicitPort(), endpoint.path(), combinedQuery);
+    }
+
+    private static Origin matchAllowedOrigin(Origin actual, String allowedOrigins)
+    {
         if (allowedOrigins != null)
+        {
             for (String origin : allowedOrigins.split(","))
             {
-                URI allowed = httpUri(origin.trim());
-                if (allowed.getRawQuery() != null || (allowed.getRawPath() != null
-                        && !allowed.getRawPath().isEmpty() && !"/".equals(allowed.getRawPath())))
-                    throw new IllegalArgumentException("白名单必须为来源地址");
-                if (sameOrigin(actual, allowed)) return actual;
+                Origin allowed = parseAllowedOrigin(origin.trim());
+                if (actual.sameOrigin(allowed)) return allowed;
             }
+        }
         throw new IllegalArgumentException("目标未授权");
+    }
+
+    private static Origin parseAllowedOrigin(String value)
+    {
+        UrlParts allowed = parseUrlParts(value, true, true);
+        if ((allowed.path() != null && !allowed.path().isEmpty() && !"/".equals(allowed.path()))
+                || allowed.query() != null)
+            throw new IllegalArgumentException("白名单必须为来源地址");
+        return allowed.origin();
+    }
+
+    private static void validateNoUnsafeChars(String value, boolean allowEmpty)
+    {
+        if (value == null || (!allowEmpty && value.isEmpty()) || value.length() > MAX_LENGTH)
+            throw new IllegalArgumentException("非法地址");
+        for (int i = 0; i < value.length(); i++)
+        {
+            char c = value.charAt(i);
+            if (Character.isISOControl(c) || Character.isWhitespace(c) || c == '\\' || c == '#')
+                throw new IllegalArgumentException("非法地址");
+        }
+    }
+
+    private static URI buildUri(Origin origin, int explicitPort, String path, String query)
+    {
+        UriComponentsBuilder builder = UriComponentsBuilder.newInstance()
+                .scheme(origin.scheme())
+                .host(origin.host());
+        if (explicitPort > 0)
+            builder.port(explicitPort);
+        if (path != null && !path.isEmpty())
+            builder.path(percentEncodeNonAscii(path));
+        if (query != null)
+            builder.query(percentEncodeNonAscii(query));
+        return builder.build(true).toUri();
+    }
+
+    private static String percentEncodeNonAscii(String value)
+    {
+        boolean hasNonAscii = false;
+        for (int i = 0; i < value.length(); i++)
+        {
+            if (value.charAt(i) > 0x7F)
+            {
+                hasNonAscii = true;
+                break;
+            }
+        }
+        if (!hasNonAscii) return value;
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        StringBuilder encoded = new StringBuilder(bytes.length + 16);
+        for (byte b : bytes)
+        {
+            int v = b & 0xFF;
+            if (v <= 0x7F) encoded.append((char) v);
+            else appendPercentByte(encoded, v);
+        }
+        return encoded.toString();
+    }
+
+    private static void appendPercentByte(StringBuilder target, int byteValue)
+    {
+        target.append('%');
+        target.append(Character.toUpperCase(Character.forDigit((byteValue >>> 4) & 0xF, 16)));
+        target.append(Character.toUpperCase(Character.forDigit(byteValue & 0xF, 16)));
     }
 
     private static int port(URI uri)
