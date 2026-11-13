@@ -20,6 +20,13 @@ public interface SfInternalWitnessPlanMapper
     List<SfInternalWitnessPlan> selectSourceBatchPlansForUpdate(@org.apache.ibatis.annotations.Param("planId") Long planId);
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
 
+    /** 同次读取列表字典、有效负责人昵称和原引用版本；复用各单项查询的条件与排序。 */
+    String selectListReadContext(@Param("workAreaType") String workAreaType,
+            @Param("planProcessType") String planProcessType, @Param("witnessPointType") String witnessPointType,
+            @Param("userIds") List<Long> userIds, @Param("sourcePlanIds") List<Long> sourcePlanIds,
+            @Param("planIds") List<Long> planIds, @Param("instanceIds") List<Long> instanceIds,
+            @Param("formKey") Integer formKey, @Param("menuId") Long menuId, @Param("userId") Long userId);
+
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 
     /** 同一 SQL 快照读取详情关联单据及启用字典，保留原单项查询契约。 */

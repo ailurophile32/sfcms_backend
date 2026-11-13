@@ -33,6 +33,9 @@ public interface ISysWorkflowInstanceService
     /** 仅在本次整批详情或提交预览回调内复用实例、任务及撤回历史；结束或异常时清理，不跨请求缓存权限。 */
     <T> T withWorkflowReadSnapshot(List<Long> instanceIds, java.util.function.Supplier<T> read);
 
+    /** 使用同次组合查询取得的流程事实；仅在当前调用期间生效。 */
+    <T> T withWorkflowReadSnapshot(List<Long> instanceIds, String contextJson, java.util.function.Supplier<T> read);
+
     /** 仅在已锁定完整通知批次的事务内合并实例、任务和日志写入；回调失败时不落库。 */
     <T> T withWorkflowWriteBatch(List<Long> instanceIds, java.util.function.Supplier<T> write);
 

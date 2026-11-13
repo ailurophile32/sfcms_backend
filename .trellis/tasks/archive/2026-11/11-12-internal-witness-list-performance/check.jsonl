@@ -1,0 +1,4 @@
+{"file": "docs/engineering/project-rules.md", "reason": "授权、交付和临时资产边界"}
+{"file": ".trellis/spec/backend/api-workflow-contracts.md", "reason": "权限、流程及完整响应性能门禁"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "真实结构、索引和只读执行计划核验"}
+{"file": "docs/performance/internal-witness-list-optimization-20261112.md", "reason": "最终复测与数据等价证据"}
