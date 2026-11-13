@@ -899,7 +899,7 @@
             notify_time, notify_status, notice_enabled, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
             remark, create_time, update_time, del_flag)
         values
-        <foreach collection="list" item="task" separator=",">
+        <foreach collection="insertedTasks" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, coalesce(#{task.rcaAnalysisBatchId}, 0), #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.attachmentJson}, #{task.toNodeCode}, #{task.toNodeName},
@@ -910,6 +910,7 @@
     </sql>
 
     <insert id="insertWorkflowTasks">
+        <bind name="insertedTasks" value="list"/>
         <include refid="workflowTaskInsertSql"/>
     </insert>
 
@@ -1061,12 +1062,12 @@
             remark = cast(p.value->>'remark' as text),
             update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
             update_time = date_trunc('second',clock_timestamp())::timestamp
-        from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
+        from jsonb_array_elements(cast(#{taskRowsJson} as jsonb)) p(value)
         where n.del_flag = '0' and n.task_id = cast(p.value->>'taskId' as bigint)
     </sql>
 
     <update id="updateWorkflowTasks">
-        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <bind name="taskRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
         <include refid="workflowTaskUpdateSql"/>
     </update>
 

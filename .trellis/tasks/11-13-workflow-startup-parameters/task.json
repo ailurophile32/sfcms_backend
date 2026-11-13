@@ -1,0 +1,32 @@
+{
+  "id": "workflow-startup-parameters",
+  "name": "workflow-startup-parameters",
+  "title": "修复流程 SQL 预热参数绑定导致的启动失败",
+  "description": "",
+  "status": "completed",
+  "dev_type": "backend",
+  "scope": "workflow",
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-13",
+  "completedAt": "2026-11-13",
+  "branch": "Pgsql",
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "liangyu-system/src/main/resources/mapper/system/SysWorkflowTaskMapper.xml",
+    "liangyu-system/src/main/resources/mapper/system/SysWorkflowInstanceMapper.xml",
+    "liangyu-system/src/main/resources/mapper/system/SysWorkflowLogMapper.xml",
+    "liangyu-system/src/main/resources/mapper/system/SysWorkflowTransitionMapper.xml",
+    "liangyu-system/src/test/java/com/liangyu/system/service/impl/SysWorkflowStartupMapperTest.java"
+  ],
+  "notes": "已复现并修复 list/rowsJson 参数契约回归；11 项聚焦测试及后端打包通过。未连接业务数据库或在 Jenkins 部署，需合入 Pgsql-test 后现场验证。",
+  "meta": {}
+}

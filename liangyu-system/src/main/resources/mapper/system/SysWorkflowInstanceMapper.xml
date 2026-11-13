@@ -203,12 +203,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             remark = coalesce(cast(p.value->>'remark' as text), n.remark),
             update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
             update_time = date_trunc('second',clock_timestamp())::timestamp
-        from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
+        from jsonb_array_elements(cast(#{instanceRowsJson} as jsonb)) p(value)
         where n.del_flag = '0' and n.instance_id = cast(p.value->>'instanceId' as bigint)
     </sql>
 
     <update id="updateWorkflowInstances">
-        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <bind name="instanceRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
         <include refid="workflowInstanceUpdateSql"/>
     </update>
 
