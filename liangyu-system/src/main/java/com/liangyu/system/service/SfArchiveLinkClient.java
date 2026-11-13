@@ -2,6 +2,7 @@ package com.liangyu.system.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.LogSanitizer;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 public class SfArchiveLinkClient
 {
     private static final Logger log = LoggerFactory.getLogger(SfArchiveLinkClient.class);
+    private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
     @Value("${archive.generateLinkUrl:http://10.16.88.214:8080/fm2/api/open/bom/generateLink}")
     private String generateLinkUrl;
@@ -34,21 +36,28 @@ public class SfArchiveLinkClient
         HttpURLConnection connection = null;
         try
         {
+            validateEndpoint();
             // 分别编码参数，保留编号中的 +、&、/ 等字符含义。
             String query = "account=" + URLEncoder.encode(account, StandardCharsets.UTF_8)
                     + "&msCode=" + URLEncoder.encode(msCode, StandardCharsets.UTF_8);
             URI uri = URI.create(generateLinkUrl + (generateLinkUrl.contains("?") ? "&" : "?") + query);
             connection = (HttpURLConnection) uri.toURL().openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(connectTimeout);
-            connection.setReadTimeout(readTimeout);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(Math.max(1000, Math.min(connectTimeout, 60000)));
+            connection.setReadTimeout(Math.max(1000, Math.min(readTimeout, 60000)));
             int status = connection.getResponseCode();
             if (status != 200)
                 throw new ServiceException("档案系统查询失败（HTTP " + status + "）");
+            if (connection.getContentLengthLong() > MAX_RESPONSE_BYTES)
+                throw new ServiceException("档案系统响应超过允许大小");
 
             try (InputStream stream = connection.getInputStream())
             {
-                String body = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                byte[] bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                if (bytes.length > MAX_RESPONSE_BYTES)
+                    throw new ServiceException("档案系统响应超过允许大小");
+                String body = new String(bytes, StandardCharsets.UTF_8);
                 JSONObject response = body.isBlank() ? null : JSONObject.parseObject(body);
                 if (response == null) throw new ServiceException("档案系统未返回数据");
                 Object code = response.get("code");
@@ -70,9 +79,26 @@ public class SfArchiveLinkClient
         catch (java.net.SocketTimeoutException e) { throw new ServiceException("档案系统响应超时，请稍后重试"); }
         catch (Exception e)
         {
-            log.error("档案系统查看链接生成失败", e);
+            log.error("档案系统查看链接生成失败 endpoint={}, errorType={}",
+                    LogSanitizer.endpoint(generateLinkUrl), e.getClass().getSimpleName());
             throw new ServiceException("档案系统查看链接生成失败，请稍后重试");
         }
         finally { if (connection != null) connection.disconnect(); }
+    }
+
+    private void validateEndpoint()
+    {
+        try
+        {
+            URI uri = URI.create(generateLinkUrl);
+            if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
+                    || uri.getPort() < -1 || uri.getPort() == 0 || uri.getPort() > 65535)
+                throw new IllegalArgumentException();
+        }
+        catch (IllegalArgumentException | NullPointerException e)
+        {
+            throw new ServiceException("档案系统接口地址配置无效，请联系管理员");
+        }
     }
 }

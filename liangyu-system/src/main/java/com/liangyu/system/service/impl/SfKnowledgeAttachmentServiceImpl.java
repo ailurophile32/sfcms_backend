@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.file.SafeFilePaths;
 import com.liangyu.system.domain.SfKnowledgeAttachment;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfKnowledgeRevision;
@@ -14,9 +15,11 @@ import com.liangyu.system.mapper.SfKnowledgeRevisionMapper;
 import com.liangyu.system.service.ISfKnowledgeAttachmentService;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -76,16 +79,21 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         String extension = extensionOf(originalName);
         String storageName = UUID.randomUUID() + "." + extension;
         LocalDate now = LocalDate.now();
-        Path root = privateRoot();
         Path relative = Path.of(String.valueOf(now.getYear()), String.format("%02d", now.getMonthValue()), storageName);
-        Path target = root.resolve(relative).normalize();
-        ensureWithinRoot(root, target);
+        String physicalPath = relative.toString().replace('\\', '/');
+        boolean created = false;
         long storedSize;
         String storedMime;
         try
         {
-            Files.createDirectories(target.getParent());
-            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+            Path target = resolvePrivatePath(physicalPath, true);
+            try (InputStream input = file.getInputStream();
+                    var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW,
+                            StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))
+            {
+                created = true;
+                input.transferTo(output);
+            }
             storedSize = Files.size(target);
             if (storedSize <= 0 || storedSize > MAX_FILE_SIZE)
             {
@@ -96,14 +104,14 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         }
         catch (Exception exception)
         {
-            deleteQuietly(target);
+            if (created) deleteQuietly(physicalPath);
             throw new ServiceException("附件保存失败，请检查文件内容后重试");
         }
 
         SfKnowledgeAttachment attachment = new SfKnowledgeAttachment();
         attachment.setOriginalName(originalName);
         attachment.setStorageName(storageName);
-        attachment.setPhysicalPath(relative.toString().replace('\\', '/'));
+        attachment.setPhysicalPath(physicalPath);
         attachment.setExtension(extension);
         attachment.setMimeType(storedMime);
         attachment.setFileSize(storedSize);
@@ -119,7 +127,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         }
         catch (RuntimeException exception)
         {
-            deleteQuietly(target);
+            deleteQuietly(physicalPath);
             throw exception;
         }
         return attachment;
@@ -204,7 +212,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         {
             throw new ServiceException("临时附件状态已变化");
         }
-        if (deleteQuietly(resolvePrivatePath(attachment.getPhysicalPath())))
+        if (deleteQuietly(attachment.getPhysicalPath()))
         {
             attachmentMapper.deleteTemporaryAttachment(attachmentId);
         }
@@ -236,7 +244,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
             {
                 throw new ServiceException("该文件类型暂不支持在线预览，请下载后查看");
             }
-            Path path = resolvePrivatePath(attachment.getPhysicalPath());
+            Path path = resolvePrivatePath(attachment.getPhysicalPath(), false);
             byte[] bytes = Files.readAllBytes(path);
             attachmentMapper.insertAccessAudit(documentId, revisionNo, attachmentId, actor.userId(),
                     actor.displayName(), operationType, 0, "成功");
@@ -270,7 +278,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
             boolean retired = !"0".equals(attachment.getDelFlag())
                     || attachmentMapper.retireTemporaryAttachment(attachment.getAttachmentId(),
                             attachment.getUploadedById(), "system") == 1;
-            if (retired && deleteQuietly(resolvePrivatePath(attachment.getPhysicalPath())))
+            if (retired && deleteQuietly(attachment.getPhysicalPath()))
             {
                 attachmentMapper.deleteTemporaryAttachment(attachment.getAttachmentId());
                 cleaned++;
@@ -422,20 +430,12 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         return root;
     }
 
-    private Path resolvePrivatePath(String relativePath)
+    private Path resolvePrivatePath(String relativePath, boolean writable) throws IOException
     {
         Path root = privateRoot();
-        Path resolved = root.resolve(relativePath == null ? "" : relativePath).normalize();
-        ensureWithinRoot(root, resolved);
-        return resolved;
-    }
-
-    private void ensureWithinRoot(Path root, Path path)
-    {
-        if (!path.startsWith(root))
-        {
-            throw new ServiceException("附件存储路径非法");
-        }
+        String name = root.getFileName() + "/" + (relativePath == null ? "" : relativePath);
+        return writable ? SafeFilePaths.writableFile(SafeFilePaths.profileParent(), name)
+                : SafeFilePaths.deletableFile(SafeFilePaths.profileParent(), name);
     }
 
     private String safeOriginalName(String originalName)
@@ -514,16 +514,16 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         return message.length() <= 500 ? message : message.substring(0, 500);
     }
 
-    private boolean deleteQuietly(Path path)
+    private boolean deleteQuietly(String relativePath)
     {
         try
         {
-            Files.deleteIfExists(path);
+            Files.deleteIfExists(resolvePrivatePath(relativePath, false));
             return true;
         }
         catch (Exception exception)
         {
-            log.warn("知识库临时附件物理清理失败 path={}", path, exception);
+            log.warn("知识库临时附件物理清理失败", exception);
             return false;
         }
     }

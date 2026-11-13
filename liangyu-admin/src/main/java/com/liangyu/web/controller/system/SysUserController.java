@@ -43,6 +43,7 @@ import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
+import com.liangyu.common.utils.ExceptionMessages;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
@@ -229,8 +230,10 @@ public class SysUserController extends BaseController
         }
         catch (Exception e)
         {
-            return AjaxResult.error(e.getMessage(),
-                importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(), e.getMessage()));
+            logger.error("用户导入失败", e);
+            String message = ExceptionMessages.importMessage(e);
+            return AjaxResult.error(message,
+                importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(), message));
         }
     }
 
@@ -518,7 +521,8 @@ public class SysUserController extends BaseController
                 }
                 catch (Exception e)
                 {
-                    addUserImportError(details, context, "登录账号", e.getMessage());
+                    logger.error("用户导入账号校验失败", e);
+                    addUserImportError(details, context, "登录账号", ExceptionMessages.importMessage(e));
                 }
             }
         }
@@ -575,7 +579,8 @@ public class SysUserController extends BaseController
         }
         catch (Exception e)
         {
-            addUserImportError(details, context, "部门", e.getMessage());
+            logger.error("用户导入部门校验失败", e);
+            addUserImportError(details, context, "部门", ExceptionMessages.importMessage(e));
         }
     }
 
@@ -827,7 +832,8 @@ public class SysUserController extends BaseController
         }
         catch (Exception e)
         {
-            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+            logger.error("用户导入错误文件生成失败", e);
+            result.put("message", message + "；错误文件生成失败，请联系管理员");
         }
         return result;
     }

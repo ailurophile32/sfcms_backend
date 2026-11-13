@@ -101,8 +101,9 @@ public class SecurityConfig
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             // 注解标记允许匿名访问的url
             .authorizeHttpRequests((requests) -> {
-                // 电子签名只能通过当前登录用户接口读取，优先于所有静态资源放行规则。
-                requests.requestMatchers("/profile/electronicSignature/**").denyAll();
+                // 私有签名、临时导出和文档模板必须走专用授权入口，优先于静态资源放行规则。
+                requests.requestMatchers("/profile/electronicSignature/**", "/profile/download/**",
+                        "/profile/export-templates/**").denyAll();
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                 // 登录和注册接口允许匿名访问。
                 requests.requestMatchers(HttpMethod.POST, "/sso/login").permitAll();

@@ -38,6 +38,7 @@ import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.ExceptionMessages;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
@@ -315,7 +316,8 @@ public class SfSupervisionAgreementController extends BaseController
         }
         catch (Exception e)
         {
-            String message = e.getMessage() == null ? "导入模板校验失败" : e.getMessage();
+            logger.error("监造协议导入失败", e);
+            String message = ExceptionMessages.importMessage(e);
             Map<String, Object> result = importTemplateErrorResult(workbookBytes, file.getOriginalFilename(), message);
             return AjaxResult.error(message, result);
         }
@@ -568,7 +570,8 @@ public class SfSupervisionAgreementController extends BaseController
         }
         catch (Exception e)
         {
-            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+            logger.error("监造协议导入错误文件生成失败", e);
+            result.put("message", message + "；错误文件生成失败，请联系管理员");
         }
     }
 

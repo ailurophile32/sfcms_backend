@@ -43,11 +43,11 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTabJc;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
+import com.liangyu.common.utils.file.SafeFilePaths;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.BusinessDocument;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldDefinition;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldType;
@@ -137,6 +137,7 @@ public class DocumentTemplateService
         try
         {
             temporary = Files.createTempFile(directory, ".upload-", ".tmp");
+            requireDirectChild(directory, temporary);
             try (InputStream input = file.getInputStream())
             {
                 Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
@@ -171,9 +172,10 @@ public class DocumentTemplateService
             {
                 try
                 {
+                    requireDirectChild(directory, temporary);
                     Files.deleteIfExists(temporary);
                 }
-                catch (IOException ignored)
+                catch (IOException | ServiceException ignored)
                 {
                 }
             }
@@ -256,6 +258,14 @@ public class DocumentTemplateService
 
     private TemplateSummary summary(Path path, DocumentTemplateBusinessAdapter adapter)
     {
+        try
+        {
+            requireDirectChild(businessDirectory(adapter, false), path);
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("模板文件路径无法校验");
+        }
         List<Issue> issues = new ArrayList<>();
         try
         {
@@ -1094,16 +1104,10 @@ public class DocumentTemplateService
 
     private Path businessDirectory(DocumentTemplateBusinessAdapter adapter, boolean create)
     {
-        Path root = Path.of(LiangYuConfig.getProfile(), "export-templates").toAbsolutePath().normalize();
-        Path directory = root.resolve(adapter.directoryName()).normalize();
-        if (!directory.startsWith(root) || directory.equals(root))
-        {
-            throw new ServiceException("模板业务目录配置非法");
-        }
         try
         {
-            if (create) Files.createDirectories(directory);
-            return directory;
+            return SafeFilePaths.directory(SafeFilePaths.profileRoot(),
+                    "export-templates/" + adapter.directoryName(), create);
         }
         catch (IOException e)
         {
@@ -1153,13 +1157,15 @@ public class DocumentTemplateService
         }
     }
 
-    private void requireDirectChild(Path directory, Path path)
+    private void requireDirectChild(Path directory, Path path) throws IOException
     {
         Path normalized = path.toAbsolutePath().normalize();
         if (!normalized.getParent().equals(directory.toAbsolutePath().normalize()))
         {
             throw new ServiceException("模板路径非法");
         }
+        Path root = SafeFilePaths.profileRoot();
+        SafeFilePaths.deletableFile(root, root.relativize(normalized).toString());
     }
 
     private String safeDocxName(String name)

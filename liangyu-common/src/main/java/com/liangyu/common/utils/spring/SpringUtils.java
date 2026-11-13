@@ -24,6 +24,12 @@ public final class SpringUtils implements BeanFactoryPostProcessor, ApplicationC
 
     private static ApplicationContext applicationContext;
 
+    /** 离线文件工具没有 Spring 容器，不应因此触发在线下载授权登记。 */
+    public static boolean isInitialized()
+    {
+        return beanFactory != null;
+    }
+
     @Override
     public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException 
     {

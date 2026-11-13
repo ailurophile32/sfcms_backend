@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.LogSanitizer;
 import com.liangyu.common.utils.http.HttpUtils;
 
 /**
@@ -38,7 +39,7 @@ public class AddressUtils
                 String rspStr = HttpUtils.sendGet(IP_URL, "ip=" + ip + "&json=true", Constants.GBK);
                 if (StringUtils.isEmpty(rspStr))
                 {
-                    log.error("获取地理位置异常 {}", ip);
+                    log.error("获取地理位置异常 {}", LogSanitizer.singleLine(ip));
                     return UNKNOWN;
                 }
                 JSONObject obj = JSON.parseObject(rspStr);
@@ -48,7 +49,7 @@ public class AddressUtils
             }
             catch (Exception e)
             {
-                log.error("获取地理位置异常 {}", ip);
+                log.error("获取地理位置异常 {}", LogSanitizer.singleLine(ip));
             }
         }
         return UNKNOWN;

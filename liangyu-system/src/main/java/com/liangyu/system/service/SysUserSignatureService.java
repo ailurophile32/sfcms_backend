@@ -1,16 +1,16 @@
 package com.liangyu.system.service;
 
-import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.utils.file.SafeFilePaths;
 import com.liangyu.system.mapper.SysUserMapper;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Base64;
@@ -77,10 +77,9 @@ public class SysUserSignatureService
         {
             throw new ServiceException("无法识别当前登录用户");
         }
-        Path directory = signatureDirectory();
         String fileName = UUID.randomUUID() + ".png";
-        Path target = safeResolve(directory, fileName);
-        Path temporary = safeResolve(directory, fileName + ".tmp");
+        Path target = null;
+        Path temporary = null;
         SysUser current = userMapper.selectUserById(userId);
         if (current == null || !"0".equals(current.getDelFlag()))
         {
@@ -89,12 +88,14 @@ public class SysUserSignatureService
 
         try
         {
-            Files.createDirectories(directory);
-            Files.write(temporary, imageBytes, StandardOpenOption.CREATE_NEW);
+            target = signatureFile(fileName, false, true);
+            temporary = signatureFile(fileName + ".tmp", false, true);
+            Files.write(temporary, imageBytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS);
             moveSafely(temporary, target);
             if (userMapper.updateUserSignature(userId, fileName) != 1)
             {
-                Files.deleteIfExists(target);
+                deleteQuietly(target);
                 throw new ServiceException("电子签名保存失败，请重试");
             }
             Path oldFile = resolveStoredSignature(current.getSignatureFileName());
@@ -136,18 +137,19 @@ public class SysUserSignatureService
         {
             return null;
         }
-        Path name = Paths.get(fileName);
-        if (name.getNameCount() != 1 || !fileName.equals(name.getFileName().toString()))
+        for (boolean legacy : new boolean[] { false, true })
         {
-            return null;
+            try
+            {
+                Path file = signatureFile(fileName, legacy, false);
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return file;
+            }
+            catch (IOException | ServiceException | IllegalArgumentException ignored)
+            {
+                // 缺失或不安全的存量签名按未设置处理，仍兼容历史私有目录。
+            }
         }
-        Path file = safeResolve(signatureDirectory(), fileName);
-        if (Files.isRegularFile(file))
-        {
-            return file;
-        }
-        Path legacyFile = safeResolve(legacySignatureDirectory(), fileName);
-        return Files.isRegularFile(legacyFile) ? legacyFile : null;
+        return null;
     }
 
     private byte[] decodeAndValidate(String dataUrl)
@@ -222,41 +224,12 @@ public class SysUserSignatureService
         return bytes;
     }
 
-    private Path signatureDirectory()
+    /** 新目录以 profile 为根；历史 signatures 目录以 profile 的受信父目录为根。 */
+    private Path signatureFile(String fileName, boolean legacy, boolean writable) throws IOException
     {
-        String directory = LiangYuConfig.getElectronicSignaturePath();
-        if (directory == null || directory.isBlank())
-        {
-            throw new ServiceException("系统文件目录未配置");
-        }
-        return Paths.get(directory).toAbsolutePath().normalize();
-    }
-
-    /** 兼容改造前位于 profile 同级 signatures 目录的历史签名。 */
-    private Path legacySignatureDirectory()
-    {
-        String profile = LiangYuConfig.getProfile();
-        if (profile == null || profile.isBlank())
-        {
-            throw new ServiceException("系统文件目录未配置");
-        }
-        Path profilePath = Paths.get(profile).toAbsolutePath().normalize();
-        Path parent = profilePath.getParent();
-        if (parent == null)
-        {
-            throw new ServiceException("系统文件目录配置无效");
-        }
-        return parent.resolve("signatures").normalize();
-    }
-
-    private Path safeResolve(Path directory, String fileName)
-    {
-        Path resolved = directory.resolve(fileName).normalize();
-        if (!resolved.startsWith(directory))
-        {
-            throw new ServiceException("电子签名文件路径无效");
-        }
-        return resolved;
+        Path root = legacy ? SafeFilePaths.profileParent() : SafeFilePaths.profileRoot();
+        String relative = (legacy ? "signatures/" : "electronicSignature/") + SafeFilePaths.fileName(fileName);
+        return writable ? SafeFilePaths.writableFile(root, relative) : SafeFilePaths.deletableFile(root, relative);
     }
 
     private void moveSafely(Path source, Path target) throws IOException
@@ -279,9 +252,11 @@ public class SysUserSignatureService
         }
         try
         {
-            Files.deleteIfExists(file);
+            boolean legacy = file.getParent().equals(SafeFilePaths.profileParent().resolve("signatures"));
+            Path checked = signatureFile(file.getFileName().toString(), legacy, false);
+            if (checked.equals(file.toAbsolutePath().normalize())) Files.deleteIfExists(checked);
         }
-        catch (IOException ignored)
+        catch (IOException | RuntimeException ignored)
         {
             // 新文件清理失败不覆盖原始业务错误，运维可按随机临时文件名清理。
         }

@@ -43,6 +43,7 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
+import com.liangyu.common.utils.ExceptionMessages;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -170,8 +171,10 @@ public class SysRoleController extends BaseController
         }
         catch (Exception e)
         {
-            return AjaxResult.error(e.getMessage(),
-                importErrorResult(workbookBytes, file.getOriginalFilename(), roleList.size(), e.getMessage()));
+            logger.error("角色导入失败", e);
+            String message = ExceptionMessages.importMessage(e);
+            return AjaxResult.error(message,
+                importErrorResult(workbookBytes, file.getOriginalFilename(), roleList.size(), message));
         }
     }
 
@@ -605,7 +608,8 @@ public class SysRoleController extends BaseController
         }
         catch (Exception e)
         {
-            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+            logger.error("角色导入错误文件生成失败", e);
+            result.put("message", message + "；错误文件生成失败，请联系管理员");
         }
         return result;
     }
@@ -634,7 +638,8 @@ public class SysRoleController extends BaseController
         }
         catch (Exception e)
         {
-            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+            logger.error("角色导入错误文件生成失败", e);
+            result.put("message", message + "；错误文件生成失败，请联系管理员");
         }
         return result;
     }

@@ -16,6 +16,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.ExceptionMessages;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.utils.file.FileUtils;
 import java.nio.file.Files;
@@ -101,6 +102,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfRcaReportServiceImpl implements ISfRcaReportService
 {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SfRcaReportServiceImpl.class);
+
     @org.springframework.beans.factory.annotation.Autowired
     private SelectedCurrentViewExportSupport currentViewExport;
 
@@ -1109,12 +1112,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 }
                 catch (RuntimeException e)
                 {
+                    log.error("意见整改单导入行校验失败", e);
+                    String message = ExceptionMessages.importMessage(e);
                     JSONObject error = new JSONObject();
                     error.put("sheetName", sheetName);
                     error.put("rowNumber", util.getImportedRowNumbers().get(i));
-                    error.put("reason", e.getMessage());
+                    error.put("reason", message);
                     errors.add(error);
-                    marks.add(new ErrorMark(sheetName, util.getImportedRowNumbers().get(i) - 1, -1, 0, 11, e.getMessage()));
+                    marks.add(new ErrorMark(sheetName, util.getImportedRowNumbers().get(i) - 1, -1, 0, 11, message));
                 }
             }
             if (!errors.isEmpty())
@@ -1145,7 +1150,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             try
             {
                 workbookBytes = file.getBytes();
-                String message = "导入 意见整改单 失败：" + e.getMessage();
+                log.error("意见整改单导入失败", e);
+                String message = "导入 意见整改单 失败：" + ExceptionMessages.importMessage(e);
                 ImportSummary summary = new ImportSummary(parsedTotal, 0, parsedTotal, 0, null,
                         message, "意见整改单导入模板", "请使用最新模板并保留标准表头");
                 String errorFileName = ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
@@ -1154,7 +1160,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             }
             catch (Exception errorFileException)
             {
-                throw new ServiceException("导入 意见整改单 失败：" + e.getMessage());
+                log.error("意见整改单导入错误文件生成失败", errorFileException);
+                throw new ServiceException("导入 意见整改单 失败：" + ExceptionMessages.importMessage(e));
             }
         }
     }
