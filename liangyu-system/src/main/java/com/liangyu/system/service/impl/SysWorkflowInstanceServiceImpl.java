@@ -147,10 +147,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String ROLLBACK_RANGE_SPECIFIED = "specified";
     private static final String ROLLBACK_RESUBMIT_DIRECT_CURRENT = "directCurrent";
 
-    /** 整批详情和提交预览共用的调用内快照；写操作仍走原行锁和实时校验。 */
+    /** 调用内流程事实；completeTasks 区分完整任务与仅本人待办，写操作仍走原行锁和实时校验。 */
     private record WorkflowReadSnapshot(Set<Long> ids, Map<Long, SysWorkflowInstance> instances,
             Map<Long, List<SysWorkflowTask>> tasks, Map<Long, List<SysWorkflowLog>> logs,
-            Map<Integer, Long> managers) { }
+            Map<Integer, Long> managers, boolean completeTasks, JSONObject start) { }
 
     private final ThreadLocal<WorkflowReadSnapshot> workflowReadSnapshot = new ThreadLocal<>();
 
@@ -203,6 +203,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         params.put("internalAdvancePlanStatuses", List.of(com.liangyu.system.enums.SfInternalWitnessPlanStatus.NOTICE_READY.getCode()));
         params.put("updateBy", "startup");
         params.put("instanceIds", List.of(0L));
+        params.put("userIds", List.of(0L));
+        params.put("sourcePlanIds", List.of(0L));
+        params.put("workAreaType", "work_area");
+        params.put("planProcessType", "plan_process");
+        params.put("witnessPointType", "witness_point");
+        params.put("formKey", BusinessFormKey.INTERNAL_WITNESS_PLAN.code());
+        params.put("menuId", BusinessFormKey.INTERNAL_WITNESS_PLAN.legacyMenuId());
+        params.put("userId", 0L);
         params.put("tasks", List.of(new SysWorkflowTask()));
         params.put("instances", List.of(new SysWorkflowInstance()));
         params.put("insertedTasks", List.of(new SysWorkflowTask()));
@@ -213,10 +221,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     "SysWorkflowInstanceMapper.updateWorkflowInstances", "SysWorkflowTaskMapper.updateWorkflowTasks",
                     "SysWorkflowLogMapper.insertWorkflowLogs", "SfWitnessNoticeMapper.reconcileInternalPlanNotices",
                     "SysNotificationMapper.syncInternalPlanNotifications", "SysWorkflowInstanceMapper.selectWorkflowReadContext",
-                    "SysWorkflowTransitionMapper.applyChanges", "SfInternalWitnessPlanMapper.selectDetailReadContext"))
+                    "SysWorkflowTransitionMapper.applyChanges", "SfInternalWitnessPlanMapper.selectDetailReadContext",
+                    "SfInternalWitnessPlanMapper.selectListReadContext"))
             {
                 String sql = sqlSessionFactory.getConfiguration().getMappedStatement("com.liangyu.system.mapper." + statement)
                         .getBoundSql(params).getSql();
+                try (java.sql.PreparedStatement ignored = connection.prepareStatement(sql)) { }
+            }
+            // 首次列表还会绑定分页主查询及独立计数；只准备 SQL，不执行或预读业务记录。
+            for (String statement : List.of("selectInternalWitnessPlanList", "selectInternalWitnessPlanList_COUNT"))
+            {
+                String sql = sqlSessionFactory.getConfiguration().getMappedStatement(
+                        "com.liangyu.system.mapper.SfInternalWitnessPlanMapper." + statement)
+                        .getBoundSql(new com.liangyu.system.domain.SfInternalWitnessPlan()).getSql();
                 try (java.sql.PreparedStatement ignored = connection.prepareStatement(sql)) { }
             }
         }
@@ -301,8 +318,17 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         List<Long> ids = instanceIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) return read.get();
+        return withWorkflowReadSnapshot(ids, workflowInstanceMapper.selectWorkflowReadContext(ids), read);
+    }
+
+    @Override
+    public <T> T withWorkflowReadSnapshot(List<Long> instanceIds, String contextJson,
+            java.util.function.Supplier<T> read)
+    {
+        List<Long> ids = instanceIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (contextJson == null) return read.get();
         // 数据来自当前 SQL 快照；JSON 只承载查询结果，字段与原 Mapper 保持同源。
-        JSONObject context = JSON.parseObject(workflowInstanceMapper.selectWorkflowReadContext(ids));
+        JSONObject context = JSON.parseObject(contextJson);
         Map<Long, SysWorkflowInstance> instances = new LinkedHashMap<>();
         for (SysWorkflowInstance instance : JSON.parseArray(context.getJSONArray("instances").toJSONString(),
                 SysWorkflowInstance.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch))
@@ -322,7 +348,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             managers.put(manager.getInteger("formKey"), manager.getLong("userId"));
         }
         WorkflowReadSnapshot previous = workflowReadSnapshot.get();
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, logs, managers));
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, logs, managers,
+                true, context.getJSONObject("start")));
         try { return read.get(); }
         finally
         {
@@ -433,7 +460,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         // 撤回和历史办理人判定也依赖推进日志，不能仅在配置办结抄送时加载。
         for (SysWorkflowLog log : workflowLogMapper.selectWorkflowLogsByInstanceIds(ids))
             historyLogs.computeIfAbsent(log.getInstanceId(), key -> new ArrayList<>()).add(log);
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, historyLogs, Map.of()));
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, historyLogs, Map.of(), true, null));
         workflowWriteBatch.set(changes);
         try
         {
@@ -671,7 +698,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowConfigSnapshot ensureEnabledWorkflowSnapshot(Integer formKey, String createBy)
     {
         formKey = requireFormKey(formKey);
-        SysWorkflowConfig config = workflowConfigMapper.selectEnabledWorkflowConfigByFormKey(formKey, null);
+        JSONObject start = currentStartReadContext(formKey, null);
+        SysWorkflowConfig config = start == null ? workflowConfigMapper.selectEnabledWorkflowConfigByFormKey(formKey, null)
+                : JSON.parseObject(start.getString("config"), SysWorkflowConfig.class,
+                        com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
         if (config == null || !STATUS_ENABLED.equals(config.getStatus()))
         {
             throw new ServiceException("请先配置并启用对应业务流程");
@@ -682,7 +712,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             config.setConfigJson(removeCnncPrepareNode(config.getConfigJson()));
         }
-        SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        SysWorkflowConfigSnapshot published = start == null
+                ? workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey)
+                : JSON.parseObject(start.getString("snapshot"), SysWorkflowConfigSnapshot.class,
+                        com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
         if (BusinessFormKey.RCA.code().equals(formKey) && published != null)
             SfRcaStage.requireWorkflowNodes(readNodes(published.getConfigSnapshot()));
         // 中核变更只认当前固定五节点；配置改动后启动前自动刷新发布快照。
@@ -825,19 +858,29 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         Map<Long, Boolean> permissions = new LinkedHashMap<>();
         List<Long> ids = rows.stream().filter(row -> !blocked.test(row)).map(instanceId)
                 .filter(Objects::nonNull).distinct().toList();
+        WorkflowReadSnapshot previous = workflowReadSnapshot.get();
         Map<Long, SysWorkflowInstance> instances = new LinkedHashMap<>();
         Map<Long, List<SysWorkflowTask>> tasks = new LinkedHashMap<>();
         if (userId != null && !ids.isEmpty())
         {
-            for (SysWorkflowInstance item : workflowInstanceMapper.selectWorkflowInstancesByIds(ids))
-                instances.put(item.getInstanceId(), item);
-            for (SysWorkflowTask task : workflowTaskMapper.selectUserPendingTasksByInstanceIds(ids, userId,
-                    RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE))
-                tasks.computeIfAbsent(task.getInstanceId(), key -> new ArrayList<>()).add(task);
+            // 仅完整的请求内事实可复用；另一用户的列表待办视图不能代替完整任务集合。
+            if (previous != null && previous.completeTasks() && previous.ids().containsAll(ids))
+            {
+                instances.putAll(previous.instances());
+                tasks.putAll(previous.tasks());
+            }
+            else
+            {
+                for (SysWorkflowInstance item : workflowInstanceMapper.selectWorkflowInstancesByIds(ids))
+                    instances.put(item.getInstanceId(), item);
+                for (SysWorkflowTask task : workflowTaskMapper.selectUserPendingTasksByInstanceIds(ids, userId,
+                        RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE))
+                    tasks.computeIfAbsent(task.getInstanceId(), key -> new ArrayList<>()).add(task);
+            }
         }
-        WorkflowReadSnapshot previous = workflowReadSnapshot.get();
         // 此视图仅用于本页办理资格；不读取撤回日志、他人待办或整段历史，结束后立即清理。
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, new LinkedHashMap<>(), Map.of()));
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, new LinkedHashMap<>(),
+                Map.of(), false, previous == null ? null : previous.start()));
         try
         {
             for (T row : rows)
@@ -963,8 +1006,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (firstNode == null || userId == null || isEndNode(firstNode)) return false;
         if (!isAllNode(firstNode)) return isConfiguredNodeAssignee(formKey, firstNode, userId);
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        JSONObject start = currentStartReadContext(formKey, userId);
         return form != null && form.legacyMenuId() != null
-                && userMapper.hasWorkflowStartAddPermission(form.legacyMenuId(), userId);
+                && (start == null ? userMapper.hasWorkflowStartAddPermission(form.legacyMenuId(), userId)
+                        : start.getBooleanValue("hasAddPermission"));
+    }
+
+    /** 仅复用同一请求、同一表单与用户的实时发起事实，不影响其它调用方的查询路径。 */
+    private JSONObject currentStartReadContext(Integer formKey, Long userId)
+    {
+        WorkflowReadSnapshot snapshot = workflowReadSnapshot.get();
+        JSONObject start = snapshot == null ? null : snapshot.start();
+        return start != null && Objects.equals(formKey, start.getInteger("formKey"))
+                && (userId == null || Objects.equals(userId, start.getLong("userId"))) ? start : null;
     }
 
     private String startDisabledReason(JSONObject firstNode)

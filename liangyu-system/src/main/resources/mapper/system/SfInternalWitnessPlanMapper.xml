@@ -468,13 +468,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
 
-    <select id="selectNuclearPlanRevisions" resultMap="SfInternalWitnessPlanResult">
+    <sql id="nuclearPlanRevisionsSql">
         select plan_id as source_plan_id, revision as nuclear_plan_revision
         from sf_nuclear_quality_plan
         where del_flag = '0' and plan_id in
         <foreach collection="sourcePlanIds" item="sourcePlanId" open="(" separator="," close=")">
             #{sourcePlanId}
         </foreach>
+    </sql>
+
+    <select id="selectNuclearPlanRevisions" resultMap="SfInternalWitnessPlanResult">
+        <include refid="nuclearPlanRevisionsSql"/>
     </select>
 
     <select id="selectAgreementOwnerNameByJobNo" resultType="String">
@@ -642,6 +646,77 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 各组结果分别聚合，保留原筛选和排序；每次调用直接读取数据库。 -->
+    <!-- 只合并同页展示数据的数据库往返；启用、删除、重复字典类型和历史版本均沿用原查询。 -->
+    <select id="selectListReadContext" resultType="string" useCache="false">
+        <bind name="excludeConfigId" value="null"/>
+        select jsonb_build_object(
+            'workflow',
+            <choose>
+                <when test="userId != null and planIds != null and planIds.size() &gt; 0">
+                    (<choose>
+                        <when test="instanceIds != null and instanceIds.size() &gt; 0">
+                            (<include refid="com.liangyu.system.mapper.SysWorkflowInstanceMapper.workflowReadContextSql"/>)
+                        </when>
+                        <otherwise>'{"instances":[],"tasks":[],"logs":[],"managers":[]}'::jsonb</otherwise>
+                    </choose>) || jsonb_build_object('start', jsonb_build_object(
+                        'formKey', #{formKey}, 'userId', #{userId},
+                        'config', (select to_jsonb(v) from (
+                            <include refid="com.liangyu.system.mapper.SysWorkflowConfigMapper.enabledWorkflowConfigByFormKeySql"/>
+                        ) v),
+                        'snapshot', (select to_jsonb(v) from (
+                            <include refid="com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper.latestWorkflowConfigSnapshotByFormKeySql"/>
+                        ) v),
+                        'hasAddPermission', (<include refid="com.liangyu.system.mapper.SysUserMapper.workflowStartAddPermissionSql"/>)))
+                </when>
+                <otherwise>null</otherwise>
+            </choose>,
+            'notices',
+            <choose>
+                <when test="planIds != null and planIds.size() &gt; 0">
+                    coalesce((select jsonb_agg(jsonb_build_object('planId', v.plan_id,
+                        'latestNoticeId', v.latest_notice_id, 'latestNoticeNo', v.latest_notice_no,
+                        'hasNoticeHistory', v.has_notice_history = 1, 'hasOngoingNotice', v.has_ongoing_notice = 1,
+                        'planStatus', v.effective_plan_status)) from (
+                        <include refid="com.liangyu.system.mapper.SfWitnessNoticeMapper.internalPlanNoticeSummariesSql"/>
+                    ) v), '[]'::jsonb)
+                </when>
+                <otherwise>'[]'::jsonb</otherwise>
+            </choose>,
+            'workAreas', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="workAreaType"/>
+                </include>
+            ) v), '[]'::jsonb),
+            'planProcesses', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="planProcessType"/>
+                </include>
+            ) v), '[]'::jsonb),
+            'witnessPoints', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="witnessPointType"/>
+                </include>
+            ) v), '[]'::jsonb),
+            'owners',
+            <choose>
+                <when test="userIds != null and userIds.size() &gt; 0">
+                    coalesce((select jsonb_agg(jsonb_build_object('userId', v.user_id, 'nickName', v.nick_name)) from (
+                        <include refid="com.liangyu.system.mapper.SysUserMapper.workflowAssigneesSql"/>
+                    ) v), '[]'::jsonb)
+                </when>
+                <otherwise>'[]'::jsonb</otherwise>
+            </choose>,
+            'revisions',
+            <choose>
+                <when test="sourcePlanIds != null and sourcePlanIds.size() &gt; 0">
+                    coalesce((select jsonb_agg(to_jsonb(v)) from (
+                        <include refid="nuclearPlanRevisionsSql"/>
+                    ) v), '[]'::jsonb)
+                </when>
+                <otherwise>'[]'::jsonb</otherwise>
+            </choose>)
+    </select>
+
     <select id="selectDetailReadContext" resultType="string" useCache="false">
         select jsonb_build_object(
             'notices', coalesce((select jsonb_agg(to_jsonb(v)) from (

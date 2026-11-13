@@ -107,8 +107,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 同一业务表单只允许命中一条启用配置。 -->
-    <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
-        <include refid="selectWorkflowConfigVo"/>
+    <sql id="enabledWorkflowConfigByFormKeySql">
+        <include refid="com.liangyu.system.mapper.SysWorkflowConfigMapper.selectWorkflowConfigVo"/>
         where c.form_key = #{formKey}
           and c.status = '0'
           and c.del_flag = '0'
@@ -116,6 +116,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               and c.config_id != #{excludeConfigId}
           </if>
         limit 1
+    </sql>
+
+    <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
+        <include refid="enabledWorkflowConfigByFormKeySql"/>
     </select>
 
     <select id="selectEnabledWorkflowConfigs" resultMap="SysWorkflowConfigResult">

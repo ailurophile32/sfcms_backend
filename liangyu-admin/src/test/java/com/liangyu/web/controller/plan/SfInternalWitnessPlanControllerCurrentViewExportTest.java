@@ -30,6 +30,17 @@ import com.liangyu.system.service.ISfInternalWitnessPlanService;
  */
 class SfInternalWitnessPlanControllerCurrentViewExportTest
 {
+    @Test
+    void listMetadataInitializationDoesNotCallBusinessService()
+    {
+        SfInternalWitnessPlanController controller = new SfInternalWitnessPlanController();
+        ISfInternalWitnessPlanService isolated = mock(ISfInternalWitnessPlanService.class);
+        ReflectionTestUtils.setField(controller, "internalWitnessPlanService", isolated);
+        ReflectionTestUtils.setField(controller, "listObjectMapper", tools.jackson.databind.json.JsonMapper.builder().build());
+        controller.initializeListMetadata();
+        org.mockito.Mockito.verifyNoInteractions(isolated);
+    }
+
     private ISfInternalWitnessPlanService service;
 
     private MockMvc mockMvc;

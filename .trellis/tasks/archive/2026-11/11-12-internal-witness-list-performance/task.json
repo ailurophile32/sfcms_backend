@@ -1,0 +1,29 @@
+{
+  "id": "internal-witness-list-performance",
+  "name": "internal-witness-list-performance",
+  "title": "优化厂内见证计划列表只读查询并验证权限与数据等价",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-12",
+  "completedAt": "2026-11-12",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "docs/performance/internal-witness-list-optimization-20261112.md",
+    "docs/performance/internal-witness-list-optimization-20261112.json"
+  ],
+  "notes": "验收完成；按用户规则未提交。6 场景 186 次成功全部小于 1000ms，167 项正式回归通过。",
+  "meta": {}
+}

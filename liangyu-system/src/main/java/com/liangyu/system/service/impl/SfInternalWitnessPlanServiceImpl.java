@@ -101,6 +101,16 @@ import com.liangyu.system.utils.OptionSearchUtils;
 @Service
 public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanService
 {
+    /** 就绪前初始化类型解析元数据，不读取或保留任何业务记录。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeListReadMetadata()
+    {
+        for (Class<?> type : List.of(SfInternalWitnessPlan.class, SfDictData.class, SysWorkflowInstance.class, SysWorkflowTask.class,
+                com.liangyu.system.domain.SysWorkflowConfig.class, com.liangyu.system.domain.SysWorkflowConfigSnapshot.class,
+                com.liangyu.system.domain.SysWorkflowLog.class))
+            JSON.parseObject("{}", type, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
+    }
+
     @Autowired
     private ISfDocumentArchiveService documentArchiveService;
     private static final Integer FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
@@ -219,18 +229,25 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
-        List<SfInternalWitnessPlan> list = selectInternalWitnessPlanList(plan);
-        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, list, userId,
-                SfInternalWitnessPlan::getWorkflowInstanceId,
-                row -> row.getPlanStatus() == null || !List.of(SfInternalWitnessPlanStatus.TO_ISSUE.getCode(),
-                        SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode(),
-                        SfInternalWitnessPlanStatus.NOTICE_READY.getCode()).contains(row.getPlanStatus()),
-                SfInternalWitnessPlan::setCanOperate);
-        for (SfInternalWitnessPlan item : list)
-        {
-            enrichWithdrawPermission(item, userId);
-        }
-        return list;
+        // 主查询先消费分页上下文；展示信息随后按当前页一次读取，不影响既有导出读取路径。
+        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        // 办理、撤回沿用原判权，共用本次批量读取的流程事实；不跨请求缓存，保留原分页对象。
+        List<Long> instanceIds = userId == null ? List.of()
+                : list.stream().map(SfInternalWitnessPlan::getWorkflowInstanceId).filter(Objects::nonNull).distinct().toList();
+        JSONObject context = fillListReadContext(list, instanceIds, userId);
+        return workflowInstanceService.withWorkflowReadSnapshot(instanceIds, context.getString("workflow"), () -> {
+            workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, list, userId,
+                    SfInternalWitnessPlan::getWorkflowInstanceId,
+                    row -> row.getPlanStatus() == null || !List.of(SfInternalWitnessPlanStatus.TO_ISSUE.getCode(),
+                            SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode(),
+                            SfInternalWitnessPlanStatus.NOTICE_READY.getCode()).contains(row.getPlanStatus()),
+                    SfInternalWitnessPlan::setCanOperate);
+            for (SfInternalWitnessPlan item : list)
+            {
+                enrichWithdrawPermission(item, userId);
+            }
+            return list;
+        });
     }
 
     /** 列表查询复用请求级字典快照，避免按计划逐行重复读取字典。 */
@@ -267,6 +284,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             for (SfInternalWitnessPlan source : internalWitnessPlanMapper.selectNuclearPlanRevisions(sourceIds))
                 revisions.put(source.getSourcePlanId(), source.getNuclearPlanRevision());
         }
+        fillNuclearPlanRevisions(plans, revisions);
+    }
+
+    private void fillNuclearPlanRevisions(List<SfInternalWitnessPlan> plans, Map<Long, String> revisions)
+    {
         for (SfInternalWitnessPlan plan : plans)
             plan.setNuclearPlanRevision(Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
                     ? revisions.get(plan.getSourcePlanId()) : null);
@@ -274,6 +296,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     /** 一次补齐当前页通知摘要，避免列表逐行查询见证通知。 */
     private void enrichNoticeSummaries(List<SfInternalWitnessPlan> plans)
+    {
+        enrichNoticeSummaries(plans, witnessNoticeMapper::selectInternalPlanNoticeSummaries);
+    }
+
+    private void enrichNoticeSummaries(List<SfInternalWitnessPlan> plans,
+            java.util.function.Function<List<Long>, List<SfInternalWitnessPlan>> summaries)
     {
         if (plans == null || plans.isEmpty())
         {
@@ -303,7 +331,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
-        for (SfInternalWitnessPlan summary : witnessNoticeMapper.selectInternalPlanNoticeSummaries(planIds))
+        for (SfInternalWitnessPlan summary : summaries.apply(planIds))
         {
             SfInternalWitnessPlan plan = plansById.get(summary.getPlanId());
             if (plan == null)
@@ -3036,6 +3064,39 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             safeDictRows(dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT)));
     }
 
+    /** 同页展示值来自一次实时 SQL，字典和版本仍复用原查询片段，不读取或缓存其它页业务。 */
+    private JSONObject fillListReadContext(List<SfInternalWitnessPlan> plans, List<Long> instanceIds, Long userId)
+    {
+        List<Long> sourceIds = plans.stream()
+                .filter(plan -> Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+                .map(SfInternalWitnessPlan::getSourcePlanId).filter(Objects::nonNull).distinct().toList();
+        JSONObject context = JSON.parseObject(internalWitnessPlanMapper.selectListReadContext(
+                WORK_AREA_DICT, PLAN_PROCESS_DICT, WITNESS_POINT_DICT, new ArrayList<>(ownerUserIds(plans)), sourceIds,
+                plans.stream().map(SfInternalWitnessPlan::getPlanId).filter(Objects::nonNull).distinct().toList(), instanceIds,
+                FORM_KEY, BusinessFormKey.INTERNAL_WITNESS_PLAN.legacyMenuId(), userId));
+        enrichNoticeSummaries(plans, ids -> JSON.parseArray(context.getJSONArray("notices").toJSONString(),
+                SfInternalWitnessPlan.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch));
+        Map<Long, String> revisions = new HashMap<>();
+        for (Object value : context.getJSONArray("revisions"))
+        {
+            JSONObject row = (JSONObject) value;
+            revisions.put(row.getLong("source_plan_id"), row.getString("nuclear_plan_revision"));
+        }
+        Map<Long, String> owners = new LinkedHashMap<>();
+        for (Object value : context.getJSONArray("owners"))
+        {
+            JSONObject row = (JSONObject) value;
+            if (row.getLong("userId") != null && StringUtils.isNotBlank(row.getString("nickName")))
+                owners.put(row.getLong("userId"), row.getString("nickName"));
+        }
+        fillNuclearPlanRevisions(plans, revisions);
+        fillOwnerDisplayNames(plans, owners);
+        PlanDictionaryContext dictionaries = new PlanDictionaryContext(readDictionaryRows(context, "workAreas"),
+                readDictionaryRows(context, "planProcesses"), readDictionaryRows(context, "witnessPoints"));
+        for (SfInternalWitnessPlan plan : plans) fillDisplayLabels(plan, dictionaries);
+        return context;
+    }
+
     private List<SfDictData> safeDictRows(List<SfDictData> dictRows)
     {
         return dictRows == null ? List.of() : dictRows;
@@ -4107,18 +4168,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     /** 只翻译展示字段，ownerName 保留原始ID供创建和编辑原样提交。 */
     private void fillOwnerDisplayNames(List<SfInternalWitnessPlan> plans)
     {
-        Set<Long> ids = new LinkedHashSet<>();
-        for (SfInternalWitnessPlan plan : plans)
-        {
-            for (String part : StringUtils.trimToEmpty(plan.getOwnerName()).split("/"))
-            {
-                Long id = ownerId(part.trim());
-                if (id != null)
-                {
-                    ids.add(id);
-                }
-            }
-        }
+        Set<Long> ids = ownerUserIds(plans);
         Map<Long, String> nickNames = new LinkedHashMap<>();
         if (!ids.isEmpty())
         {
@@ -4134,6 +4184,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 }
             }
         }
+        fillOwnerDisplayNames(plans, nickNames);
+    }
+
+    private Set<Long> ownerUserIds(List<SfInternalWitnessPlan> plans)
+    {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (SfInternalWitnessPlan plan : plans)
+            for (String part : StringUtils.trimToEmpty(plan.getOwnerName()).split("/"))
+            {
+                Long id = ownerId(part.trim());
+                if (id != null) ids.add(id);
+            }
+        return ids;
+    }
+
+    private void fillOwnerDisplayNames(List<SfInternalWitnessPlan> plans, Map<Long, String> nickNames)
+    {
         for (SfInternalWitnessPlan plan : plans)
         {
             List<String> labels = new ArrayList<>();

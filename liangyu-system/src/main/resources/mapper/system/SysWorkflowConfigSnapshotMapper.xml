@@ -70,8 +70,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 只读取当前启用配置的发布快照，防止较新的停用配置快照触发重复发布或污染权限。 -->
-    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="Integer" resultMap="SysWorkflowConfigSnapshotResult">
-        <include refid="selectWorkflowConfigSnapshotVo"/>
+    <sql id="latestWorkflowConfigSnapshotByFormKeySql">
+        <include refid="com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper.selectWorkflowConfigSnapshotVo"/>
         inner join sys_workflow_config enabled_config on enabled_config.config_id = s.config_id
             and enabled_config.form_key = s.form_key
         where s.form_key = #{formKey}
@@ -79,6 +79,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and enabled_config.del_flag = '0' and enabled_config.status = '0'
         order by s.snapshot_id desc NULLS LAST
         limit 1
+    </sql>
+
+    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="Integer" resultMap="SysWorkflowConfigSnapshotResult">
+        <include refid="latestWorkflowConfigSnapshotByFormKeySql"/>
     </select>
 
     <select id="selectLatestWorkflowConfigSnapshots" resultMap="SysWorkflowConfigSnapshotResult">

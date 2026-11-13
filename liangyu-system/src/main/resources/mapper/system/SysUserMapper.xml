@@ -356,8 +356,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		where u.user_id = #{userId}
 	</select>
 
-	<select id="selectWorkflowAssignees" resultMap="SysUserResult">
-		<include refid="selectUserVo"/>
+	<sql id="workflowAssigneesSql">
+		<include refid="com.liangyu.system.mapper.SysUserMapper.selectUserVo"/>
 		where u.del_flag = '0'
 		  and u.status = '0'
 		  and u.active_flag = 'Y'
@@ -368,9 +368,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			</foreach>
 		</if>
 		order by u.user_id
+	</sql>
+
+	<select id="selectWorkflowAssignees" resultMap="SysUserResult">
+		<include refid="workflowAssigneesSql"/>
 	</select>
 
-    <select id="hasWorkflowStartAddPermission" resultType="boolean">
+    <sql id="workflowStartAddPermissionSql">
         select exists (
             select 1 from sys_user u
             where u.user_id = #{userId} and u.del_flag = '0' and u.status = '0' and u.active_flag = 'Y'
@@ -390,6 +394,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     ))
               ))
         )
+    </sql>
+
+    <select id="hasWorkflowStartAddPermission" resultType="boolean">
+        <include refid="workflowStartAddPermissionSql"/>
     </select>
 
 	<select id="selectWorkflowActionAssignees" resultMap="SysUserResult">

@@ -37,7 +37,8 @@ class TableConfigurationRegistryTest
         assertTrue(TableConfigurationRegistry.isRegisteredColumn("plan-internal-witness-plan", "nuclearPlanRevision"));
         var candidates = TableConfigurationRegistry.requireDefinition("overlay-nuclear-witness-candidates");
         assertEquals(List.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName",
-                "nuclearPlanRevision", "basisFileNo", "version", "recordNo", "remark"), List.copyOf(candidates.listColumnKeys()));
+                "nuclearPlanRevision", "basisFileNo", "recordNo", "remark"), List.copyOf(candidates.listColumnKeys()));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("overlay-nuclear-witness-candidates", "version"));
         var preview = TableConfigurationRegistry.requireDefinition("overlay-nuclear-witness-preview");
         assertEquals(List.of("jobNo", "componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName",
                 "matchedPlanSourceLabel", "matchedPlanBaseDate", "matchOffset", "plannedWitnessDate"), List.copyOf(preview.listColumnKeys()));
@@ -751,7 +752,7 @@ class TableConfigurationRegistryTest
     @Test
     void overlayTablesHaveCompleteListMetadataWithoutAuxiliaryColumnsOrForms()
     {
-        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "nuclearPlanRevision", "basisFileNo", "version", "recordNo", "remark"),
+        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "nuclearPlanRevision", "basisFileNo", "recordNo", "remark"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
         assertEquals(Set.of("jobNo", "componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "matchedPlanSourceLabel", "matchedPlanBaseDate", "matchOffset", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));

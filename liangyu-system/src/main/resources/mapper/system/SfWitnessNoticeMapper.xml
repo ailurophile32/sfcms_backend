@@ -374,7 +374,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and n.status not in (2, 3, 4)
     </select>
 
-    <select id="selectInternalPlanNoticeSummaries" resultMap="InternalPlanNoticeSummaryResult">
+    <sql id="internalPlanNoticeSummariesSql">
         select summary.internal_plan_id as plan_id,
                summary.latest_notice_id,
                latest.notice_no as latest_notice_no,
@@ -403,6 +403,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             group by n.internal_plan_id
         ) summary
         inner join sf_witness_notice latest on latest.notice_id = summary.latest_notice_id
+    </sql>
+
+    <select id="selectInternalPlanNoticeSummaries" resultMap="InternalPlanNoticeSummaryResult">
+        <include refid="internalPlanNoticeSummariesSql"/>
     </select>
 
     <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->

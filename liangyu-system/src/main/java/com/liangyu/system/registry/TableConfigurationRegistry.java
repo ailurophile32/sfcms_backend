@@ -596,9 +596,8 @@ public final class TableConfigurationRegistry
                 listColumn("witnessPointName", "见证点", 220, 5),
                 listColumn("nuclearPlanRevision", "质量计划版本", 140, 6),
                 listColumn("basisFileNo", "作业依据文件编号", 160, 7),
-                listColumn("version", "版本", 90, 8),
-                listColumn("recordNo", "记录编号", 130, 9),
-                listColumn("remark", "备注", 130, 10));
+                listColumn("recordNo", "记录编号", 130, 8),
+                listColumn("remark", "备注", 130, 9));
         registerListTable(tables, "overlay-nuclear-witness-preview", "厂内见证计划（核电创建预览）",
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("componentName", "部件名称", 170, 2),

@@ -53,6 +53,18 @@ import com.liangyu.system.utils.SfInternalWitnessPlanOrderBy;
 public class SfInternalWitnessPlanController extends BaseController
 {
     @Autowired
+    private tools.jackson.databind.ObjectMapper listObjectMapper;
+
+    /** 只预热列表类型的序列化元数据，避免首次完整响应临时解析；不查询或缓存列表。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeListMetadata()
+    {
+        SfInternalWitnessPlan shape = new SfInternalWitnessPlan();
+        shape.setCreateTime(new java.util.Date(0));
+        listObjectMapper.writeValueAsBytes(new TableDataInfo(List.of(shape), 1));
+    }
+
+    @Autowired
     private ISfInternalWitnessPlanService internalWitnessPlanService;
 
     @Autowired
