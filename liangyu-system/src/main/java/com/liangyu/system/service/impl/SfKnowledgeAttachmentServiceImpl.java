@@ -474,7 +474,21 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         {
             throw new ServiceException("附件缺少有效扩展名");
         }
-        return name.substring(index + 1).toLowerCase(Locale.ROOT);
+        // 只返回编译期固定字面量，切断原始文件名到服务端存储路径的数据流。
+        return switch (name.substring(index + 1).toLowerCase(Locale.ROOT))
+        {
+            case "pdf" -> "pdf";
+            case "doc" -> "doc";
+            case "docx" -> "docx";
+            case "xls" -> "xls";
+            case "xlsx" -> "xlsx";
+            case "ppt" -> "ppt";
+            case "pptx" -> "pptx";
+            case "jpg" -> "jpg";
+            case "jpeg" -> "jpeg";
+            case "png" -> "png";
+            default -> throw new ServiceException("不支持该附件格式");
+        };
     }
 
     private boolean startsWith(byte[] content, byte[] prefix)

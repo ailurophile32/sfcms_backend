@@ -256,6 +256,19 @@ class SfNuclearQualityPlanDocumentServiceTest
         }
     }
 
+    @Test void csvProcessImportSupportsMixedNewlinesAndRejectsMissingHeader() throws Exception
+    {
+        var importer = new SfNuclearQualityPlanServiceImpl();
+        String csv = "序号SL.No,工序描述Procedure Description,适用文件Applicable Document,,,,通知点\r\n"
+                + "1,转子检查,SPEC-1,,,,H\n"
+                + "\n"
+                + "2,尺寸复测,SPEC-2,,,,W\r";
+        var valid = new MockMultipartFile("file", "工序.csv", "text/csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(2, importer.importCgnProcessRows(valid).getIntValue("total"));
+        var noHeader = new MockMultipartFile("file", "无表头.csv", "text/csv", "a,b,c\n1,2,3".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(assertThrows(ServiceException.class, () -> importer.importCgnProcessRows(noHeader)).getMessage().contains("表头"));
+    }
+
     @Test void externalRelationshipsAreNotPassedThroughToDownloadedWord() throws Exception
     {
         var output = new ByteArrayOutputStream();

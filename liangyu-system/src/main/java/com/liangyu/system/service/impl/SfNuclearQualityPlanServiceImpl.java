@@ -67,9 +67,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
@@ -3095,24 +3093,42 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         Map<String, Integer> header = new HashMap<>();
         boolean headerFound = false;
         JSONArray rows = new JSONArray();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                LimitedStreams.limit(file.getInputStream(), FileUploadUtils.DEFAULT_MAX_SIZE), StandardCharsets.UTF_8)))
+        byte[] bytes;
+        try (InputStream inputStream = LimitedStreams.limit(file.getInputStream(), FileUploadUtils.DEFAULT_MAX_SIZE))
         {
-            String line;
-            int lineNumber = 0;
-            while ((line = reader.readLine()) != null)
+            bytes = inputStream.readAllBytes();
+        }
+        String content = new String(bytes, StandardCharsets.UTF_8);
+        int length = content.length();
+        int lineStart = 0;
+        int lineNumber = 0;
+        while (lineStart < length)
+        {
+            int lineEnd = lineStart;
+            while (lineEnd < length && content.charAt(lineEnd) != '\n' && content.charAt(lineEnd) != '\r')
             {
-                String[] cells = splitCsvLine(line);
-                if (!headerFound)
-                {
-                    if (lineNumber++ >= 20) throw new ServiceException("导入失败：未找到工序明细表头");
-                    header = findHeader(cells, templateType);
-                    headerFound = isImportHeaderValid(header, templateType);
-                    continue;
-                }
-                JSONObject row = buildImportRow(cells, header, templateType);
-                if (!isImportRowBlank(row, templateType)) rows.add(row);
+                lineEnd++;
             }
+            String line = content.substring(lineStart, lineEnd);
+            if (lineEnd < length && content.charAt(lineEnd) == '\r'
+                    && lineEnd + 1 < length && content.charAt(lineEnd + 1) == '\n')
+            {
+                lineStart = lineEnd + 2;
+            }
+            else
+            {
+                lineStart = lineEnd + 1;
+            }
+            String[] cells = splitCsvLine(line);
+            if (!headerFound)
+            {
+                if (lineNumber++ >= 20) throw new ServiceException("导入失败：未找到工序明细表头");
+                header = findHeader(cells, templateType);
+                headerFound = isImportHeaderValid(header, templateType);
+                continue;
+            }
+            JSONObject row = buildImportRow(cells, header, templateType);
+            if (!isImportRowBlank(row, templateType)) rows.add(row);
         }
         if (!headerFound) throw new ServiceException("导入失败：未找到工序明细表头");
         return rows;

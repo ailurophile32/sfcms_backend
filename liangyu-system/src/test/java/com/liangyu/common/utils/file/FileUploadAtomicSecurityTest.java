@@ -91,4 +91,19 @@ class FileUploadAtomicSecurityTest
         try (var input = LimitedStreams.limit(new ByteArrayInputStream(new byte[]{1,2,3}), 2))
         { assertThrows(IOException.class, input::readAllBytes); }
     }
+
+    @Test void streamLimitSkipRespectsEofAndRejectsOversizedStream() throws Exception
+    {
+        try (var input = LimitedStreams.limit(new ByteArrayInputStream(new byte[]{1,2,3,4}), 4))
+        {
+            assertEquals(0, input.skip(0));
+            assertEquals(0, input.skip(-3));
+            assertEquals(2, input.skip(2));
+            assertArrayEquals(new byte[]{3,4}, input.readAllBytes());
+        }
+        try (var input = LimitedStreams.limit(new ByteArrayInputStream(new byte[]{1,2}), 4))
+        { assertEquals(2, input.skip(10)); }
+        try (var input = LimitedStreams.limit(new ByteArrayInputStream(new byte[]{1,2,3,4}), 2))
+        { assertThrows(IOException.class, () -> input.skip(3)); }
+    }
 }

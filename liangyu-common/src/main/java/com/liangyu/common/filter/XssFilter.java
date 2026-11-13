@@ -75,7 +75,8 @@ public class XssFilter implements Filter
         String url = request.getServletPath();
         String method = request.getMethod();
         // GET DELETE 不过滤
-        if (method == null || HttpMethod.GET.matches(method) || HttpMethod.DELETE.matches(method))
+        HttpMethod resolved = method == null ? null : HttpMethod.resolve(method);
+        if (method == null || resolved == HttpMethod.GET || resolved == HttpMethod.DELETE)
         {
             return true;
         }

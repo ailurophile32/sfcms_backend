@@ -116,13 +116,13 @@ class SfRcaDraftRequiredFieldsTest
         SfRcaReport created = service.insertRcaReport(draft, "tester", "测试人", 1L, draftPermission);
 
         assertNull(created.getWorkflowInstanceId());
-        assertEquals(expectedEditable, created.getCanEditBasic());
+        assertEquals(expectedEditable, created.getCanEditProblem());
         assertEquals(expectedOperate, created.getCanOperate());
         if (expectedOperate)
         {
             service.previewRcaSubmit(1L, 1L, draftPermission);
             service.previewRcaSubmit(1L, 1L, draftPermission);
-            assertEquals(expectedEditable, created.getCanEditBasic());
+            assertEquals(expectedEditable, created.getCanEditProblem());
             assertNull(created.getWorkflowInstanceId());
         }
         else
@@ -130,7 +130,7 @@ class SfRcaDraftRequiredFieldsTest
             assertThrows(ServiceException.class, () -> service.previewRcaSubmit(1L, 1L, draftPermission));
         }
         SfRcaReport detail = service.selectRcaReportById(1L, 1L, draftPermission);
-        assertEquals(expectedEditable, detail.getCanEditBasic());
+        assertEquals(expectedEditable, detail.getCanEditProblem());
         assertEquals("取消提交预览后应保留的问题描述", detail.getProblemDescription());
         assertFalse(mockingDetails(workflow).getInvocations().stream().anyMatch(invocation ->
                 invocation.getMethod().getName().equals("startWorkflowInstance")

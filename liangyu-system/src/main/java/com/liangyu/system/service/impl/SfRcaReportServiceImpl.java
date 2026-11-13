@@ -2459,7 +2459,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             row.put("canEdit", editable);
             executionRow |= editable;
         }
-        report.setCanEditBasic((operate || draftEditable)
+        report.setCanEditProblem((operate || draftEditable)
                 && report.getStage() == SfRcaStage.PROBLEM.getCode());
         report.setCanEditAnalysisRoster(operate && report.getStage() == SfRcaStage.ANALYSIS.getCode()
                 && !analysisRow && !analysisInvited);

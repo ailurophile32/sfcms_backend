@@ -1,6 +1,5 @@
 package com.liangyu.framework.security;
 
-import java.net.URI;
 import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.time.Duration;
 import jakarta.servlet.http.Cookie;
@@ -64,15 +63,12 @@ public final class AuthCookieUtils
         {
             try
             {
-                URI uri = HttpEndpointPolicy.httpUri(origin);
+                HttpEndpointPolicy.Origin actual = HttpEndpointPolicy.parseOrigin(origin, false);
                 String host = request.getHeader("Host");
                 if (host == null || host.isBlank() || host.length() > 512) return false;
                 // 反代保留原 Host；不信任请求中的 X-Forwarded-Host，兼容显式默认端口。
-                URI expected = HttpEndpointPolicy.httpUri(uri.getScheme() + "://" + host);
-                return uri.getRawQuery() == null && expected.getRawQuery() == null
-                        && (uri.getRawPath() == null || uri.getRawPath().isEmpty())
-                        && (expected.getRawPath() == null || expected.getRawPath().isEmpty())
-                        && HttpEndpointPolicy.sameOrigin(uri, expected);
+                HttpEndpointPolicy.Origin expected = HttpEndpointPolicy.parseOrigin(actual.scheme() + "://" + host, false);
+                return actual.sameOrigin(expected);
             }
             catch (IllegalArgumentException ignored) { return false; }
         }

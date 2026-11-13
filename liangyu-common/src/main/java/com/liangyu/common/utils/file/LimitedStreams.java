@@ -40,13 +40,11 @@ public final class LimitedStreams
             @Override public long skip(long amount) throws IOException
             {
                 if (amount <= 0) return 0;
-                byte[] buffer = new byte[(int) Math.min(amount, 8192)];
                 long skipped = 0;
-                while (skipped < amount)
+                // 通过受限单字节读取推进流位置，避免按入参长度分配缓冲区并确保跳过字节仍受配额约束。
+                while (skipped < amount && read() != -1)
                 {
-                    int count = read(buffer, 0, (int) Math.min(buffer.length, amount - skipped));
-                    if (count < 0) break;
-                    skipped += count;
+                    skipped++;
                 }
                 return skipped;
             }

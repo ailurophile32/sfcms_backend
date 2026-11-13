@@ -81,7 +81,7 @@ public class SfRcaReport extends BaseEntity
     private Boolean canInviteExecutors;
     private Boolean measureExecutor;
     private Integer pendingExecutorCount;
-    private Boolean canEditBasic;
+    private Boolean canEditProblem;
     private Boolean canEditAnalysisRoster;
     private Boolean canEditAnalysisResponse;
     private Boolean canEditAnalysisCause;
