@@ -6,7 +6,7 @@ public enum WorkflowTaskStatus
     /** 待办，编码 0。 */
     PENDING(0, "待办理"),
     /** 已办，编码 1。 */
-    DONE(1, "已办理"),
+    DONE(1, "已完成"),
     /** 已退回，编码 2。 */
     REJECTED(2, "已退回"),
     /** 已取消，编码 3。 */

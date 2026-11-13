@@ -72,7 +72,7 @@ public class WorkflowTaskAttachmentMapperTest
             var changed = mapper.selectWorkflowTaskHistory(88L).stream()
                     .filter(row -> row.getTaskId().equals(own.getTaskId())).findFirst().orElseThrow();
             assertEquals("[]", changed.getAttachmentJson());
-            assertEquals("已办理", changed.getTaskStatusLabel());
+            assertEquals("已完成", changed.getTaskStatusLabel());
             assertNotNull(changed.getOperateTime());
             session.rollback();
             session.clearCache();
