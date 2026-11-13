@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** NC 编号的草稿持久化、简化提交约束及后续节点字段保护回归。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfRcaNcNumberTest
 {
     @ParameterizedTest

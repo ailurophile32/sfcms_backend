@@ -9,8 +9,8 @@ import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.mapper.SfPlanImportSyncMapper;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
+import com.liangyu.system.utils.ImportConfirmationMac;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +26,7 @@ public class SfPlanImportSyncService
     private static final long TTL = 10 * 60 * 1000L;
     private static final List<String> ACTIONS = List.of("create", "modify", "delete");
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+    private final ImportConfirmationMac confirmationMac = new ImportConfirmationMac();
     @Autowired private SfPlanImportSyncMapper mapper;
     @Autowired private SfDispatchPlanServiceImpl dispatchService;
     @Autowired private SfComponentPlanServiceImpl componentService;
@@ -96,7 +97,7 @@ public class SfPlanImportSyncService
         Pending item = token == null ? null : pending.get(token);
         if (item == null || item.expiresAt < System.currentTimeMillis()
             || !Objects.equals(item.userId, SecurityUtils.getUserId())
-            || !item.binding.equals(binding(menu, file, period, title)))
+            || !ImportConfirmationMac.matches(item.binding, binding(menu, file, period, title)))
             throw new ServiceException("导入预览已失效或文件、参数已变化，请重新预览");
         synchronized (item)
         {
@@ -115,7 +116,7 @@ public class SfPlanImportSyncService
                     mapper.lockWitnessPlans(current.jobs);
                     current = readState(menu, prepared.rows);
                 }
-                if (!item.fingerprint.equals(fingerprint(current)))
+                if (!ImportConfirmationMac.matches(item.fingerprint, fingerprint(current)))
                     throw new ServiceException("比较基准、协议、见证计划或权限已变化，请重新预览后确认");
                 List<Map<String, Object>> changes = changes(menu, prepared.rows, current);
                 for (String action : ACTIONS)
@@ -462,15 +463,22 @@ public class SfPlanImportSyncService
         Calendar calendar = Calendar.getInstance(); calendar.setTime(date); calendar.add(Calendar.DAY_OF_MONTH, days); return calendar.getTime();
     }
 
-    /** 摘要只用于变化检测，不缓存业务结果，包含权限、模板类型及字典名称。 */
+    /** 鉴别值只用于当前确认缓存的变化检测，包含权限、模板类型及字典名称，不持久化。 */
     private String fingerprint(State state)
     {
-        return sha(JSON.toJSONString(List.of(state.latest, state.oldFacts, state.otherFacts, state.agreements, state.witnesses, state.templateTypes, state.permissions, state.workAreas)));
+        return confirmationMac.sign("plan-import-state", JSON.toJSONString(List.of(state.latest, state.oldFacts,
+            state.otherFacts, state.agreements, state.witnesses, state.templateTypes, state.permissions, state.workAreas))
+            .getBytes(StandardCharsets.UTF_8));
     }
 
     private String binding(String menu, MultipartFile file, String period, String title)
     {
-        try { return sha(JSON.toJSONString(List.of(menu, text(file.getOriginalFilename()), text(period), text(title), HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()))))); }
+        try
+        {
+            byte[] parameters = JSON.toJSONString(List.of(menu, text(file.getOriginalFilename()), text(period), text(title)))
+                .getBytes(StandardCharsets.UTF_8);
+            return confirmationMac.sign("plan-import-file", parameters, file.getBytes());
+        }
         catch (Exception e) { throw new ServiceException("文件读取失败，请重新上传"); }
     }
 
@@ -496,12 +504,6 @@ public class SfPlanImportSyncService
     private static String date(Date value) { return value == null ? "" : new java.text.SimpleDateFormat("yyyy-MM-dd").format(value); }
     private static String actionLabel(String action) { return switch (action) { case "create" -> "新增"; case "modify" -> "修改"; default -> "删除"; }; }
     private static void requireCount(int affected, int expected) { if (affected != expected) throw new ServiceException("业务状态已变化，本批已回滚，请重新预览"); }
-    private static String sha(String value)
-    {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (Exception e) { throw new IllegalStateException(e); }
-    }
-
     /** 每次请求从文件重建，仅保存本请求内解析结果。 */
     private record Prepared(List<PlanRow> rows, List<SfDispatchPlanDetail> dispatchRows, List<SfComponentPlanDetail> componentRows, Map<String, Object> failure) { }
     /** 规范化后的业务行，日期、图号不参与五项/四项匹配。 */

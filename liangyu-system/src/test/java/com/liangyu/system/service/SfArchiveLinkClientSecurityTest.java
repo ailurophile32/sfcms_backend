@@ -35,6 +35,7 @@ class SfArchiveLinkClientSecurityTest
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
         client = new SfArchiveLinkClient();
+        ReflectionTestUtils.setField(client, "allowedOrigins", base);
         ReflectionTestUtils.setField(client, "generateLinkUrl", base + "/generate?source=1");
         ReflectionTestUtils.setField(client, "connectTimeout", 5000);
         ReflectionTestUtils.setField(client, "readTimeout", 10000);
@@ -121,6 +122,15 @@ class SfArchiveLinkClientSecurityTest
         assertTrue((System.nanoTime() - started) / 1_000_000 < 2400);
     }
 
+    @Test void unapprovedOriginIsRejectedBeforeNetworkAccess()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/generate", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        ReflectionTestUtils.setField(client, "allowedOrigins", "http://127.0.0.1:1");
+        assertThrows(ServiceException.class, () -> client.generateLink("tester", "A"));
+        assertEquals(0, hits.get());
+    }
+
     @Test void businessErrorMessagesRemainUsable()
     {
         server.createContext("/generate", exchange -> {
@@ -130,5 +140,17 @@ class SfArchiveLinkClientSecurityTest
         });
         assertEquals("未找到对应档案", assertThrows(ServiceException.class,
                 () -> client.generateLink("tester", "A")).getMessage());
+    }
+
+    @Test void unsafeOrOversizedMsCodeIsRejectedBeforeNetworkAccess()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/generate", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        for (String invalid : new String[] { "A\r\nB", "A\nB", "A#frag", "A\\path", "X".repeat(257) })
+        {
+            ServiceException error = assertThrows(ServiceException.class, () -> client.generateLink("tester", invalid));
+            assertEquals("文件编号格式无效", error.getMessage());
+        }
+        assertEquals(0, hits.get());
     }
 }

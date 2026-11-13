@@ -37,6 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 按岗位取人：配置保存“部门 + 岗位名”分组键，发起时取分组内全部同名岗位人员并冻结；
  * 办理岗位无人阻断、抄送岗位与具体人员合并且无人不阻断；旧配置的岗位ID按所在分组兼容。
  */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SysWorkflowPostAssigneeTest
 {
     private static final Long STAFFED_POST = 10L;

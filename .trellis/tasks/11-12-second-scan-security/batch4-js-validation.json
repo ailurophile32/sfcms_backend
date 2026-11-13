@@ -1,0 +1,1898 @@
+{
+  "batch": "JS 第四批：PDF 第14—142条与代理URL整改",
+  "pdf_ids": {
+    "from": 14,
+    "to": 142,
+    "count": 129
+  },
+  "pdf_locations": {
+    "count": 129,
+    "exact_current_line": 127,
+    "changed": [
+      {
+        "id": 27,
+        "pdfPage": "P31",
+        "file": "sfjzcms_ui/src/app.tsx",
+        "reportLine": 367,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [],
+        "report_line_still_matches": false
+      },
+      {
+        "id": 89,
+        "pdfPage": "P47",
+        "file": "sfjzcms_ui/src/services/system/auth.ts",
+        "reportLine": 18,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [],
+        "report_line_still_matches": false
+      }
+    ],
+    "checks": [
+      {
+        "id": 14,
+        "pdfPage": "P28",
+        "file": "sfjzcms_ui/src/services/planManagement/rca.ts",
+        "reportLine": 211,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          232
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 15,
+        "pdfPage": "P28",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 342,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          28,
+          342,
+          349
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 16,
+        "pdfPage": "P28",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/index.tsx",
+        "reportLine": 1505,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          918,
+          1505
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 17,
+        "pdfPage": "P29",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+        "reportLine": 158,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          158
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 18,
+        "pdfPage": "P29",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+        "reportLine": 396,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          376,
+          386,
+          396
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 19,
+        "pdfPage": "P29",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+        "reportLine": 82,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          82
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 20,
+        "pdfPage": "P29",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 90,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          90
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 21,
+        "pdfPage": "P30",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 118,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          118
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 22,
+        "pdfPage": "P30",
+        "file": "sfjzcms_ui/src/types/basicSettings/work-area.d.ts",
+        "reportLine": 1,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          1
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 23,
+        "pdfPage": "P30",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 341,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          341
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 24,
+        "pdfPage": "P30",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 304,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          146,
+          304,
+          491
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 25,
+        "pdfPage": "P31",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 97,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          97,
+          113
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 26,
+        "pdfPage": "P31",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 211,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 27,
+        "pdfPage": "P31",
+        "file": "sfjzcms_ui/src/app.tsx",
+        "reportLine": 367,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [],
+        "report_line_still_matches": false
+      },
+      {
+        "id": 28,
+        "pdfPage": "P31",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 80,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          66,
+          80
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 29,
+        "pdfPage": "P32",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 140,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          140
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 30,
+        "pdfPage": "P32",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 104,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          104
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 31,
+        "pdfPage": "P32",
+        "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+        "reportLine": 105,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          105
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 32,
+        "pdfPage": "P32",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+        "reportLine": 214,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          214
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 33,
+        "pdfPage": "P33",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 101,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          101
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 34,
+        "pdfPage": "P33",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 343,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          343
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 35,
+        "pdfPage": "P33",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 927,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          927
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 36,
+        "pdfPage": "P33",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 7,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          7
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 37,
+        "pdfPage": "P34",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 23,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          23,
+          45
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 38,
+        "pdfPage": "P34",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 34,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          34
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 39,
+        "pdfPage": "P34",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 36,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          36
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 40,
+        "pdfPage": "P34",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 156,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          156
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 41,
+        "pdfPage": "P35",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 29,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          29
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 42,
+        "pdfPage": "P35",
+        "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+        "reportLine": 13,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          13
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 43,
+        "pdfPage": "P35",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 35,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          35
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 44,
+        "pdfPage": "P35",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 130,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          94,
+          103,
+          114,
+          130
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 45,
+        "pdfPage": "P36",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 547,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          547
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 46,
+        "pdfPage": "P36",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/WorkAreaDrawer.tsx",
+        "reportLine": 19,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          19
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 47,
+        "pdfPage": "P36",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+        "reportLine": 21,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          21
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 48,
+        "pdfPage": "P36",
+        "file": "sfjzcms_ui/src/services/planManagement/rca.ts",
+        "reportLine": 232,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          232
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 49,
+        "pdfPage": "P37",
+        "file": "sfjzcms_ui/src/types/basicSettings/supervision-agreement.d.ts",
+        "reportLine": 1,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          1
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 50,
+        "pdfPage": "P37",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 28,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          28,
+          342,
+          349
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 51,
+        "pdfPage": "P37",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+        "reportLine": 8,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          8
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 52,
+        "pdfPage": "P37",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+        "reportLine": 6,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          6
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 53,
+        "pdfPage": "P38",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/WorkAreaDrawer.tsx",
+        "reportLine": 21,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          21
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 54,
+        "pdfPage": "P38",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/index.tsx",
+        "reportLine": 46,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          46
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 55,
+        "pdfPage": "P38",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 11,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          11
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 56,
+        "pdfPage": "P38",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 380,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          373,
+          380
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 57,
+        "pdfPage": "P39",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 1048,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          660,
+          945,
+          985,
+          994,
+          1048
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 58,
+        "pdfPage": "P39",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 619,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 59,
+        "pdfPage": "P39",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 87,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          53,
+          67,
+          74,
+          87
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 60,
+        "pdfPage": "P39",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+        "reportLine": 38,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          38
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 61,
+        "pdfPage": "P40",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 95,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          95
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 62,
+        "pdfPage": "P40",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 150,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          150
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 63,
+        "pdfPage": "P40",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 74,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          53,
+          67,
+          74,
+          87
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 64,
+        "pdfPage": "P40",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 16,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          16
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 65,
+        "pdfPage": "P41",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 122,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          122
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 66,
+        "pdfPage": "P41",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 18,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          18
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 67,
+        "pdfPage": "P41",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 79,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          79
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 68,
+        "pdfPage": "P41",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 994,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          660,
+          945,
+          985,
+          994,
+          1048
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 69,
+        "pdfPage": "P42",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 98,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          98
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 70,
+        "pdfPage": "P42",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 24,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          24
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 71,
+        "pdfPage": "P42",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 53,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          53,
+          67,
+          74,
+          87
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 72,
+        "pdfPage": "P42",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+        "reportLine": 386,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          376,
+          386,
+          396
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 73,
+        "pdfPage": "P43",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 113,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          97,
+          113
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 74,
+        "pdfPage": "P43",
+        "file": "sfjzcms_ui/src/locales/en-US/pages.ts",
+        "reportLine": 33,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          33
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 75,
+        "pdfPage": "P43",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 233,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          233
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 76,
+        "pdfPage": "P43",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+        "reportLine": 260,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          260
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 77,
+        "pdfPage": "P44",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 15,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          15
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 78,
+        "pdfPage": "P44",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 373,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          373,
+          380
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 79,
+        "pdfPage": "P44",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/importAdapter.ts",
+        "reportLine": 24,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          24
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 80,
+        "pdfPage": "P44",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 39,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          39
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 81,
+        "pdfPage": "P45",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+        "reportLine": 42,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          42
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 82,
+        "pdfPage": "P45",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 39,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          39
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 83,
+        "pdfPage": "P45",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 163,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          163
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 84,
+        "pdfPage": "P45",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 349,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          28,
+          342,
+          349
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 85,
+        "pdfPage": "P46",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 115,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          115
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 86,
+        "pdfPage": "P46",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 263,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          263
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 87,
+        "pdfPage": "P46",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 291,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          291,
+          294
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 88,
+        "pdfPage": "P46",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 108,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          108
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 89,
+        "pdfPage": "P47",
+        "file": "sfjzcms_ui/src/services/system/auth.ts",
+        "reportLine": 18,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [],
+        "report_line_still_matches": false
+      },
+      {
+        "id": 90,
+        "pdfPage": "P47",
+        "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+        "reportLine": 18,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          18
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 91,
+        "pdfPage": "P47",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+        "reportLine": 25,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          25
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 92,
+        "pdfPage": "P47",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 62,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          62
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 93,
+        "pdfPage": "P48",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 660,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          660,
+          945,
+          985,
+          994,
+          1048
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 94,
+        "pdfPage": "P48",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 44,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          44
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 95,
+        "pdfPage": "P48",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+        "reportLine": 67,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          53,
+          67,
+          74,
+          87
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 96,
+        "pdfPage": "P48",
+        "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+        "reportLine": 16,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          16
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 97,
+        "pdfPage": "P49",
+        "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+        "reportLine": 96,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          96
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 98,
+        "pdfPage": "P49",
+        "file": "sfjzcms_ui/src/types/basicSettings/witness-template.d.ts",
+        "reportLine": 1,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          1
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 99,
+        "pdfPage": "P49",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 985,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          660,
+          945,
+          985,
+          994,
+          1048
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 100,
+        "pdfPage": "P49",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 146,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          146,
+          304,
+          491
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 101,
+        "pdfPage": "P50",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 165,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          165
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 102,
+        "pdfPage": "P50",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 560,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 103,
+        "pdfPage": "P50",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 114,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          94,
+          103,
+          114,
+          130
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 104,
+        "pdfPage": "P50",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/importAdapter.ts",
+        "reportLine": 5,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          5
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 105,
+        "pdfPage": "P51",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 945,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          660,
+          945,
+          985,
+          994,
+          1048
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 106,
+        "pdfPage": "P51",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+        "reportLine": 34,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          34
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 107,
+        "pdfPage": "P51",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 333,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          333
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 108,
+        "pdfPage": "P51",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 94,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          94,
+          103,
+          114,
+          130
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 109,
+        "pdfPage": "P52",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 573,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 110,
+        "pdfPage": "P52",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 59,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          59
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 111,
+        "pdfPage": "P52",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 166,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          166
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 112,
+        "pdfPage": "P52",
+        "file": "sfjzcms_ui/src/locales/en-US/settings.ts",
+        "reportLine": 2,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          2
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 113,
+        "pdfPage": "P53",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 103,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          94,
+          103,
+          114,
+          130
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 114,
+        "pdfPage": "P53",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 357,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          357
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 115,
+        "pdfPage": "P53",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/index.tsx",
+        "reportLine": 918,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          918,
+          1505
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 116,
+        "pdfPage": "P53",
+        "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+        "reportLine": 26,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          26
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 117,
+        "pdfPage": "P54",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 294,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          291,
+          294
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 118,
+        "pdfPage": "P54",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 366,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          366
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 119,
+        "pdfPage": "P54",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 599,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 120,
+        "pdfPage": "P54",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 4,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          4
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 121,
+        "pdfPage": "P55",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 45,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          23,
+          45
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 122,
+        "pdfPage": "P55",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+        "reportLine": 258,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          258
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 123,
+        "pdfPage": "P55",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 31,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          31
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 124,
+        "pdfPage": "P55",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 501,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          501
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 125,
+        "pdfPage": "P56",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 586,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          211,
+          560,
+          573,
+          586,
+          599,
+          619
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 126,
+        "pdfPage": "P56",
+        "file": "sfjzcms_ui/src/types/planManagement/rca.d.ts",
+        "reportLine": 178,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          178
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 127,
+        "pdfPage": "P56",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 491,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          146,
+          304,
+          491
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 128,
+        "pdfPage": "P56",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 59,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          59
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 129,
+        "pdfPage": "P57",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 3,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          3
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 130,
+        "pdfPage": "P57",
+        "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+        "reportLine": 348,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          348
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 131,
+        "pdfPage": "P57",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 422,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          422
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 132,
+        "pdfPage": "P57",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+        "reportLine": 578,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          578
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 133,
+        "pdfPage": "P58",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+        "reportLine": 19,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          19
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 134,
+        "pdfPage": "P58",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+        "reportLine": 49,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          49
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 135,
+        "pdfPage": "P58",
+        "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+        "reportLine": 133,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          133
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 136,
+        "pdfPage": "P58",
+        "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+        "reportLine": 83,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          69,
+          83
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 137,
+        "pdfPage": "P59",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+        "reportLine": 35,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          35
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 138,
+        "pdfPage": "P59",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+        "reportLine": 82,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          82
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 139,
+        "pdfPage": "P59",
+        "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+        "reportLine": 22,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          22
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 140,
+        "pdfPage": "P59",
+        "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/document.tsx",
+        "reportLine": 1460,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          1460
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 141,
+        "pdfPage": "P60",
+        "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+        "reportLine": 33,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          33
+        ],
+        "report_line_still_matches": true
+      },
+      {
+        "id": 142,
+        "pdfPage": "P60",
+        "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+        "reportLine": 33,
+        "pdf_match": true,
+        "snapshot_match": true,
+        "current_line_candidates": [
+          33
+        ],
+        "report_line_still_matches": true
+      }
+    ]
+  },
+  "new_pdf_code_remediations": 0,
+  "pdf_findings_closed": 0,
+  "missing_detail_ids": [
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142
+  ],
+  "additional_fix": {
+    "pdf_id": null,
+    "files": [
+      "sfjzcms_ui/config/proxy.ts",
+      "sfjzcms_ui/scripts/proxy-target.test.ts"
+    ],
+    "description": "测试及预发布代理目标改为既有进程配置，移除固定演示目标和无效占位值；保持原路径转发规则",
+    "configuration_keys": [
+      "API_TARGET",
+      "REACT_APP_ENV"
+    ],
+    "needs_explicit_target_profiles": [
+      "test",
+      "pre"
+    ],
+    "login_token_logic_changed": false
+  },
+  "tests": [
+    {
+      "command": ".\\node_modules\\.bin\\jest.cmd scripts/proxy-target.test.ts --runInBand",
+      "suites": 1,
+      "tests": 12,
+      "passed": 12,
+      "exit_code": 0
+    },
+    {
+      "command": ".\\node_modules\\.bin\\jest.cmd src/utils/sessionRequest.test.ts src/services/system/auth.sso.test.ts --runInBand",
+      "suites": 2,
+      "tests": 41,
+      "passed": 41,
+      "exit_code": 0
+    }
+  ],
+  "syntax": {
+    "reported_source_files": 30,
+    "changed_or_new_files": 2,
+    "parse_errors": 0,
+    "typecheck_executed": false
+  },
+  "lint": {
+    "command": ".\\node_modules\\.bin\\biome.cmd lint config/proxy.ts scripts/proxy-target.test.ts --max-diagnostics=10",
+    "checked_files": 2,
+    "exit_code": 0,
+    "preexisting_node_import_infos": 2
+  },
+  "preservation": {
+    "sfjzcms": {
+      "baseline_file_count": 1544,
+      "byte_identical_count": 1541,
+      "changed_existing_files": [
+        ".trellis/tasks/11-12-second-scan-security/customer-remediation-ledger.csv",
+        ".trellis/tasks/11-12-second-scan-security/implement.md",
+        ".trellis/tasks/11-12-second-scan-security/js-hardcoding-ledger.csv"
+      ],
+      "added_files": [
+        ".trellis/tasks/11-12-second-scan-security/batch4-js-pending.csv",
+        ".trellis/tasks/11-12-second-scan-security/batch4-js-review.md"
+      ],
+      "head_unchanged": true,
+      "branch_unchanged": true,
+      "diff_check_exit_code": 0
+    },
+    "sfjzcms_ui": {
+      "baseline_file_count": 1529,
+      "byte_identical_count": 1528,
+      "changed_existing_files": [
+        "config/proxy.ts"
+      ],
+      "added_files": [
+        "scripts/proxy-target.test.ts"
+      ],
+      "head_unchanged": true,
+      "branch_unchanged": true,
+      "diff_check_exit_code": 0
+    }
+  },
+  "unexpected_changes": [],
+  "source_diff_comment_gate": "已检查；没有DOM/样式或菜单改动",
+  "project_build_executed": false,
+  "browser_tests_executed": false,
+  "production_requests_executed": false,
+  "customer_rescan_executed": false,
+  "deployment_changed": false,
+  "credentials_rotated": false,
+  "review_limit": "测试为配置与模拟请求回归；未运行真实代理联调或客户扫描。缺信息条目保持待整改，不按误报关闭。"
+}

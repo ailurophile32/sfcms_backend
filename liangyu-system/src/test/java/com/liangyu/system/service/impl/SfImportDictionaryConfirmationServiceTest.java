@@ -252,6 +252,38 @@ class SfImportDictionaryConfirmationServiceTest
     }
 
     @Test
+    void changedFileUserMenuAndContextCannotReuseConfirmation() throws Exception
+    {
+        MockMultipartFile workbook = file(new String[] { "监造协议/ITP/MQCP签订情况", "监理方" }, "新增值");
+        MockMultipartFile changed = file(new String[] { "监造协议/ITP/MQCP签订情况", "监理方" }, "其他值");
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        AjaxResult precheck = service.execute("agreement", workbook, null, "false", "tester", 1L, importer);
+        String token = (String) ((Map<?, ?>) precheck.get("data")).get("confirmationToken");
+
+        assertThrows(ServiceException.class, () -> service.execute("agreement", changed, token, "false", "tester", 1L, importer));
+        assertThrows(ServiceException.class, () -> service.execute("agreement", workbook, token, "false", "tester", 2L, importer));
+        assertThrows(ServiceException.class, () -> service.execute("supplier", workbook, token, "false", "tester", 1L, importer));
+        assertThrows(ServiceException.class, () -> service.execute("agreement", workbook, token, "true", "tester", 1L, importer));
+        verify(importer, never()).get();
+        verify(dataMapper, never()).insertDictData(any());
+    }
+
+    @Test
+    void expiredConfirmationCannotCreateDictionaries() throws Exception
+    {
+        MockMultipartFile workbook = file(new String[] { "监造协议/ITP/MQCP签订情况", "监理方" }, "新增值");
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        AjaxResult precheck = service.execute("agreement", workbook, null, "false", "tester", 1L, importer);
+        String token = (String) ((Map<?, ?>) precheck.get("data")).get("confirmationToken");
+        Map<?, ?> confirmations = (Map<?, ?>) ReflectionTestUtils.getField(service, "confirmations");
+        ReflectionTestUtils.setField(confirmations.get(token), "expiresAt", 0L);
+
+        assertThrows(ServiceException.class, () -> service.execute("agreement", workbook, token, "false", "tester", 1L, importer));
+        verify(importer, never()).get();
+        verify(dataMapper, never()).insertDictData(any());
+    }
+
+    @Test
     void dispatchPrecheckUsesVisibleMonthSheetInsteadOfHiddenAuxiliarySheet() throws Exception
     {
         Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);

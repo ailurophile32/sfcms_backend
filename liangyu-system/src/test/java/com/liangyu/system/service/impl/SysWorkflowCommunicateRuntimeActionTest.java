@@ -60,6 +60,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SysWorkflowCommunicateRuntimeActionTest
 {
     @Test

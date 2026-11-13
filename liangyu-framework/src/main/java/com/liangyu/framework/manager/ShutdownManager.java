@@ -33,7 +33,7 @@ public class ShutdownManager
         }
         catch (Exception e)
         {
-            logger.error(e.getMessage(), e);
+            logger.error("后台任务线程池关闭失败，errorType={}", e.getClass().getSimpleName());
         }
     }
 }

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.utils.ImportConfirmationMac;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -94,6 +95,7 @@ public class HrpClient
     private List<JSONObject> fetch(String path, HrpProperties.QueryRange range)
     {
         List<JSONObject> rows = new ArrayList<>();
+        ImportConfirmationMac pageMac = new ImportConfirmationMac();
         Set<String> seenPages = new HashSet<>();
         Set<String> previousKeys = new HashSet<>();
         String identityField = path.endsWith("/dept_list") ? "deptId"
@@ -123,12 +125,9 @@ public class HrpClient
             String pageJson = batch.toJSONString();
             snapshotCharacters += pageJson.length();
             if (snapshotCharacters > 32L * 1024 * 1024) throw new ServiceException("HRP完整快照超过允许大小");
-            try
-            {
-                String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pageJson.getBytes(StandardCharsets.UTF_8)));
-                if (!batch.isEmpty() && !seenPages.add(digest)) throw new ServiceException("HRP返回重复分页，本次不执行同步");
-            }
-            catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256不可用", e); }
+            // 密钥仅在本次读取中使用，保留固定长度指纹，避免去重缓存额外保存完整人事响应。
+            String pageFingerprint = pageMac.sign("hrp-page", pageJson.getBytes(StandardCharsets.UTF_8));
+            if (!batch.isEmpty() && !seenPages.add(pageFingerprint)) throw new ServiceException("HRP返回重复分页，本次不执行同步");
             Set<String> currentKeys = new HashSet<>();
             for (Object row : batch)
             {

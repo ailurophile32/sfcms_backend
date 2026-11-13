@@ -108,6 +108,35 @@ class HrpClientTest
         assertEquals(1, requests.size());
     }
 
+    @Test
+    void rejectsRepeatedPageContentBeforeContinuingSync() throws Exception
+    {
+        start(page -> "{\"code\":200,\"total\":4,\"data\":[{\"staffNo\":\"001\"},{\"staffNo\":\"002\"}]}");
+        ServiceException error = assertThrows(ServiceException.class, () -> new HrpClient(properties()).staff(range()));
+        assertTrue(error.getMessage().contains("重复分页"));
+        assertEquals(2, requests.size());
+    }
+
+    @Test
+    void differentPagesWithEqualStringHashCodesRemainDistinct() throws Exception
+    {
+        String first = "[{\"staffNo\":\"Aa\"}]";
+        String second = "[{\"staffNo\":\"BB\"}]";
+        assertEquals(first.hashCode(), second.hashCode());
+        start(page -> "{\"code\":200,\"total\":2,\"data\":" + (page == 1 ? first : second) + "}");
+        assertEquals(List.of("Aa", "BB"), new HrpClient(properties()).staff(range()).stream().map(HrpClient.Staff::number).toList());
+    }
+
+    @Test
+    void rejectsDifferentPagesWithOverlappingRecordIds() throws Exception
+    {
+        start(page -> page == 1
+                ? "{\"code\":200,\"total\":4,\"data\":[{\"staffNo\":\"001\"},{\"staffNo\":\"002\"}]}"
+                : "{\"code\":200,\"total\":4,\"data\":[{\"staffNo\":\"002\"},{\"staffNo\":\"003\"}]}");
+        ServiceException error = assertThrows(ServiceException.class, () -> new HrpClient(properties()).staff(range()));
+        assertTrue(error.getMessage().contains("分页记录重叠"));
+    }
+
     private void start(IntFunction<String> pages) throws Exception
     {
         start(pages, "staff_list");

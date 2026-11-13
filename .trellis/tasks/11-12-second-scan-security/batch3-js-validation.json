@@ -1,0 +1,89 @@
+{
+  "batch": "JS 第三批：PDF 编号 1—13",
+  "pdf_rule": "js硬编码",
+  "pdf_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+  ],
+  "pdf_snapshot_current_line_checks": {
+    "passed": 13,
+    "total": 13
+  },
+  "code_files_changed": 0,
+  "new_findings_remediated": 0,
+  "findings_closed": 0,
+  "online_detail": {
+    "source": "PDF /Link 注释中的完整 URI",
+    "default_connection": "超时",
+    "direct_connection": "域名解析失败",
+    "sensitive_address_recorded": false
+  },
+  "jest": {
+    "suites_passed": 5,
+    "suites_total": 5,
+    "tests_passed": 19,
+    "tests_total": 19,
+    "exit_code": 0,
+    "seconds": 211.799,
+    "command": ".\\node_modules\\.bin\\jest.cmd src/services/basicSettings/witnessTemplate.test.ts src/services/basicSettings/supervisionAgreement.test.ts src/component/tableColumnPreference/basicSettings.test.ts src/pages/BasicSettings/SupervisionAgreement/exportAdapter.test.ts src/pages/BasicSettings/WorkArea/adapters.test.ts --runInBand",
+    "limits": "已有业务契约回归；不验证 Xcheck 规则或 RCA 运行态权限"
+  },
+  "baseline_preservation": {
+    "sfjzcms": {
+      "baseline_files": 1542,
+      "byte_identical_files": 1539,
+      "changed_existing_files": [
+        ".trellis/tasks/11-12-second-scan-security/customer-remediation-ledger.csv",
+        ".trellis/tasks/11-12-second-scan-security/implement.md",
+        ".trellis/tasks/11-12-second-scan-security/js-hardcoding-ledger.csv"
+      ],
+      "added_files": [
+        ".trellis/tasks/11-12-second-scan-security/batch3-js-review.md"
+      ],
+      "head_unchanged": true,
+      "branch_unchanged": true
+    },
+    "sfjzcms_ui": {
+      "baseline_files": 1529,
+      "byte_identical_files": 1529,
+      "changed_existing_files": [],
+      "added_files": [],
+      "head_unchanged": true,
+      "branch_unchanged": true
+    }
+  },
+  "unexpected_changes": [],
+  "build_executed": false,
+  "login_token_changed": false,
+  "yaml_changed": false,
+  "customer_rescan_executed": false,
+  "blocking_evidence": "PDF 未提供具体敏感值高亮/匹配范围/数据流；已有源码版本与行号已核对，不以更名/挪行等替代针对性修复",
+  "review": "未关闭或按误报处理告警",
+  "git_diff_check_exit_codes": {
+    "sfjzcms": 0,
+    "sfjzcms_ui": 0
+  },
+  "ledger_validation": {
+    "js-hardcoding-ledger.csv": {
+      "rows": 142,
+      "batch_rows": 13,
+      "batch_closed": 0
+    },
+    "customer-remediation-ledger.csv": {
+      "rows": 233,
+      "batch_rows": 13,
+      "batch_closed": 0
+    }
+  }
+}

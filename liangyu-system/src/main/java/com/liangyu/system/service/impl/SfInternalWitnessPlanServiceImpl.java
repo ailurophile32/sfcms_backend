@@ -3,8 +3,7 @@ package com.liangyu.system.service.impl;
 import com.liangyu.system.utils.WorkflowNodeActions;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.liangyu.common.utils.security.BusinessIntegrity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -1821,7 +1820,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     /** 日期来源身份只进入预览标识；持久化仍引用原核电计划和核电见证点。 */
     private String nuclearCandidateKey(SfInternalWitnessPlan candidate, String jobNo, SfInternalWitnessPlan sourceRow)
     {
-        return sha256(JSONArray.of(jobNo, candidate.getSourceRowKey(),
+        return BusinessIntegrity.sign("internal-plan-candidate-v1", JSONArray.of(jobNo, candidate.getSourceRowKey(),
                 sourceRow == null ? null : sourceRow.getMatchedPlanSourceType(),
                 sourceRow == null ? null : sourceRow.getSourcePlanId(),
                 sourceRow == null ? null : sourceRow.getSourceDetailId()).toJSONString());
@@ -3940,11 +3939,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                         || plan.getTemplateId() == null);
         if (isUnmatchedNuclear && StringUtils.isNotBlank(plan.getSourceRowKey()))
         {
-            return sha256(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
+            return planIntegrityKey(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
                     "nuclear_unmatched",
                     normalizeDuplicateKeyPart(plan.getSourceRowKey())));
         }
-        return sha256(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
+        return planIntegrityKey(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
                 normalizeDuplicateKeyPart(plan.getPlanProcessValue()),
                 normalizeDuplicateKeyPart(plan.getComponentName()),
                 normalizeDuplicateKeyPart(plan.getWitnessPointValue())));
@@ -3952,7 +3951,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private String buildSaltedActiveKey(SfInternalWitnessPlan plan)
     {
-        return sha256(buildActiveKey(plan) + "\u001f" + UUID.randomUUID());
+        return BusinessIntegrity.planKey("internal-plan-confirmed-duplicate-v1", buildActiveKey(plan), UUID.randomUUID().toString());
     }
 
     private String normalizeDuplicateKeyPart(String value)
@@ -4341,22 +4340,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return value == null ? "" : String.valueOf(value);
     }
 
-    private String sha256(String value)
+    private String planIntegrityKey(String value)
     {
-        try
-        {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder builder = new StringBuilder();
-            for (byte b : bytes)
-            {
-                builder.append(String.format("%02x", b));
-            }
-            return builder.toString();
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return BusinessIntegrity.planKey("internal-plan-key-v1", value);
     }
 }

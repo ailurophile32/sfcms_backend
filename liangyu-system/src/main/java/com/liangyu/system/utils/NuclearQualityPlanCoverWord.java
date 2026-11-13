@@ -12,8 +12,9 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
+import com.liangyu.common.utils.file.SafeDocumentXml;
+import com.liangyu.common.utils.file.SafeFilePaths;
+import com.liangyu.common.utils.file.FileUploadUtils;
 import org.apache.poi.util.Units;
 import org.apache.poi.xwpf.usermodel.Document;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
@@ -125,6 +126,8 @@ public final class NuclearQualityPlanCoverWord
     /** 原件会继续作为 Word 交付，拒绝宏、活动控件、外部关系和解压超限包。 */
     public static void validateSource(byte[] source) throws Exception
     {
+        if (source == null || source.length == 0 || source.length > FileUploadUtils.DEFAULT_MAX_SIZE)
+            throw invalid("Word 文件不能为空且不能超过 10MB");
         int count = 0;
         long total = 0;
         try (var zip = new ZipInputStream(new ByteArrayInputStream(source)))
@@ -134,7 +137,7 @@ public final class NuclearQualityPlanCoverWord
             while ((entry = zip.getNextEntry()) != null)
             {
                 if (++count > 2000) throw invalid("Word 文件内部条目过多");
-                String name = entry.getName().toLowerCase(Locale.ROOT);
+                String name = SafeFilePaths.zipEntryName(entry.getName()).toLowerCase(Locale.ROOT);
                 if (name.contains("../") || name.startsWith("/") || name.endsWith("vbaproject.bin") || name.contains("/activex/"))
                     throw invalid("Word 文件包含不允许的宏、活动控件或内部路径");
                 ByteArrayOutputStream relationship = name.endsWith(".rels") ? new ByteArrayOutputStream() : null;
@@ -146,13 +149,7 @@ public final class NuclearQualityPlanCoverWord
                     if (relationship != null) relationship.write(buffer, 0, size);
                 }
                 if (relationship == null) continue;
-                DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-                factory.setNamespaceAware(true);
-                factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-                var relationships = factory.newDocumentBuilder().parse(new ByteArrayInputStream(relationship.toByteArray()))
+                var relationships = SafeDocumentXml.parse(relationship.toByteArray())
                         .getElementsByTagNameNS("*", "Relationship");
                 for (int i = 0; i < relationships.getLength(); i++)
                     if ("External".equalsIgnoreCase(((org.w3c.dom.Element) relationships.item(i)).getAttribute("TargetMode")))

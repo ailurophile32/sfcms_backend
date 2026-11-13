@@ -9,11 +9,10 @@ import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.SfImportDictResolver;
-import java.security.MessageDigest;
+import com.liangyu.system.utils.ImportConfirmationMac;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +63,7 @@ public class SfImportDictionaryConfirmationService
     private PlatformTransactionManager transactionManager;
 
     private final Map<String, Confirmation> confirmations = new ConcurrentHashMap<>();
+    private final ImportConfirmationMac confirmationMac = new ImportConfirmationMac();
 
     /** 首次请求只预检字典；确认请求核对文件、用户和附加参数后新增字典并执行原导入。 */
     public AjaxResult execute(String menu, MultipartFile file, String confirmationToken, String context,
@@ -76,7 +76,7 @@ public class SfImportDictionaryConfirmationService
         {
             Confirmation confirmation = confirmations.get(confirmationToken);
             if (confirmation == null || !Objects.equals(userId, confirmation.userId)
-                || !menu.equals(confirmation.menu) || !digest.equals(confirmation.digest)
+                || !menu.equals(confirmation.menu) || !ImportConfirmationMac.matches(confirmation.digest, digest)
                 || !Objects.equals(context, confirmation.context))
                 throw new ServiceException("导入确认已失效或文件、导入参数已更换，请重新预检完整文件");
             synchronized (confirmation)
@@ -239,7 +239,7 @@ public class SfImportDictionaryConfirmationService
     {
         try
         {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));
+            return confirmationMac.sign("dictionary-file", file.getBytes());
         }
         catch (Exception e)
         {

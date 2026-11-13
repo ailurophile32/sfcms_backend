@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 多批分析的保存边界、旧批保护和完成事实；不依赖外部数据库或服务。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfRcaAnalysisBatchesTest
 {
     @Test

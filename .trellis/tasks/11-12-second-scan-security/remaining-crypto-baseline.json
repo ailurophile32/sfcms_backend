@@ -1,0 +1,12 @@
+{
+  "head": "44ac68682cdf2c647133c90983be3e6d85e051cb",
+  "existing_files": {
+    ".trellis/tasks/11-12-second-scan-security/customer-remediation-ledger.csv": "eec7b1a0702103ad39cca6ac6d9fadbd7169fb60380c09ea3aa4548e420b924e",
+    "liangyu-system/src/main/java/com/liangyu/system/service/SfMeteringReportClient.java": "2978846c214fbb7f69aadd88e4d7af9fdcae2902bdbfc2a0ad7da7d1171a33c2",
+    ".trellis/tasks/11-12-second-scan-security/metering-crypto-review.md": "c763985313d3ca2141511833cd098b054a4347ecdb7732d1775e7eb82ec95fb5",
+    ".trellis/tasks/11-12-second-scan-security/metering-crypto-validation.json": "bc7cfca47d1feefeb2609296c44c5a1ae152526d0e97167a8b3fe1a0ecf60cf4",
+    "liangyu-system/src/main/java/com/liangyu/system/integration/metering/WitnessReportEnvelope.java": "7d47919931aab340942a8bfb189a7fa8240dfefe16df401950a6fdf7595febfd",
+    "liangyu-system/src/test/java/com/liangyu/system/integration/metering/WitnessReportEnvelopeTest.java": "bb123a112c83a84144bee55e4731292fe9a0c48296d2855ee5c23bf40e723ad3",
+    "liangyu-system/src/test/java/com/liangyu/system/service/SfMeteringReportClientTest.java": "b52c7560b7cfd5e5794a8567fda764822a8212894de52605cf253ec42a0ad5a4"
+  }
+}

@@ -482,7 +482,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         group by p.job_no
         <!-- orderBy 由服务端候选列白名单生成，PageHelper 只负责 LIMIT/OFFSET。 -->
         <choose>
-            <when test="orderBy != null and orderBy != ''">order by ${orderBy}</when>
+            <when test="orderBy == 'job_no asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by job_no asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'job_no desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by job_no desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'project_name asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by project_name asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'project_name desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by project_name desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'project_type asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by project_type asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'project_type desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by project_type desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'equipment_type asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by equipment_type asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'equipment_type desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by equipment_type desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'component_name asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by component_name asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'component_name desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by component_name desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'plan_start_date asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by plan_start_date asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'plan_start_date desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by plan_start_date desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'plan_end_date asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by plan_end_date asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'plan_end_date desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by plan_end_date desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'witness_point_count asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by witness_point_count asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'witness_point_count desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by witness_point_count desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'expected_file_count asc NULLS FIRST, internal_plan_id desc NULLS LAST'">order by expected_file_count asc NULLS FIRST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'expected_file_count desc NULLS LAST, internal_plan_id desc NULLS LAST'">order by expected_file_count desc NULLS LAST, internal_plan_id desc NULLS LAST</when>
+            <when test="orderBy == 'internal_plan_id desc NULLS LAST'">order by internal_plan_id desc NULLS LAST</when>
             <otherwise>order by max(p.update_time) desc NULLS LAST, max(p.plan_id) desc NULLS LAST</otherwise>
         </choose>
     </select>

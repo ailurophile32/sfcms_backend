@@ -120,9 +120,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectWorkAreaStaffList" parameterType="com.liangyu.system.domain.SfWorkAreaStaff" resultMap="SfWorkAreaStaffResult">
         <include refid="selectWorkAreaStaffListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'work_area_label asc NULLS FIRST'">order by work_area_label asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'work_area_label desc NULLS LAST'">order by work_area_label desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'staff_names asc NULLS FIRST'">order by staff_names asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'staff_names desc NULLS LAST'">order by staff_names desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'staff_count asc NULLS FIRST'">order by staff_count asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'staff_count desc NULLS LAST'">order by staff_count desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.status asc NULLS FIRST'">order by w.status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.status desc NULLS LAST'">order by w.status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.update_time asc NULLS FIRST'">order by w.update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.update_time desc NULLS LAST'">order by w.update_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.sort_order asc NULLS FIRST'">order by w.sort_order asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.sort_order desc NULLS LAST'">order by w.sort_order desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.remark asc NULLS FIRST'">order by w.remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.remark desc NULLS LAST'">order by w.remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.create_time asc NULLS FIRST'">order by w.create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.create_time desc NULLS LAST'">order by w.create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.create_by asc NULLS FIRST'">order by w.create_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.create_by desc NULLS LAST'">order by w.create_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'w.update_by asc NULLS FIRST'">order by w.update_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'w.update_by desc NULLS LAST'">order by w.update_by desc NULLS LAST</when>
             <otherwise>
                 order by w.sort_order asc NULLS FIRST, w.config_id asc NULLS FIRST
             </otherwise>

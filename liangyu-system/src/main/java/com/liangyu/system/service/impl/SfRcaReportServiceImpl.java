@@ -22,9 +22,7 @@ import com.liangyu.common.utils.file.FileUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import com.liangyu.common.utils.security.BusinessIntegrity;
 import java.util.TreeMap;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
@@ -2461,7 +2459,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             row.put("canEdit", editable);
             executionRow |= editable;
         }
-        report.setCanEditBasic((operate || draftEditable)
+        report.setCanEditProblem((operate || draftEditable)
                 && report.getStage() == SfRcaStage.PROBLEM.getCode());
         report.setCanEditAnalysisRoster(operate && report.getStage() == SfRcaStage.ANALYSIS.getCode()
                 && !analysisRow && !analysisInvited);
@@ -2561,7 +2559,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         boolean currentCollaborative = isCollaborativeStage(current.getStage());
         boolean openedCollaborative = incoming != null && isCollaborativeStage(incoming.getStage());
         if ((currentCollaborative || openedCollaborative)
-                && (expected == null || !expected.equals(nodeEditVersion(current))))
+                && !matchesNodeEditVersion(current, expected))
             throw new ServiceException("当前节点内容已被其他人员更新，请重新加载后再保存", EDIT_CONFLICT);
     }
 
@@ -2573,8 +2571,21 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 || Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(stage);
     }
 
-    /** 对持久化业务快照排序后摘要，避免 JSON 键顺序、行权限及秒级时间戳造成漏检或误报。 */
+    /** 节点版本不落库；升级前打开的旧页面须刷新，不接受无密钥摘要作为新版本凭据。 */
     private String nodeEditVersion(SfRcaReport report)
+    {
+        String snapshot = nodeEditSnapshot(report);
+        return snapshot == null ? null : BusinessIntegrity.sign("rca-node-edit-v1", snapshot);
+    }
+
+    private boolean matchesNodeEditVersion(SfRcaReport report, String expected)
+    {
+        String snapshot = nodeEditSnapshot(report);
+        return snapshot != null && BusinessIntegrity.verify(expected, "rca-node-edit-v1", snapshot);
+    }
+
+    /** 对当前业务快照排序，保留原阶段、轮次和协填分区的并发校验口径。 */
+    private String nodeEditSnapshot(SfRcaReport report)
     {
         if (Integer.valueOf(SfRcaStage.ANALYSIS.getCode()).equals(report.getStage())) projectAnalysisCompletion(report);
         if (!isCollaborativeStage(report.getStage())) return null;
@@ -2588,15 +2599,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         snapshot.add(instance == null ? null : instance.getCurrentNodeIndex());
         snapshot.add(instance == null ? null : instance.getCurrentNodeRound());
         snapshot.add(canonicalEditSnapshot(form.getJSONObject(section)));
-        try
-        {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(snapshot.toJSONString().getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException exception)
-        {
-            throw new IllegalStateException("当前JVM不支持SHA-256", exception);
-        }
+        return snapshot.toJSONString();
     }
 
     /** 响应中的 canEdit 不是业务变更事实；保留数组顺序并递归稳定对象键顺序。 */

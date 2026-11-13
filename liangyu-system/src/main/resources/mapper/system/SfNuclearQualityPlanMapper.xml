@@ -76,32 +76,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          where p.template_type = 1 and c.source_plan_id = p.plan_id and c.del_flag = '0')
     </sql>
 
-    <!-- 仅允许字符串版次；静态 include 属性不接收客户端 SQL。正则显式使用确定性排序规则。 -->
-    <sql id="validRevisionValue">
-        case when jsonb_typeof(${jsonValue}) = 'string'
-              and lower(regexp_replace((${jsonValue} #>> '{}') collate "C", '[[:space:]]', '', 'g'))
-                  not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date')
-             then nullif(btrim(${jsonValue} #>> '{}'), '') else null end
-    </sql>
-
     <!-- 与 NuclearQualityPlanRevision 同源规则；在 WHERE/ORDER BY/LIMIT 前派生，不回写历史。 -->
     <sql id="effectiveRevisionExpression">
         (select coalesce(case when p.template_type = 0 then
             case when jsonb_typeof(doc.body -> 'data') = 'object' and jsonb_exists(doc.body -> 'data', 'coverRev') then
-                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,coverRev}'"/></include>
+                (case when jsonb_typeof(doc.body #> '{data,coverRev}') = 'string' and lower(regexp_replace((doc.body #> '{data,coverRev}' #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(doc.body #> '{data,coverRev}' #>> '{}'), '') else null end)
             else coalesce(
-                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,qualityPlanRev}'"/></include>,
-                <include refid="validRevisionValue"><property name="jsonValue" value="to_jsonb(p.revision)"/></include>) end
+                (case when jsonb_typeof(doc.body #> '{data,qualityPlanRev}') = 'string' and lower(regexp_replace((doc.body #> '{data,qualityPlanRev}' #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(doc.body #> '{data,qualityPlanRev}' #>> '{}'), '') else null end),
+                (case when jsonb_typeof(to_jsonb(p.revision)) = 'string' and lower(regexp_replace((to_jsonb(p.revision) #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(to_jsonb(p.revision) #>> '{}'), '') else null end)) end
         else
             case when jsonb_exists(doc.body, 'revisionRows') then
-                (select <include refid="validRevisionValue"><property name="jsonValue" value="entry.value -> 'rev'"/></include>
+                (select (case when jsonb_typeof(entry.value -> 'rev') = 'string' and lower(regexp_replace((entry.value -> 'rev' #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(entry.value -> 'rev' #>> '{}'), '') else null end)
                  from jsonb_array_elements(case when jsonb_typeof(doc.body -> 'revisionRows') = 'array'
                      then doc.body -> 'revisionRows' else '[]'::jsonb end) with ordinality entry(value, position)
-                 where <include refid="validRevisionValue"><property name="jsonValue" value="entry.value -> 'rev'"/></include> is not null
+                 where (case when jsonb_typeof(entry.value -> 'rev') = 'string' and lower(regexp_replace((entry.value -> 'rev' #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(entry.value -> 'rev' #>> '{}'), '') else null end) is not null
                  order by entry.position desc limit 1)
             when jsonb_typeof(doc.body -> 'data') = 'object' and jsonb_exists(doc.body -> 'data', 'rev') then
-                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,rev}'"/></include>
-            else <include refid="validRevisionValue"><property name="jsonValue" value="to_jsonb(p.revision)"/></include> end
+                (case when jsonb_typeof(doc.body #> '{data,rev}') = 'string' and lower(regexp_replace((doc.body #> '{data,rev}' #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(doc.body #> '{data,rev}' #>> '{}'), '') else null end)
+            else (case when jsonb_typeof(to_jsonb(p.revision)) = 'string' and lower(regexp_replace((to_jsonb(p.revision) #>> '{}') collate "C", '[[:space:]]', '', 'g')) not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date') then nullif(btrim(to_jsonb(p.revision) #>> '{}'), '') else null end) end
         end, '') from (select cast(case when p.form_json is json object
             then p.form_json else '{}' end as jsonb) as body) doc)
     </sql>
@@ -212,9 +204,42 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectNuclearQualityPlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
         <include refid="selectNuclearQualityPlanListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'template_type asc NULLS FIRST'">order by template_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'template_type desc NULLS LAST'">order by template_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.product_type asc NULLS FIRST'">order by p.product_type asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.product_type desc NULLS LAST'">order by p.product_type desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.project_name asc NULLS FIRST'">order by p.project_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.project_name desc NULLS LAST'">order by p.project_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_title asc NULLS FIRST'">order by p.plan_title asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_title desc NULLS LAST'">order by p.plan_title desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.plan_no asc NULLS FIRST'">order by p.plan_no asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.plan_no desc NULLS LAST'">order by p.plan_no desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.subject asc NULLS FIRST'">order by p.subject asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.subject desc NULLS LAST'">order by p.subject desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'revision asc NULLS FIRST'">order by revision asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'revision desc NULLS LAST'">order by revision desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'display_status asc NULLS FIRST'">order by display_status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'display_status desc NULLS LAST'">order by display_status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'has_change_sort asc NULLS FIRST'">order by has_change_sort asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'has_change_sort desc NULLS LAST'">order by has_change_sort desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'latest_change_id asc NULLS FIRST'">order by latest_change_id asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'latest_change_id desc NULLS LAST'">order by latest_change_id desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'i.current_node_name asc NULLS FIRST'">order by i.current_node_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'i.current_node_name desc NULLS LAST'">order by i.current_node_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'i.current_assignee_name asc NULLS FIRST'">order by i.current_assignee_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'i.current_assignee_name desc NULLS LAST'">order by i.current_assignee_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.stage asc NULLS FIRST'">order by p.stage asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.stage desc NULLS LAST'">order by p.stage desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.create_by asc NULLS FIRST'">order by p.create_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.create_by desc NULLS LAST'">order by p.create_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.create_time asc NULLS FIRST'">order by p.create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.create_time desc NULLS LAST'">order by p.create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.remark asc NULLS FIRST'">order by p.remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.remark desc NULLS LAST'">order by p.remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.update_by asc NULLS FIRST'">order by p.update_by asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.update_by desc NULLS LAST'">order by p.update_by desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'p.update_time asc NULLS FIRST'">order by p.update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'p.update_time desc NULLS LAST'">order by p.update_time desc NULLS LAST</when>
             <otherwise>
                 order by
                 <choose>

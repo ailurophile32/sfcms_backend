@@ -447,7 +447,24 @@
         <include refid="workflowTaskPageRows"/>
         order by
         <choose>
-            <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
+            <when test="query.params.workflowTaskOrderBy == 'form_name asc NULLS FIRST'">form_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'form_name desc NULLS LAST'">form_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'business_no asc NULLS FIRST'">business_no asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'business_no desc NULLS LAST'">business_no desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'project_name asc NULLS FIRST'">project_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'project_name desc NULLS LAST'">project_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'job_no asc NULLS FIRST'">job_no asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'job_no desc NULLS LAST'">job_no desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'node_name asc NULLS FIRST'">node_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'node_name desc NULLS LAST'">node_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'create_by asc NULLS FIRST'">create_by asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'create_by desc NULLS LAST'">create_by desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'notify_time asc NULLS FIRST'">notify_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'notify_time desc NULLS LAST'">notify_time desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'operate_time asc NULLS FIRST'">operate_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'operate_time desc NULLS LAST'">operate_time desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'due_time asc NULLS FIRST'">due_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'due_time desc NULLS LAST'">due_time desc NULLS LAST</when>
             <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, coalesce(base.task_id, base.notice_id) desc NULLS LAST</when>
             <otherwise>base.notify_time desc NULLS LAST, coalesce(base.task_id, base.notice_id) desc NULLS LAST</otherwise>
         </choose>
@@ -672,7 +689,24 @@
         <include refid="workflowNoticePageRows"/>
         order by
         <choose>
-            <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
+            <when test="query.params.workflowTaskOrderBy == 'form_name asc NULLS FIRST'">form_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'form_name desc NULLS LAST'">form_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'business_no asc NULLS FIRST'">business_no asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'business_no desc NULLS LAST'">business_no desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'project_name asc NULLS FIRST'">project_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'project_name desc NULLS LAST'">project_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'job_no asc NULLS FIRST'">job_no asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'job_no desc NULLS LAST'">job_no desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'node_name asc NULLS FIRST'">node_name asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'node_name desc NULLS LAST'">node_name desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'create_by asc NULLS FIRST'">create_by asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'create_by desc NULLS LAST'">create_by desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'notify_time asc NULLS FIRST'">notify_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'notify_time desc NULLS LAST'">notify_time desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'operate_time asc NULLS FIRST'">operate_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'operate_time desc NULLS LAST'">operate_time desc NULLS LAST</when>
+            <when test="query.params.workflowTaskOrderBy == 'due_time asc NULLS FIRST'">due_time asc NULLS FIRST</when>
+            <when test="query.params.workflowTaskOrderBy == 'due_time desc NULLS LAST'">due_time desc NULLS LAST</when>
             <otherwise>base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST</otherwise>
         </choose>
         , base.notice_source asc
@@ -880,7 +914,7 @@
             notify_time, notify_status, notice_enabled, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
             remark, create_time, update_time, del_flag)
         values
-        <foreach collection="${collection}" item="task" separator=",">
+        <foreach collection="insertedTasks" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, coalesce(#{task.rcaAnalysisBatchId}, 0), #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.attachmentJson}, #{task.toNodeCode}, #{task.toNodeName},
@@ -891,7 +925,8 @@
     </sql>
 
     <insert id="insertWorkflowTasks">
-        <include refid="workflowTaskInsertSql"><property name="collection" value="list"/></include>
+        <bind name="insertedTasks" value="list"/>
+        <include refid="workflowTaskInsertSql"/>
     </insert>
 
     <update id="updateWorkflowTask">
@@ -1042,13 +1077,13 @@
             remark = cast(p.value->>'remark' as text),
             update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
             update_time = date_trunc('second',clock_timestamp())::timestamp
-        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+        from jsonb_array_elements(cast(#{taskRowsJson} as jsonb)) p(value)
         where n.del_flag = '0' and n.task_id = cast(p.value->>'taskId' as bigint)
     </sql>
 
     <update id="updateWorkflowTasks">
-        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
-        <include refid="workflowTaskUpdateSql"><property name="payload" value="rowsJson"/></include>
+        <bind name="taskRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowTaskUpdateSql"/>
     </update>
 
 

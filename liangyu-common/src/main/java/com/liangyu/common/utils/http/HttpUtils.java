@@ -25,8 +25,22 @@ import org.springframework.http.MediaType;
  * 
  * @author liangyu
  */
+@org.springframework.stereotype.Component
 public class HttpUtils
 {
+    private static volatile String allowedOrigins = "https://whois.pconline.com.cn";
+
+    @org.springframework.beans.factory.annotation.Value("${http.allowed-origins:https://whois.pconline.com.cn}")
+    public void configureAllowedOrigins(String value)
+    {
+        allowedOrigins = value;
+    }
+
+    public static String getAllowedOrigins()
+    {
+        return allowedOrigins;
+    }
+
     private static final Logger log = LoggerFactory.getLogger(HttpUtils.class);
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 10000;
@@ -71,7 +85,7 @@ public class HttpUtils
         {
             String urlNameString = StringUtils.isNotBlank(param) ? url + "?" + param : url;
             log.info("sendGet - {}", LogSanitizer.endpoint(url));
-            URL realUrl = new URL(urlNameString);
+            URL realUrl = HttpEndpointPolicy.requireAllowed(urlNameString, allowedOrigins).toURL();
             connection = (HttpURLConnection) realUrl.openConnection();
             configureTimeouts(connection);
             connection.setRequestProperty("accept", "*/*");
@@ -131,7 +145,7 @@ public class HttpUtils
         try
         {
             log.info("sendPost - {}", LogSanitizer.endpoint(url));
-            URL realUrl = new URL(url);
+            URL realUrl = HttpEndpointPolicy.requireAllowed(url, allowedOrigins).toURL();
             conn = (HttpURLConnection) realUrl.openConnection();
             configureTimeouts(conn);
             conn.setRequestProperty("accept", "*/*");
@@ -186,7 +200,7 @@ public class HttpUtils
         try
         {
             log.info("sendSSLPost - {}", LogSanitizer.endpoint(url));
-            URL console = new URL(urlNameString);
+            URL console = HttpEndpointPolicy.requireAllowed(urlNameString, allowedOrigins).toURL();
             conn = (HttpsURLConnection) console.openConnection();
             configureTimeouts(conn);
             conn.setRequestProperty("accept", "*/*");
@@ -230,12 +244,15 @@ public class HttpUtils
 
     private static void configureTimeouts(URLConnection connection)
     {
+        if (connection instanceof HttpURLConnection http) http.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(READ_TIMEOUT_MS);
     }
 
     private static String readResponse(URLConnection connection, Charset charset, boolean legacySsl) throws IOException
     {
+        if (connection instanceof HttpURLConnection http && http.getResponseCode() / 100 == 3)
+            throw new IOException("HTTP redirect rejected");
         if (connection.getContentLengthLong() > MAX_RESPONSE_BYTES) throw new IOException("HTTP response too large");
         byte[] bytes;
         try (InputStream input = connection.getInputStream())

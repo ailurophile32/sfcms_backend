@@ -2,7 +2,11 @@ package com.liangyu.common.utils.file;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.FileAlreadyExistsException;
 import java.util.Objects;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -140,8 +144,7 @@ public class FileUploadUtils
 
         String fileName = useCustomNaming ? uuidFilename(file) : extractFilename(file);
 
-        String absPath = getAbsoluteFile(baseDir, fileName).getAbsolutePath();
-        file.transferTo(Paths.get(absPath));
+        writeNewFile(baseDir, fileName, file);
         return getPathFileName(baseDir, fileName);
     }
 
@@ -171,12 +174,25 @@ public class FileUploadUtils
             throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
         }
         assertAllowed(file, allowedExtension);
-        String fileName = resolveAvailableOriginalNameFilename(baseDir, originalNameFilename(file, useDatePath));
-        File absoluteFile = getAbsoluteFile(baseDir, fileName);
-        file.transferTo(Paths.get(absoluteFile.getAbsolutePath()));
-        String pathFileName = getPathFileName(baseDir, fileName);
-        String previewFileName = createPdfPreviewFile(baseDir, fileName, file.getOriginalFilename(), absoluteFile);
-        return new UploadedFile(pathFileName, previewFileName);
+        String original = originalNameFilename(file, useDatePath);
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            String fileName = resolveAvailableOriginalNameFilename(baseDir, original);
+            try { writeNewFile(baseDir, fileName, file); }
+            catch (FileAlreadyExistsException concurrentUpload) { continue; }
+            try
+            {
+                String previewFileName = createPdfPreviewFile(baseDir, fileName, file.getOriginalFilename(),
+                        getAbsoluteFile(baseDir, fileName));
+                return new UploadedFile(getPathFileName(baseDir, fileName), previewFileName);
+            }
+            catch (IOException failure)
+            {
+                Files.deleteIfExists(SafeFilePaths.uploadFile(baseDir, fileName));
+                throw failure;
+            }
+        }
+        throw new IOException("同名文件正在上传，请稍后重试");
     }
 
     /**
@@ -193,13 +209,27 @@ public class FileUploadUtils
         }
         assertAllowed(file, allowedExtension);
         String fileName = originalNameFilename(file, useDatePath);
-        File absoluteFile = getAbsoluteFile(baseDir, fileName);
-        if (absoluteFile.exists())
-        {
-            throw new IOException("同名文件已存在");
-        }
-        file.transferTo(Paths.get(absoluteFile.getAbsolutePath()));
+        try { writeNewFile(baseDir, fileName, file); }
+        catch (FileAlreadyExistsException duplicate) { throw new IOException("同名文件已存在"); }
         return new UploadedFile(getPathFileName(baseDir, fileName), "");
+    }
+
+    private static void writeNewFile(String baseDir, String fileName, MultipartFile file) throws IOException
+    {
+        Path target = SafeFilePaths.uploadFile(baseDir, fileName);
+        boolean created = false;
+        try (var input = file.getInputStream();
+                var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))
+        {
+            created = true;
+            LimitedStreams.copy(input, output, DEFAULT_MAX_SIZE);
+        }
+        catch (IOException failure)
+        {
+            if (created) Files.deleteIfExists(SafeFilePaths.uploadFile(baseDir, fileName));
+            throw failure;
+        }
     }
 
     /**
@@ -312,7 +342,18 @@ public class FileUploadUtils
             }
             information.setTitle(FilenameUtils.getName(StringUtils.defaultIfBlank(displayName, fileName)));
             document.setDocumentInformation(information);
-            document.save(previewFile);
+            boolean created = false;
+            try (var output = Files.newOutputStream(previewFile.toPath(), StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))
+            {
+                created = true;
+                document.save(output);
+            }
+            catch (IOException failure)
+            {
+                if (created) Files.deleteIfExists(SafeFilePaths.uploadFile(baseDir, previewFileName));
+                throw failure;
+            }
         }
         catch (IOException e)
         {

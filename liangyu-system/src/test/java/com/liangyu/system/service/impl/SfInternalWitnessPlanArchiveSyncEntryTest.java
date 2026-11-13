@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 各个计划写入入口必须携带保存前后快照，未成功写入不得注册联动。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessPlanArchiveSyncEntryTest
 {
     private SfInternalWitnessPlanServiceImpl service;

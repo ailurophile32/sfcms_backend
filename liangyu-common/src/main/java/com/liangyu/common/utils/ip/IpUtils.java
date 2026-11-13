@@ -253,20 +253,62 @@ public class IpUtils
      */
     public static String getMultistageReverseProxyIp(String ip)
     {
-        // 多级反向代理检测
-        if (ip != null && ip.indexOf(",") > 0)
+        if (ip == null)
+        {
+            return "unknown";
+        }
+        // 多级反向代理检测，仅接受规范 IP 字面量，拒绝伪造代理头中的任意字符。
+        if (ip.indexOf(',') >= 0)
         {
             final String[] ips = ip.trim().split(",");
             for (String subIp : ips)
             {
-                if (false == isUnknown(subIp))
+                String normalized = normalizeIpLiteral(subIp);
+                if (!"unknown".equals(normalized))
                 {
-                    ip = subIp;
-                    break;
+                    return normalized;
                 }
             }
+            return "unknown";
         }
-        return StringUtils.substring(ip, 0, 255);
+        return normalizeIpLiteral(ip);
+    }
+
+    private static String normalizeIpLiteral(String candidate)
+    {
+        if (isUnknown(candidate))
+        {
+            return "unknown";
+        }
+        String trimmed = candidate.trim();
+        if ("0:0:0:0:0:0:0:1".equals(trimmed))
+        {
+            return "127.0.0.1";
+        }
+        if (isIP(trimmed) || isIpv6Literal(trimmed))
+        {
+            return trimmed;
+        }
+        return "unknown";
+    }
+
+    private static boolean isIpv6Literal(String candidate)
+    {
+        int len = candidate.length();
+        if (len < 2 || len > 45 || candidate.indexOf(':') < 0)
+        {
+            return false;
+        }
+        for (int i = 0; i < len; i++)
+        {
+            char c = candidate.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex && c != ':' && c != '.')
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

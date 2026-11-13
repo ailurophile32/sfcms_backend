@@ -41,10 +41,12 @@ class HttpUtilsTransportSecurityTest
         server.setExecutor(executor);
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
+        new HttpUtils().configureAllowedOrigins(base);
     }
 
     @AfterEach void close()
     {
+        new HttpUtils().configureAllowedOrigins("https://whois.pconline.com.cn");
         server.stop(0);
         executor.shutdownNow();
     }
@@ -107,6 +109,23 @@ class HttpUtilsTransportSecurityTest
         assertEquals("", HttpUtils.sendPost(url, ""));
     }
 
+    @Test void redirectsAndUnapprovedTargetsNeverReceiveRequests()
+    {
+        var hits = new AtomicInteger();
+        server.createContext("/destination", exchange -> { hits.incrementAndGet(); exchange.close(); });
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().set("Location", base + "/destination");
+            exchange.sendResponseHeaders(302, -1); exchange.close();
+        });
+        assertEquals("", HttpUtils.sendGet(base + "/redirect"));
+        assertEquals("", HttpUtils.sendPost(base + "/redirect", "x=1"));
+        assertEquals("", HttpUtils.sendGet(base.replace("http://", "http://user:secret@") + "/destination"));
+        assertEquals("", HttpUtils.sendGet(base + "/destination#fragment"));
+        new HttpUtils().configureAllowedOrigins("https://whois.pconline.com.cn");
+        assertEquals("", HttpUtils.sendGet(base + "/destination"));
+        assertEquals(0, hits.get());
+    }
+
     @Test @Timeout(40)
     void sslUsesDefaultTrustAndHostnameVerification() throws Exception
     {
@@ -142,6 +161,8 @@ class HttpUtilsTransportSecurityTest
             try (var output = exchange.getResponseBody()) { output.write(bytes); }
         });
         https.start();
+        new HttpUtils().configureAllowedOrigins(base + ",https://localhost:" + https.getAddress().getPort()
+                + ",https://127.0.0.1:" + https.getAddress().getPort());
         var originalFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
         var originalVerifier = HttpsURLConnection.getDefaultHostnameVerifier();
         try
@@ -165,5 +186,31 @@ class HttpUtilsTransportSecurityTest
             HttpsURLConnection.setDefaultSSLSocketFactory(originalFactory);
             https.stop(0);
         }
+    }
+
+    @Test void endpointPolicyValidatesWithoutUriCreateAndPreservesIpv6AndPreEncodedQuery()
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8080/a#frag", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://user@127.0.0.1:8080/a", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8081/a", "http://127.0.0.1:8080"));
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.requireAllowed("http://127.0.0.1:8080/a\\b", "http://127.0.0.1:8080"));
+
+        java.net.URI ipv6 = HttpEndpointPolicy.requireAllowed(
+                "http://[::1]:8080/api/link?code=%2B1&k=中文", "http://[::1]:8080");
+        assertEquals("[::1]", ipv6.getHost());
+        assertEquals(8080, ipv6.getPort());
+        assertEquals("/api/link", ipv6.getRawPath());
+        assertEquals("code=%2B1&k=%E4%B8%AD%E6%96%87", ipv6.getRawQuery());
+
+        HttpEndpointPolicy.AllowedEndpoint endpoint = HttpEndpointPolicy.requireAllowedEndpoint(
+                "http://127.0.0.1:8080/fm2/api?fixed=1", "http://127.0.0.1:8080");
+        java.net.URI combined = HttpEndpointPolicy.appendAllowedQuery(endpoint, "account=%E7%94%A8%E6%88%B7%2BA");
+        assertEquals("http://127.0.0.1:8080/fm2/api?fixed=1&account=%E7%94%A8%E6%88%B7%2BA", combined.toString());
+        assertThrows(IllegalArgumentException.class,
+                () -> HttpEndpointPolicy.appendAllowedQuery(endpoint, "a=1#frag"));
     }
 }

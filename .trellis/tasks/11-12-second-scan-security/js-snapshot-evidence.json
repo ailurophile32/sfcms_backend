@@ -1,0 +1,2664 @@
+[
+  {
+    "rule": "js硬编码",
+    "id": 1,
+    "pdfPage": "P25",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 69,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "params: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      69,
+      83
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 2,
+    "pdfPage": "P25",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 29,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "cloneBasicSettingsColumns,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      29
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 3,
+    "pdfPage": "P25",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 11,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "cloneBasicSettingsColumns,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      11
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 4,
+    "pdfPage": "P25",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+    "reportLine": 126,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "6a8e8dbe6457ac131bfee6e36dd2074bc632e6e9af7f31f459b512e78c799958",
+    "snapshotLine": "selectedRecord: API.BasicSettings.WorkAreaStaff = {},",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      126
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 5,
+    "pdfPage": "P26",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+    "reportLine": 165,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "6a8e8dbe6457ac131bfee6e36dd2074bc632e6e9af7f31f459b512e78c799958",
+    "snapshotLine": "const payload: API.BasicSettings.WorkAreaStaff = {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      165
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 6,
+    "pdfPage": "P26",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 66,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "params: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      66,
+      80
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 7,
+    "pdfPage": "P26",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 32,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "): API.BasicSettings.SupervisionAgreementExportQuery => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      32
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 8,
+    "pdfPage": "P26",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+    "reportLine": 376,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ff12734c3aef64c7578f9061512745c66852dcc2a17abc9d1aa2c63c0344ad63",
+    "snapshotLine": "columns: toBasicSettingsRegisteredColumns(",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      376,
+      386,
+      396
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 9,
+    "pdfPage": "P27",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/index.tsx",
+    "reportLine": 352,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "4836c84724dedf79625cfda11863918ae63a36b57f29670165ce9469e8eddcb7",
+    "snapshotLine": "record?.canEditBasic === true ||",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      352
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 10,
+    "pdfPage": "P27",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 56,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.BasicSettings.SupervisionAgreementInfoResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      56
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 11,
+    "pdfPage": "P27",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 144,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "data: API.BasicSettings.SupervisionAgreementCurrentViewExportRequest,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      144
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 12,
+    "pdfPage": "P27",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 43,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "params: API.BasicSettings.WorkAreaStaff,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      43,
+      57
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 13,
+    "pdfPage": "P28",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 57,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "params: API.BasicSettings.WorkAreaStaff,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      43,
+      57
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 14,
+    "pdfPage": "P28",
+    "file": "sfjzcms_ui/src/services/planManagement/rca.ts",
+    "reportLine": 211,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32895a4f212168bdf2331ca431aad8b7cb0332a7bb6ac01660262a7b64f4b492",
+    "snapshotLine": "...(token ? { Authorization: `Bearer ${token}` } : {}),",
+    "category": "动态用户认证头",
+    "currentExactLineCandidates": [
+      211,
+      232
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "复核实际令牌来源和发送边界，保留原登录协议及动态令牌；沿用已有整改和针对性回归，不改为固定配置。",
+    "codeStatus": "已完成相关防护/注释整改，未复扫",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 15,
+    "pdfPage": "P28",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 342,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "columns: BasicSettingsMyTableColumnDefinition[],",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      28,
+      342,
+      349
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 16,
+    "pdfPage": "P28",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/index.tsx",
+    "reportLine": 1505,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "4836c84724dedf79625cfda11863918ae63a36b57f29670165ce9469e8eddcb7",
+    "snapshotLine": "canEditBasic: canAdd,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      918,
+      1505
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 17,
+    "pdfPage": "P29",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+    "reportLine": 158,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "6a8e8dbe6457ac131bfee6e36dd2074bc632e6e9af7f31f459b512e78c799958",
+    "snapshotLine": "const saveRecord = async (values: API.BasicSettings.WorkAreaStaff) => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      158
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 18,
+    "pdfPage": "P29",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+    "reportLine": 396,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ff12734c3aef64c7578f9061512745c66852dcc2a17abc9d1aa2c63c0344ad63",
+    "snapshotLine": "columns: toBasicSettingsRegisteredColumns(",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      376,
+      386,
+      396
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 19,
+    "pdfPage": "P29",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+    "reportLine": 82,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f0ec32d6e66bc47774c65669826a674f4790f1928f7371d61c6027dbd372dda2",
+    "snapshotLine": "<MyForm<API.BasicSettings.SupervisionAgreement>",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      82
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 20,
+    "pdfPage": "P29",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 90,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "items: API.BasicSettings.WitnessTemplateDictionaryOption[],",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      90
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 21,
+    "pdfPage": "P30",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 118,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "data: API.BasicSettings.WitnessTemplateCurrentViewExportRequest,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      118
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 22,
+    "pdfPage": "P30",
+    "file": "sfjzcms_ui/src/types/basicSettings/work-area.d.ts",
+    "reportLine": 1,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "d7b9ad344e37ffe28f2ae749648eb5d5ad721810af3a228b3abf2ee7b463da23",
+    "snapshotLine": "declare namespace API.BasicSettings {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      1
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 23,
+    "pdfPage": "P30",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 341,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "export function cloneBasicSettingsColumns(",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      341
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 24,
+    "pdfPage": "P30",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 304,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement = {},",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      146,
+      304,
+      491
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 25,
+    "pdfPage": "P31",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 97,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.WitnessTemplate>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      97,
+      113
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 26,
+    "pdfPage": "P31",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 211,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 27,
+    "pdfPage": "P31",
+    "file": "sfjzcms_ui/src/app.tsx",
+    "reportLine": 367,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "12e03b40b302265838b4732c41fafd2f74c4211d63059bfde576a43be3df724f",
+    "snapshotLine": "headers['Authorization'] = `Bearer ${accessToken}`;",
+    "category": "动态用户认证头",
+    "currentExactLineCandidates": [],
+    "locationStatus": "原行已变更，按符号及既有diff追踪",
+    "proposedAction": "复核实际令牌来源和发送边界，保留原登录协议及动态令牌；沿用已有整改和针对性回归，不改为固定配置。",
+    "codeStatus": "已完成相关防护/注释整改，未复扫",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 28,
+    "pdfPage": "P31",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 80,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "params: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      66,
+      80
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 29,
+    "pdfPage": "P32",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 140,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "const buildAddRecord = (): API.BasicSettings.SupervisionAgreement => ({",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      140
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 30,
+    "pdfPage": "P32",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 104,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "return request<API.BasicSettings.WitnessTemplateImportResponse>('/api/basicSettings/witnessTemplate/importData', {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      104
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 31,
+    "pdfPage": "P32",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 105,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "return request<API.BasicSettings.StaffUserOptionResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      105
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 32,
+    "pdfPage": "P32",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+    "reportLine": 214,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "dcce33ecf774b303bb9f7844ec938209080ae7f3b97657259da9f9738f1e0282",
+    "snapshotLine": "items: API.BasicSettings.WitnessTemplateDictionaryOption[],",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      214
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 33,
+    "pdfPage": "P33",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 101,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "...cloneBasicSettingsColumns(BASIC_SUPERVISION_AGREEMENT_COLUMN_DEFINITIONS),",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      101
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 34,
+    "pdfPage": "P33",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 343,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "): BasicSettingsMyTableColumnDefinition[] {",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      343
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 35,
+    "pdfPage": "P33",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 927,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "data?: API.BasicSettings.SupervisionAgreementImportResult;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      927
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 36,
+    "pdfPage": "P33",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 7,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "user: API.BasicSettings.WorkAreaStaffUser,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      7
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 37,
+    "pdfPage": "P34",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 23,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "): API.BasicSettings.WorkAreaStaff {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      23,
+      45
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 38,
+    "pdfPage": "P34",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 34,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "...cloneBasicSettingsColumns(BASIC_WORK_AREA_COLUMN_DEFINITIONS),",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      34
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 39,
+    "pdfPage": "P34",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 36,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "params?: API.BasicSettings.SupervisionAgreementListParams,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      36
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 40,
+    "pdfPage": "P34",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 156,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.Result & { data?: API.BasicSettings.SupervisionAgreementRisk[] }>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      156
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 41,
+    "pdfPage": "P35",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 29,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "): BasicSettingsMyTableColumnDefinition[] =>",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      29
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 42,
+    "pdfPage": "P35",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 13,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "params?: API.BasicSettings.WorkAreaStaffListParams,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      13
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 43,
+    "pdfPage": "P35",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 35,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "return request<API.BasicSettings.WitnessTemplateMetaResult>('/api/basicSettings/witnessTemplate/meta', {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      35
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 44,
+    "pdfPage": "P35",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 130,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.SupervisionAgreement>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      94,
+      103,
+      114,
+      130
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 45,
+    "pdfPage": "P36",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 547,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "const saveRecord = async (values: API.BasicSettings.SupervisionAgreement) => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      547
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 46,
+    "pdfPage": "P36",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/WorkAreaDrawer.tsx",
+    "reportLine": 19,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "4a92bb1dc644645814039c2198d859db4c989735419e4eddd1048776d840ac1b",
+    "snapshotLine": "onSubmit: (values: API.BasicSettings.WorkAreaStaff) => Promise<void>;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      19
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 47,
+    "pdfPage": "P36",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+    "reportLine": 21,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "dcce33ecf774b303bb9f7844ec938209080ae7f3b97657259da9f9738f1e0282",
+    "snapshotLine": "} from '@/pages/BasicSettings/WitnessTemplate/edit';",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      21
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 48,
+    "pdfPage": "P36",
+    "file": "sfjzcms_ui/src/services/planManagement/rca.ts",
+    "reportLine": 232,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32895a4f212168bdf2331ca431aad8b7cb0332a7bb6ac01660262a7b64f4b492",
+    "snapshotLine": "...(token ? { Authorization: `Bearer ${token}` } : {}),",
+    "category": "动态用户认证头",
+    "currentExactLineCandidates": [
+      211,
+      232
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "复核实际令牌来源和发送边界，保留原登录协议及动态令牌；沿用已有整改和针对性回归，不改为固定配置。",
+    "codeStatus": "已完成相关防护/注释整改，未复扫",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 49,
+    "pdfPage": "P37",
+    "file": "sfjzcms_ui/src/types/basicSettings/supervision-agreement.d.ts",
+    "reportLine": 1,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "db7567305f8a5f227442d6bbd97585873d82827a787d9a35a07b47f02d1025ef",
+    "snapshotLine": "declare namespace API.BasicSettings {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      1
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 50,
+    "pdfPage": "P37",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 28,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "columns: BasicSettingsMyTableColumnDefinition[],",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      28,
+      342,
+      349
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 51,
+    "pdfPage": "P37",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+    "reportLine": 8,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ff12734c3aef64c7578f9061512745c66852dcc2a17abc9d1aa2c63c0344ad63",
+    "snapshotLine": "toBasicSettingsRegisteredColumns,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      8
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 52,
+    "pdfPage": "P37",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+    "reportLine": 6,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ce88f47e49a83252016d539d115684bcad548df1cf3a2dfe57048649425a98d3",
+    "snapshotLine": "Partial<API.BasicSettings.WitnessTemplate>;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      6
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 53,
+    "pdfPage": "P38",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/WorkAreaDrawer.tsx",
+    "reportLine": 21,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "4a92bb1dc644645814039c2198d859db4c989735419e4eddd1048776d840ac1b",
+    "snapshotLine": "record: API.BasicSettings.WorkAreaStaff;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      21
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 54,
+    "pdfPage": "P38",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/index.tsx",
+    "reportLine": 46,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0bcfdc1f86069141a2ef3f1b1f207820fa403540e4ad1ebe6227afe6125a04ac",
+    "snapshotLine": "MyTableAdapter.mapMyTableQueryToListParams(query) as API.BasicSettings.WorkAreaStaffListParams,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      46
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 55,
+    "pdfPage": "P38",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 11,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "export interface BasicSettingsMyTableColumnDefinition",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      11
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 56,
+    "pdfPage": "P38",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 380,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "useState<API.BasicSettings.SupervisionAgreement>({});",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      373,
+      380
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 57,
+    "pdfPage": "P39",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 1048,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      660,
+      945,
+      985,
+      994,
+      1048
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 58,
+    "pdfPage": "P39",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 619,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 59,
+    "pdfPage": "P39",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 87,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "render: (_value: unknown, record: API.BasicSettings.WorkAreaStaff) => (",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      53,
+      67,
+      74,
+      87
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 60,
+    "pdfPage": "P39",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+    "reportLine": 38,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f0ec32d6e66bc47774c65669826a674f4790f1928f7371d61c6027dbd372dda2",
+    "snapshotLine": "onSubmit: (values: API.BasicSettings.SupervisionAgreement) => Promise<void>;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      38
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 61,
+    "pdfPage": "P40",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 95,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "): API.BasicSettings.SupervisionAgreementExportRequest =>",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      95
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 62,
+    "pdfPage": "P40",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 150,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "Partial<API.BasicSettings.WitnessTemplate>",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      150
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 63,
+    "pdfPage": "P40",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 74,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "render: (_value: unknown, record: API.BasicSettings.WorkAreaStaff) => (",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      53,
+      67,
+      74,
+      87
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 64,
+    "pdfPage": "P40",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 16,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.BasicSettings.SupervisionAgreementMetaResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      16
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 65,
+    "pdfPage": "P41",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 122,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.Result & { data?: API.BasicSettings.SupervisionAgreementImportResult }>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      122
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 66,
+    "pdfPage": "P41",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 18,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "return request<API.BasicSettings.WitnessTemplatePageResult>('/api/basicSettings/witnessTemplate/list', {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      18
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 67,
+    "pdfPage": "P41",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 79,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "): API.BasicSettings.CurrentViewExportSnapshot => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      79
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 68,
+    "pdfPage": "P41",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 994,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      660,
+      945,
+      985,
+      994,
+      1048
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 69,
+    "pdfPage": "P42",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 98,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": "): API.BasicSettings.WitnessTemplateCurrentViewExportRequest => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      98
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 70,
+    "pdfPage": "P42",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 24,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "openDrawer: (mode: MyFormMode, record?: API.BasicSettings.WorkAreaStaff) => Promise<void>;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      24
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 71,
+    "pdfPage": "P42",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 53,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "render: (_value: unknown, record: API.BasicSettings.WorkAreaStaff) => (",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      53,
+      67,
+      74,
+      87
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 72,
+    "pdfPage": "P42",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/registry.ts",
+    "reportLine": 386,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ff12734c3aef64c7578f9061512745c66852dcc2a17abc9d1aa2c63c0344ad63",
+    "snapshotLine": "columns: toBasicSettingsRegisteredColumns(",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      376,
+      386,
+      396
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 73,
+    "pdfPage": "P43",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 113,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.WitnessTemplate>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      97,
+      113
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 74,
+    "pdfPage": "P43",
+    "file": "sfjzcms_ui/src/locales/en-US/pages.ts",
+    "reportLine": 33,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "d120de66a61e24e2687b706a1fb454214da5f58ee0fca72133fd8f5d9b2c5254",
+    "snapshotLine": "'pages.searchTable.updateForm.basicConfig': 'Basic Information',",
+    "category": "语言包菜单文案/键",
+    "currentExactLineCandidates": [
+      33
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 75,
+    "pdfPage": "P43",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 233,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "const openCopyForm = (record: API.BasicSettings.WitnessTemplate) => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      233
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 76,
+    "pdfPage": "P43",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+    "reportLine": 260,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "dcce33ecf774b303bb9f7844ec938209080ae7f3b97657259da9f9738f1e0282",
+    "snapshotLine": "useState<API.BasicSettings.WitnessTemplateMeta>();",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      260
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 77,
+    "pdfPage": "P44",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 15,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "params?: API.BasicSettings.WitnessTemplateListParams,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      15
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 78,
+    "pdfPage": "P44",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 373,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "useState<API.BasicSettings.SupervisionAgreement>({});",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      373,
+      380
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 79,
+    "pdfPage": "P44",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/importAdapter.ts",
+    "reportLine": 24,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "62b8d731c1e97dbee6f77bdbfcd8fad633abdef7c28e8041c550319ee0e079d8",
+    "snapshotLine": "data?: API.BasicSettings.SupervisionAgreementImportResult;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      24
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 80,
+    "pdfPage": "P44",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 39,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.BasicSettings.SupervisionAgreementPageResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      39
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 81,
+    "pdfPage": "P45",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/SupervisionAgreementDrawer.tsx",
+    "reportLine": 42,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f0ec32d6e66bc47774c65669826a674f4790f1928f7371d61c6027dbd372dda2",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      42
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 82,
+    "pdfPage": "P45",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 39,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": ") as API.BasicSettings.WitnessTemplateListParams & {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      39
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 83,
+    "pdfPage": "P45",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 163,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "API.BasicSettings.WitnessTemplateExcelMeta | undefined",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      163
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 84,
+    "pdfPage": "P45",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 349,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "columns: BasicSettingsMyTableColumnDefinition[],",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      28,
+      342,
+      349
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 85,
+    "pdfPage": "P46",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 115,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "): API.BasicSettings.SupervisionAgreementCurrentViewExportRequest => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      115
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 86,
+    "pdfPage": "P46",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 263,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "const keyFields: (keyof API.BasicSettings.WitnessTemplate)[] = [",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      263
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 87,
+    "pdfPage": "P46",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 291,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "fields as API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      291,
+      294
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 88,
+    "pdfPage": "P46",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 108,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "return request<API.BasicSettings.SupervisionAgreementAttachmentUploadResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      108
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 89,
+    "pdfPage": "P47",
+    "file": "sfjzcms_ui/src/services/system/auth.ts",
+    "reportLine": 18,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "12cc39ad34147fd057969dc74a6c4cd9de7b5eef697a61fcd3b8ebb5d431ede8",
+    "snapshotLine": "/** 浏览器自动携带 LtpaToken，由后端验证并匹配工号；不在 JS 读取令牌，也不携带旧 Bearer。 */",
+    "category": "认证注释",
+    "currentExactLineCandidates": [],
+    "locationStatus": "原行已变更，按符号及既有diff追踪",
+    "proposedAction": "沿用已完成的认证注释精简；以复扫确认原项。",
+    "codeStatus": "已完成相关防护/注释整改，未复扫",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 90,
+    "pdfPage": "P47",
+    "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+    "reportLine": 18,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "761c413a89f53ec9c1bbc7fbbe418f199096e098ac51c9184d64d9cafd8ac723",
+    "snapshotLine": "'menu.form.basic-form': 'Basic Form',",
+    "category": "语言包菜单文案/键",
+    "currentExactLineCandidates": [
+      18
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 91,
+    "pdfPage": "P47",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+    "reportLine": 25,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ce88f47e49a83252016d539d115684bcad548df1cf3a2dfe57048649425a98d3",
+    "snapshotLine": "values: Partial<API.BasicSettings.WitnessTemplate>;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      25
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 92,
+    "pdfPage": "P47",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 62,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "export function getStaffNames(record: API.BasicSettings.WorkAreaStaff): string[] {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      62
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 93,
+    "pdfPage": "P48",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 660,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      660,
+      945,
+      985,
+      994,
+      1048
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 94,
+    "pdfPage": "P48",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 44,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "record: API.BasicSettings.WorkAreaStaff,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      44
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 95,
+    "pdfPage": "P48",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/columns.tsx",
+    "reportLine": 67,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "f5b0e5f03271123ac53d0559d68d16336d3216da8eae48b2461981165d9c885e",
+    "snapshotLine": "render: (_value: unknown, record: API.BasicSettings.WorkAreaStaff) => (",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      53,
+      67,
+      74,
+      87
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 96,
+    "pdfPage": "P48",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 16,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "return request<API.BasicSettings.WorkAreaStaffPageResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      16
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 97,
+    "pdfPage": "P49",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 96,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "return request<API.BasicSettings.WorkAreaOptionResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      96
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 98,
+    "pdfPage": "P49",
+    "file": "sfjzcms_ui/src/types/basicSettings/witness-template.d.ts",
+    "reportLine": 1,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ca20d093e24008ada2c540eb906e01c4b5c627d73aaa016d3450bb1f0e6d4b44",
+    "snapshotLine": "declare namespace API.BasicSettings {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      1
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 99,
+    "pdfPage": "P49",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 985,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      660,
+      945,
+      985,
+      994,
+      1048
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 100,
+    "pdfPage": "P49",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 146,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement = {},",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      146,
+      304,
+      491
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 101,
+    "pdfPage": "P50",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 165,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "values: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      165
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 102,
+    "pdfPage": "P50",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 560,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 103,
+    "pdfPage": "P50",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 114,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.SupervisionAgreement>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      94,
+      103,
+      114,
+      130
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 104,
+    "pdfPage": "P50",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/importAdapter.ts",
+    "reportLine": 5,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "62b8d731c1e97dbee6f77bdbfcd8fad633abdef7c28e8041c550319ee0e079d8",
+    "snapshotLine": "API.BasicSettings.SupervisionAgreementImportResult['errors']",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      5
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 105,
+    "pdfPage": "P51",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 945,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      660,
+      945,
+      985,
+      994,
+      1048
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 106,
+    "pdfPage": "P51",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/edit.tsx",
+    "reportLine": 34,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "ce88f47e49a83252016d539d115684bcad548df1cf3a2dfe57048649425a98d3",
+    "snapshotLine": "dictTypes?: API.BasicSettings.WitnessTemplateMeta['dictTypes'];",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      34
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 107,
+    "pdfPage": "P51",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 333,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "API.BasicSettings.WitnessTemplate | number | string | undefined",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      333
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 108,
+    "pdfPage": "P51",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 94,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.SupervisionAgreement>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      94,
+      103,
+      114,
+      130
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 109,
+    "pdfPage": "P52",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 573,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 110,
+    "pdfPage": "P52",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 59,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "return request<API.BasicSettings.WitnessTemplateInfoResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      59
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 111,
+    "pdfPage": "P52",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 166,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "Pick<API.BasicSettings.WitnessTemplateMeta, 'menuId' | 'dictTypes'>",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      166
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 112,
+    "pdfPage": "P52",
+    "file": "sfjzcms_ui/src/locales/en-US/settings.ts",
+    "reportLine": 2,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "e1e0519e2e98e4b3eb896112b9ec606899d7160502d7a0027e200150b6bf6a4d",
+    "snapshotLine": "'app.settings.menuMap.basic': 'Basic Settings',",
+    "category": "语言包菜单文案/键",
+    "currentExactLineCandidates": [
+      2
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 113,
+    "pdfPage": "P53",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 103,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": "context: MyExportContext<API.BasicSettings.SupervisionAgreement>,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      94,
+      103,
+      114,
+      130
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 114,
+    "pdfPage": "P53",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 357,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "useState<API.BasicSettings.SupervisionAgreementMeta>();",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      357
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 115,
+    "pdfPage": "P53",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/index.tsx",
+    "reportLine": 918,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "4836c84724dedf79625cfda11863918ae63a36b57f29670165ce9469e8eddcb7",
+    "snapshotLine": "canEditBasic: canAdd,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      918,
+      1505
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 116,
+    "pdfPage": "P53",
+    "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+    "reportLine": 26,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "761c413a89f53ec9c1bbc7fbbe418f199096e098ac51c9184d64d9cafd8ac723",
+    "snapshotLine": "'menu.list.basic-list': 'Basic List',",
+    "category": "语言包菜单文案/键",
+    "currentExactLineCandidates": [
+      26
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 117,
+    "pdfPage": "P54",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 294,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "fields as API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      291,
+      294
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 118,
+    "pdfPage": "P54",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 366,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "response: API.BasicSettings.WitnessTemplateImportResponse,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      366
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 119,
+    "pdfPage": "P54",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 599,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 120,
+    "pdfPage": "P54",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 4,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "export type StaffUserOption = API.BasicSettings.StaffUserOption;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      4
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 121,
+    "pdfPage": "P55",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 45,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "): API.BasicSettings.WorkAreaStaff {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      23,
+      45
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 122,
+    "pdfPage": "P55",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/InternalWitnessPlan/AgreementPlanPicker.tsx",
+    "reportLine": 258,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "dcce33ecf774b303bb9f7844ec938209080ae7f3b97657259da9f9738f1e0282",
+    "snapshotLine": "useState<Partial<API.BasicSettings.WitnessTemplate>>();",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      258
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 123,
+    "pdfPage": "P55",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 31,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": "API.BasicSettings.WitnessTemplateCurrentViewExportRequest,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      31
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 124,
+    "pdfPage": "P55",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 501,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": ") as API.BasicSettings.WitnessTemplateListParams,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      501
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 125,
+    "pdfPage": "P56",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 586,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "record: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      211,
+      560,
+      573,
+      586,
+      599,
+      619
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 126,
+    "pdfPage": "P56",
+    "file": "sfjzcms_ui/src/types/planManagement/rca.d.ts",
+    "reportLine": 178,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "98dc9dd0150308aa3e8014ed4a2810aadc27330456920f4074303a8052ced926",
+    "snapshotLine": "canEditBasic?: boolean;",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      178
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 127,
+    "pdfPage": "P56",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 491,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "record: API.BasicSettings.SupervisionAgreement = {},",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      146,
+      304,
+      491
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 128,
+    "pdfPage": "P56",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 59,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "...cloneBasicSettingsColumns(BASIC_WITNESS_TEMPLATE_COLUMN_DEFINITIONS),",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      59
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 129,
+    "pdfPage": "P57",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 3,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "export type WorkAreaOption = API.BasicSettings.WorkAreaOption;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      3
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 130,
+    "pdfPage": "P57",
+    "file": "sfjzcms_ui/src/component/tableColumnPreference/definitions/basicSettings.ts",
+    "reportLine": 348,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0baa72ae6292919aa887de9f5c1667be7e991c4c7659a3441063326727d20e84",
+    "snapshotLine": "export function toBasicSettingsRegisteredColumns(",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      348
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 131,
+    "pdfPage": "P57",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 422,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "currentMeta: API.BasicSettings.SupervisionAgreementMeta | undefined = meta,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      422
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 132,
+    "pdfPage": "P57",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/index.tsx",
+    "reportLine": 578,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "838e0277757783b2b0b7cef9f08db0f845f59e375a70fff6a557547c9a679597",
+    "snapshotLine": "const submitForm = async (values: API.BasicSettings.SupervisionAgreement) => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      578
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 133,
+    "pdfPage": "P58",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/index.tsx",
+    "reportLine": 19,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "04bc8627b4b096ba3be780ebe3b644e53b992372ce9bcccab7ffdc9d0321ec7b",
+    "snapshotLine": "cloneBasicSettingsColumns,",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      19
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 134,
+    "pdfPage": "P58",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/useWorkAreaPage.ts",
+    "reportLine": 49,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "6a8e8dbe6457ac131bfee6e36dd2074bc632e6e9af7f31f459b512e78c799958",
+    "snapshotLine": "const [record, setRecord] = useState<API.BasicSettings.WorkAreaStaff>({});",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      49
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 135,
+    "pdfPage": "P58",
+    "file": "sfjzcms_ui/src/services/basicSettings/supervisionAgreement.ts",
+    "reportLine": 133,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b44f518bdff27181f08adc3e5093559b18ca17b9575f3d46c146f8fafa39ba6c",
+    "snapshotLine": "params?: API.BasicSettings.SupervisionAgreementExportRequest,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      133
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 136,
+    "pdfPage": "P58",
+    "file": "sfjzcms_ui/src/services/basicSettings/witnessTemplate.ts",
+    "reportLine": 83,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "40448993265adbf7b157466e40fe09a4f26b53810d60084e4c6f858bab727f92",
+    "snapshotLine": "params: API.BasicSettings.WitnessTemplate,",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      69,
+      83
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 137,
+    "pdfPage": "P59",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/SupervisionAgreement/exportAdapter.ts",
+    "reportLine": 35,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "0490cb9e94454bf62f34fbff63626b6aa99eb3656333f734b0f8f5ed34c4a1d4",
+    "snapshotLine": ") as API.BasicSettings.SupervisionAgreementListParams;",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      35
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 138,
+    "pdfPage": "P59",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WitnessTemplate/exportAdapter.ts",
+    "reportLine": 82,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "b112cca16b7b4d441b06daf7283ae85d14c354721f8727452dd08303750909d3",
+    "snapshotLine": "): API.BasicSettings.WitnessTemplateCurrentViewExportSnapshot => {",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      82
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 139,
+    "pdfPage": "P59",
+    "file": "sfjzcms_ui/src/pages/BasicSettings/WorkArea/adapters.ts",
+    "reportLine": 22,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "8483debd0319485c22e3bfa290f345e6b595c4df12e30c109b8b897b1756bc16",
+    "snapshotLine": "record: API.BasicSettings.WorkAreaStaff = {},",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      22
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 140,
+    "pdfPage": "P59",
+    "file": "sfjzcms_ui/src/pages/PlanManagement/Rca/document.tsx",
+    "reportLine": 1460,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "9e8d6cd664178c58a833c0ea73ad084d0356b0547825f387b4d753c94086cca9",
+    "snapshotLine": "disabled={!canEdit || draft.canEditBasic !== true}",
+    "category": "基础设置业务符号/配置引用",
+    "currentExactLineCandidates": [
+      1460
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 141,
+    "pdfPage": "P60",
+    "file": "sfjzcms_ui/src/services/basicSettings/workArea.ts",
+    "reportLine": 33,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "32e6727ae3a8c5ee82a321c3ee55329d23e9ae4f82b463d87c5455ad7aae74cc",
+    "snapshotLine": "return request<API.BasicSettings.WorkAreaStaffInfoResult>(",
+    "category": "TypeScript类型引用/命名空间",
+    "currentExactLineCandidates": [
+      33
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  },
+  {
+    "rule": "js硬编码",
+    "id": 142,
+    "pdfPage": "P60",
+    "file": "sfjzcms_ui/src/locales/en-US/menu.ts",
+    "reportLine": 33,
+    "snapshotArchive": "C:\\Users\\ikunm\\Documents\\xwechat_files\\wxid_2k75xbmlpycb22_522a\\msg\\file\\2026-11\\sfjzcms(1).zip",
+    "snapshotFileSha256": "761c413a89f53ec9c1bbc7fbbe418f199096e098ac51c9184d64d9cafd8ac723",
+    "snapshotLine": "'menu.profile.basic': 'Basic Profile',",
+    "category": "语言包菜单文案/键",
+    "currentExactLineCandidates": [
+      33
+    ],
+    "locationStatus": "原行在当前源码存在",
+    "proposedAction": "提交原行及调用上下文，核对客户自定义规则的命中表达式；将固定敏感字面量与类型/业务标识/文案分开验证，不改接口字段、菜单文案或业务行为，不通过重命名/拼接/挪行销项。",
+    "codeStatus": "完成快照定位，规则成因与整改闭环待核对",
+    "rescanStatus": "未复扫，未关闭"
+  }
+]

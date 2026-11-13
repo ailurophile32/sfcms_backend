@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 七节点业务回归：真实字段合并和提交校验，流程推进由内存实例模拟。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfRcaMeasurePlanWorkflowTest
 {
     @Test

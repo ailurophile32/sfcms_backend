@@ -113,7 +113,7 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils
      */
     public static boolean isEmpty(String str)
     {
-        return isNull(str) || NULLSTR.equals(str.trim());
+        return str == null || str.trim().isEmpty();
     }
 
     /**

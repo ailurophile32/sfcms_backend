@@ -4,19 +4,16 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
+import com.liangyu.common.utils.security.BusinessIntegrity;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,11 +68,9 @@ public final class ExcelImportErrorFileUtils
 
     private static final String MARK_METADATA_MAGIC = "SFJ_IMPORT_MARKS";
 
-    private static final String MARK_METADATA_VERSION = "2";
+    private static final String MARK_METADATA_VERSION = "3";
 
     private static final String LEGACY_MARK_METADATA_VERSION = "1";
-
-    private static final Pattern SHA256_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
 
     private static final int MAX_METADATA_RECORDS = 100000;
 
@@ -457,10 +452,15 @@ public final class ExcelImportErrorFileUtils
             throw metadataError("系统元数据页必须保持深度隐藏");
         }
         Row metadataHeader = metadata.getRow(0);
-        MetadataSnapshot snapshot = metadataHeader != null
-            && LEGACY_MARK_METADATA_VERSION.equals(metadataString(metadataHeader, 0))
-            ? validateLegacyMetadata(workbook, metadata)
-            : validateMetadata(workbook, metadata);
+        if (metadataHeader != null && (LEGACY_MARK_METADATA_VERSION.equals(metadataString(metadataHeader, 0))
+            || (MARK_METADATA_MAGIC.equals(metadataString(metadataHeader, 0))
+                && "2".equals(metadataString(metadataHeader, 1)))))
+        {
+            // 旧页不能证明来源；只丢弃恢复指令，保留用户修正值、批注及当前样式作为普通输入。
+            workbook.removeSheetAt(metadataIndex);
+            return Map.of();
+        }
+        MetadataSnapshot snapshot = validateMetadata(workbook, metadata);
 
         // 全部元数据验证完成后才恢复业务单元格，避免伪造记录造成部分覆盖。
         for (OriginalRowState state : snapshot.rowStates())
@@ -483,13 +483,13 @@ public final class ExcelImportErrorFileUtils
 
     private static String metadataDigest(Sheet sheet)
     {
-        return sheetDigest(sheet, 0, 4);
+        return BusinessIntegrity.sign("excel-error-marks-v3", canonicalSheet(sheet, 0, 4));
     }
 
     /**
-     * 为系统页布局和文本生成确定性摘要；摘要单元格本身使用固定占位符参与计算。
+     * 只规范化工具恢复指令；业务单元格必须允许用户修正，不参与此鉴别输入。
      */
-    private static String sheetDigest(Sheet sheet, int digestRowIndex, int digestColumnIndex)
+    private static String canonicalSheet(Sheet sheet, int digestRowIndex, int digestColumnIndex)
     {
         StringBuilder canonical = new StringBuilder();
         appendDigestToken(canonical, String.valueOf(sheet.getLastRowNum()));
@@ -524,15 +524,7 @@ public final class ExcelImportErrorFileUtils
                 appendDigestToken(canonical, cell.toString());
             }
         }
-        try
-        {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new UtilException("当前运行环境不支持 SHA-256", e);
-        }
+        return canonical.toString();
     }
 
     private static void appendDigestToken(StringBuilder canonical, String value)
@@ -547,11 +539,12 @@ public final class ExcelImportErrorFileUtils
     private static MetadataSnapshot validateMetadata(Workbook workbook, Sheet metadata)
     {
         Row header = requireMetadataRow(metadata, 0, 5);
+        if (metadata.getLastRowNum() > MAX_METADATA_RECORDS * 2
+            || metadata.getPhysicalNumberOfRows() > MAX_METADATA_RECORDS * 2 + 1)
+            throw metadataError("记录数量或结构不合法");
         if (!MARK_METADATA_MAGIC.equals(metadataString(header, 0))
             || !MARK_METADATA_VERSION.equals(metadataString(header, 1))
-            || !SHA256_PATTERN.matcher(metadataString(header, 4)).matches()
-            || !MessageDigest.isEqual(metadataString(header, 4).getBytes(StandardCharsets.US_ASCII),
-                metadataDigest(metadata).getBytes(StandardCharsets.US_ASCII)))
+            || !BusinessIntegrity.verify(metadataString(header, 4), "excel-error-marks-v3", canonicalSheet(metadata, 0, 4)))
         {
             throw metadataError("版本、签名或摘要不受支持");
         }
@@ -614,149 +607,6 @@ public final class ExcelImportErrorFileUtils
             }
         }
         return new MetadataSnapshot(sheetStates, rowStates);
-    }
-
-    /**
-     * 兼容主线曾生成的 v1 错误文件。
-     * 约束：旧格式没有可信摘要，只允许恢复样式和列宽；不得读取其内容快照去改写或删除业务结构。
-     */
-    private static MetadataSnapshot validateLegacyMetadata(Workbook workbook, Sheet metadata)
-    {
-        Row header = requireMetadataRow(metadata, 0, 1);
-        if (!LEGACY_MARK_METADATA_VERSION.equals(metadataString(header, 0))
-            || metadata.getLastRowNum() < 2
-            || metadata.getLastRowNum() > MAX_METADATA_RECORDS
-            || metadata.getPhysicalNumberOfRows() != metadata.getLastRowNum() + 1)
-        {
-            throw metadataError("旧版记录数量或结构不合法");
-        }
-
-        Map<String, OriginalSheetState> sheetStateByName = new LinkedHashMap<>();
-        List<OriginalSheetState> sheetStates = new ArrayList<>();
-        List<OriginalRowState> rowStates = new ArrayList<>();
-        Set<String> rowKeys = new HashSet<>();
-        Set<String> headerRowKeys = new HashSet<>();
-        boolean readingRows = false;
-        for (int rowIndex = 1; rowIndex <= metadata.getLastRowNum(); rowIndex++)
-        {
-            Row record = metadata.getRow(rowIndex);
-            String recordType = record == null ? "" : metadataString(record, 0);
-            if ("SHEET".equals(recordType) && !readingRows)
-            {
-                requireMetadataRow(metadata, rowIndex, 4);
-                OriginalSheetState state = parseLegacySheetState(workbook, record);
-                if (sheetStateByName.putIfAbsent(state.sheetName(), state) != null)
-                {
-                    throw metadataError("旧版元数据存在重复工作表记录");
-                }
-                sheetStates.add(state);
-            }
-            else if ("ROW".equals(recordType))
-            {
-                readingRows = true;
-                requireMetadataRow(metadata, rowIndex, 9);
-                OriginalRowState state = parseLegacyRowState(workbook, record, sheetStateByName);
-                String rowKey = state.sheetName() + '\u0000' + state.rowIndex();
-                if (!rowKeys.add(rowKey))
-                {
-                    throw metadataError("旧版元数据存在重复行记录");
-                }
-                OriginalSheetState sheetState = sheetStateByName.get(state.sheetName());
-                if (state.rowIndex() == sheetState.headerRowIndex())
-                {
-                    headerRowKeys.add(rowKey);
-                }
-                rowStates.add(state);
-            }
-            else
-            {
-                throw metadataError("旧版记录顺序或类型不合法");
-            }
-        }
-        if (sheetStates.isEmpty() || rowStates.isEmpty())
-        {
-            throw metadataError("旧版元数据缺少恢复记录");
-        }
-        for (OriginalSheetState state : sheetStates)
-        {
-            if (!headerRowKeys.contains(state.sheetName() + '\u0000' + state.headerRowIndex()))
-            {
-                throw metadataError("旧版工作表缺少表头恢复记录");
-            }
-        }
-        return new MetadataSnapshot(sheetStates, rowStates);
-    }
-
-    private static OriginalSheetState parseLegacySheetState(Workbook workbook, Row row)
-    {
-        String sheetName = metadataString(row, 1);
-        Sheet sheet = workbook.getSheet(sheetName);
-        if (StringUtils.isBlank(sheetName) || sheet == null || isManagedSystemSheetName(sheetName))
-        {
-            throw metadataError("旧版目标工作表不存在或名称非法");
-        }
-        int errorColumn = parseMetadataInt(row, 2);
-        int originalWidth = parseMetadataInt(row, 3);
-        int maxColumn = workbook instanceof HSSFWorkbook ? 255 : 16383;
-        if (errorColumn <= 0 || errorColumn > maxColumn
-            || originalWidth < 0 || originalWidth > MAX_COLUMN_WIDTH)
-        {
-            throw metadataError("旧版工作表坐标或列宽越界");
-        }
-        int headerRowIndex = -1;
-        for (Row candidate : sheet)
-        {
-            if (ERROR_MESSAGE_HEADER.equals(cellText(candidate, errorColumn)))
-            {
-                headerRowIndex = candidate.getRowNum();
-                break;
-            }
-        }
-        if (headerRowIndex < 0)
-        {
-            throw metadataError("旧版错误说明列不存在");
-        }
-        return new OriginalSheetState(sheetName, errorColumn, originalWidth,
-            headerRowIndex, errorColumn - 1);
-    }
-
-    private static OriginalRowState parseLegacyRowState(Workbook workbook, Row row,
-        Map<String, OriginalSheetState> sheetStateByName)
-    {
-        String sheetName = metadataString(row, 1);
-        OriginalSheetState sheetState = sheetStateByName.get(sheetName);
-        if (sheetState == null)
-        {
-            throw metadataError("旧版行记录未关联工作表记录");
-        }
-        Sheet sheet = workbook.getSheet(sheetName);
-        int rowIndex = parseMetadataInt(row, 2);
-        if (rowIndex < 0 || rowIndex > sheet.getLastRowNum() || sheet.getRow(rowIndex) == null)
-        {
-            throw metadataError("旧版目标行坐标越界");
-        }
-        if (!parseMetadataFlag(row, 3))
-        {
-            throw metadataError("旧版恢复记录不得删除业务行");
-        }
-        int rowStyleIndex = parseMetadataInt(row, 4);
-        if (rowStyleIndex < -1 || rowStyleIndex >= workbook.getNumCellStyles())
-        {
-            throw metadataError("旧版行样式索引越界");
-        }
-        int firstColumn = rowIndex == sheetState.headerRowIndex() ? sheetState.errorColumnIndex() : 0;
-        List<OriginalCellState> cellStates = parseCellStates(workbook, metadataString(row, 5),
-            firstColumn, sheetState.errorColumnIndex());
-
-        int ignoredContentColumn = parseMetadataInt(row, 6);
-        String ignoredContentType = metadataString(row, 7);
-        if (ignoredContentColumn < 0 || ignoredContentColumn > sheetState.errorColumnIndex()
-            || (!StringUtils.isBlank(ignoredContentType)
-                && Stream.of(CellType.values()).noneMatch(type -> type.name().equals(ignoredContentType))))
-        {
-            throw metadataError("旧版内容快照结构不合法");
-        }
-        return new OriginalRowState(sheetName, rowIndex, true, rowStyleIndex, cellStates);
     }
 
     private static OriginalSheetState parseSheetState(Workbook workbook, Row row)

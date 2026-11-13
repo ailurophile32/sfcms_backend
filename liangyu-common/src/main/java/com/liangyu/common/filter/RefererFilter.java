@@ -1,7 +1,7 @@
 package com.liangyu.common.filter;
 
 import java.io.IOException;
-import java.net.URI;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.util.Arrays;
 import java.util.List;
 import jakarta.servlet.Filter;
@@ -75,21 +75,12 @@ public class RefererFilter implements Filter
     {
         try
         {
-            URI actual = URI.create(referer);
+            HttpEndpointPolicy.Origin actual = HttpEndpointPolicy.parseUrlOrigin(referer);
             boolean hasScheme = domain.contains("://");
-            URI expected = URI.create(hasScheme ? domain : "//" + domain);
-            String scheme = actual.getScheme();
-            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    || actual.getHost() == null || expected.getHost() == null
-                    || actual.getRawUserInfo() != null || expected.getRawUserInfo() != null
-                    || expected.getRawQuery() != null || expected.getRawFragment() != null
-                    || (expected.getRawPath() != null && !expected.getRawPath().isEmpty() && !"/".equals(expected.getRawPath())))
-                return false;
-            if (hasScheme && !scheme.equalsIgnoreCase(expected.getScheme())) return false;
-            int defaultPort = "https".equalsIgnoreCase(scheme) ? 443 : 80;
-            int actualPort = actual.getPort() == -1 ? defaultPort : actual.getPort();
-            int expectedPort = expected.getPort() == -1 ? defaultPort : expected.getPort();
-            return actual.getHost().equalsIgnoreCase(expected.getHost()) && actualPort == expectedPort;
+            HttpEndpointPolicy.Origin expected = HttpEndpointPolicy.parseOrigin(
+                    hasScheme ? domain : actual.scheme() + "://" + domain, true);
+            if (hasScheme && !actual.scheme().equalsIgnoreCase(expected.scheme())) return false;
+            return actual.sameOrigin(expected);
         }
         catch (IllegalArgumentException exception)
         {

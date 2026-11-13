@@ -1,0 +1,110 @@
+{
+  "date": "2026-11-13",
+  "head": "44ac68682cdf2c647133c90983be3e6d85e051cb",
+  "pdf": {
+    "rule": "CWE325",
+    "numbers": [
+      1,
+      4,
+      9,
+      10,
+      11
+    ],
+    "status": "代码整改完成；待部署和客户复扫，未关闭"
+  },
+  "excluded": {
+    "hrp": "CWE325-2/CWE328-1继续暂缓",
+    "device_fingerprint": {
+      "branch": "docs/device-fingerprint-v2-plan",
+      "commit": "c8fe471c320a3e66b5827864e200fc6e4ee91a12",
+      "only_document": true,
+      "implementation": "暂不实施"
+    }
+  },
+  "tests": {
+    "method": "JDK21选定当前源码内存编译 + 本地既有依赖 + JUnit6；没有运行Maven或应用构建；依赖项目类使用既有target/classes，不等于完整项目重新编译",
+    "new": {
+      "found": 12,
+      "passed": 12,
+      "failed": 0
+    },
+    "regression": {
+      "found": 241,
+      "passed": 241,
+      "failed": 0,
+      "classes": [
+        "com.liangyu.system.service.impl.SfInternalWitnessAgreementPointOptionsTest",
+        "com.liangyu.system.service.impl.SfInternalWitnessNuclearPreviewTest",
+        "com.liangyu.system.service.impl.SfRcaDraftRequiredFieldsTest",
+        "com.liangyu.system.service.impl.SfRcaMeasurePlanWorkflowTest",
+        "com.liangyu.system.service.impl.SfRcaAnalysisBatchesTest",
+        "com.liangyu.system.service.impl.SysWorkflowPostAssigneeTest",
+        "com.liangyu.system.service.impl.SfWorkContactServiceImplTest"
+      ]
+    },
+    "syntax_parse": {
+      "files": 36,
+      "errors": 0
+    },
+    "git_diff_check": "passed",
+    "notes": "首次Mockito自动附着启动受限，停止该测试进程并改显式ByteBuddy测试agent后完成，未修改应用构建配置"
+  },
+  "configuration_keys": [
+    "security.integrity.active-key-id",
+    "security.integrity.plan-key-id",
+    "security.integrity.key-ring"
+  ],
+  "environment_keys": [
+    "SFJZ_INTEGRITY_ACTIVE_KEY_ID",
+    "SFJZ_INTEGRITY_PLAN_KEY_ID",
+    "SFJZ_INTEGRITY_KEY_RING"
+  ],
+  "preserved": {
+    "yaml": true,
+    "login_tokens": true,
+    "hrp_protocol": true,
+    "device_implementation": true,
+    "existing_metering_code_and_tests": true,
+    "frontend": true,
+    "production_credentials": true
+  },
+  "not_executed": [
+    "Maven完整编译/测试生命周期",
+    "应用打包/JAR检查",
+    "完整Spring启动",
+    "数据库迁移或并发测试",
+    "部署环境注入、性能与接口联调",
+    "Xcheck复扫"
+  ],
+  "review": {
+    "status": "主代理自检及只读独立复查完成",
+    "BLOCKER": [],
+    "WARN": [
+      "密钥惰性校验：启动成功不代表三个配置有效，上线探针须实际验证相关业务",
+      "禁止旧SHA与新HMAC程序混合写入，所有节点固定计划key-id及内容一致",
+      "轮换需保留仍用于旧Excel/RCA标签验证的key-id",
+      "旧Excel恢复指令被丢弃，原标色可能残留",
+      "历史流程指纹不自动升级；实际新发布使用HMAC，现有实例不迁移"
+    ]
+  },
+  "tested_source_sha256": {
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-common\\src\\main\\java\\com\\liangyu\\common\\utils\\poi\\ExcelImportErrorFileUtils.java": "bdce763b9fb53538529b19d1ffb573c20dd9067a90e560d55c228ad7fd8b8542",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-common\\src\\main\\java\\com\\liangyu\\common\\utils\\security\\BusinessIntegrity.java": "40b83c4165334be169dd0d0f915c08f10db920cbea104c79c3e06ea9b7ad2a81",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-common\\src\\main\\java\\com\\liangyu\\common\\utils\\security\\IntegrityKeyRing.java": "f8312ba54517dec6b8ff1d0bb30fa959fb9544145fd477b770baf08c8f067d91",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\service\\impl\\SfInternalWitnessPlanServiceImpl.java": "c38ef0516c90edc08969be4e0b3d1aa835cc2d5a1c2e7452e0252122a371d335",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\service\\impl\\SfRcaReportServiceImpl.java": "b2fc39302c69a4b0d64824f8c63a914ffebdd817f5bb98aa72c260b34bb7c287",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\service\\impl\\SfSupplierWitnessPlanServiceImpl.java": "d87712737757708ff13b3920ede03dfe90f6224840e71f9a4c1212bf043ba4bc",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\service\\impl\\SysWorkflowConfigServiceImpl.java": "ddca99b48929545c0a65895f5bcb4540c7a18b6bdb60553fa601b94b3f5171f1",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\BusinessFingerprintCompatibilityTest.java": "ac8d470393ba208a208b96c49716db4923f37b0599ff8092d1deaa1e80acb50e",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfInternalWitnessAgreementPointOptionsTest.java": "4da9b5d2d5b8fa740a068ab9ec80162f26b61f2752cf16d842e977ccb9b2f7ba",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfInternalWitnessNuclearPreviewTest.java": "17996e13efa73556e5d6bc884998aa2c8c38c547de90cb8bf125bd98b3b15caf",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfRcaAnalysisBatchesTest.java": "ed3744f294a27da5a437988ff589408bcd9a412adda48916427fbfde48f66639",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfRcaDraftRequiredFieldsTest.java": "2270ff373dd3c28241bd6e949936c0d3d6855f21bf54dd6856e8b8744bee88f4",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfRcaMeasurePlanWorkflowTest.java": "cccd52416669eacc5d5c6a3e7193985f86fa7d083792b1055449eff8885f20e9",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SfWorkContactServiceImplTest.java": "ec07c88751e8acb31855e6461cdf4eb8e8cbe90799d530cc5bd28758a36bdd63",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\impl\\SysWorkflowPostAssigneeTest.java": "698630bf88576fdddc86ed820cdf85c82502c3e164b4e79ef779469011c4bc0d",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\utils\\ExcelMetadataIntegrityTest.java": "83a8f5b6a5cce9a842f77a72c212a2ba8351815a113ed0e43fef89842c0aecc4",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\utils\\IntegrityKeyRingTest.java": "8331a476026e378ba5e28ecc0c8e0c522b1a992fb294753932a34eed65efbcfc",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\utils\\IntegrityTestSupport.java": "7f6e6a6d30ba72191e1a2b346840b5015015b273a25c3561e0d61aa818aa0c2c"
+  }
+}

@@ -80,7 +80,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			and to_char(CAST(r.create_time AS timestamp), 'YYYYMMDD') &lt;= to_char(CAST(#{params.endTime} AS timestamp), 'YYYYMMDD')
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
     </sql>
 
     <select id="selectRoleList_COUNT" resultType="long">
@@ -90,9 +91,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectRoleList" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
         <include refid="selectRoleListRows"/>
         <choose>
-            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
-                order by ${params.pageOrderBy}
-            </when>
+            <when test="params.pageOrderBy == 'r.role_id asc NULLS FIRST'">order by r.role_id asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.role_id desc NULLS LAST'">order by r.role_id desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.role_name asc NULLS FIRST'">order by r.role_name asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.role_name desc NULLS LAST'">order by r.role_name desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.role_key asc NULLS FIRST'">order by r.role_key asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.role_key desc NULLS LAST'">order by r.role_key desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.role_sort asc NULLS FIRST'">order by r.role_sort asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.role_sort desc NULLS LAST'">order by r.role_sort desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.data_scope asc NULLS FIRST'">order by r.data_scope asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.data_scope desc NULLS LAST'">order by r.data_scope desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'user_count asc NULLS FIRST'">order by user_count asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'user_count desc NULLS LAST'">order by user_count desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.status asc NULLS FIRST'">order by r.status asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.status desc NULLS LAST'">order by r.status desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.remark asc NULLS FIRST'">order by r.remark asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.remark desc NULLS LAST'">order by r.remark desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.create_time asc NULLS FIRST'">order by r.create_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.create_time desc NULLS LAST'">order by r.create_time desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'r.update_time asc NULLS FIRST'">order by r.update_time asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'r.update_time desc NULLS LAST'">order by r.update_time desc NULLS LAST</when>
             <otherwise>
                 order by r.role_id desc NULLS LAST
             </otherwise>
@@ -106,7 +124,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<if test="filter != null and filter != ''">
 			AND r.role_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 		</if>
-		${params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(params.dataScope)"/>
+        <include refid="boundDataScope"/>
         ) r
 		order by
 		<if test="filter != null and filter != ''">
@@ -127,7 +146,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
 			#{roleId}
 		</foreach>
-		${role.params.dataScope}
+		<bind name="_scope" value="@com.liangyu.common.core.domain.DataScopeCondition@from(role.params.dataScope)"/>
+        <include refid="boundDataScope"/>
 		order by r.create_time desc NULLS LAST, r.role_id desc NULLS LAST
 	</select>
 
@@ -224,4 +244,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
 	</delete>
 
+    <sql id="boundDataScope">
+        <if test="_scope != null and !_scope.unrestricted">
+            AND (1 = 0
+                <if test="_scope.customRoleIds.size() > 0">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_role_dept WHERE role_id IN
+                        <foreach collection="_scope.customRoleIds" item="scopeRoleId" open="(" separator="," close=")">#{scopeRoleId}</foreach>)
+                </if>
+                <if test="_scope.department and _scope.deptId != null">OR d.dept_id = #{_scope.deptId}</if>
+                <if test="_scope.departmentTree and _scope.deptId != null">
+                    OR d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{_scope.deptId}
+                        OR CAST(#{_scope.deptId} AS text) = ANY(string_to_array(ancestors, ',')))
+                </if>
+            )
+        </if>
+    </sql>
 </mapper>

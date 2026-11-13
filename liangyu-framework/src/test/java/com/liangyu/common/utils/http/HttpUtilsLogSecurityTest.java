@@ -29,7 +29,10 @@ class HttpUtilsLogSecurityTest
         server.start();
         try
         {
-            String url = "http://user:credential-secret@127.0.0.1:" + server.getAddress().getPort() + "/secret-path";
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort();
+            new HttpUtils().configureAllowedOrigins(origin);
+            String url = origin + "/secret-path";
+            assertEquals("", HttpUtils.sendGet(url.replace("http://", "http://user:credential-secret@")));
             assertTrue(HttpUtils.sendGet(url, "token=query-secret").contains("response-secret"));
             assertTrue(HttpUtils.sendPost(url, "password=body-secret").contains("response-secret"));
             HttpUtils.sendSSLPost("invalid URL\r\nforged line", "token=ssl-secret");
@@ -42,6 +45,7 @@ class HttpUtilsLogSecurityTest
         }
         finally
         {
+            new HttpUtils().configureAllowedOrigins("https://whois.pconline.com.cn");
             server.stop(0);
             logger.detachAppender(appender);
             appender.stop();

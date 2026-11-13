@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.lang.reflect.Proxy;
+import java.sql.PreparedStatement;
+import java.util.ArrayList;
+import java.util.TreeMap;
+import org.apache.ibatis.binding.MapperMethod;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.session.Configuration;
@@ -19,7 +24,8 @@ class SfInternalWitnessListReadContextMapperTest
         config.getTypeAliasRegistry().registerAliases("com.liangyu.common.core.domain.entity");
         for (String mapper : List.of("SfDictDataMapper", "SysUserMapper", "SysWorkflowTaskMapper",
                 "SysWorkflowLogMapper", "SysWorkflowInstanceMapper", "SysWorkflowConfigMapper",
-                "SysWorkflowConfigSnapshotMapper", "SfWitnessNoticeMapper", "SfInternalWitnessPlanMapper"))
+                "SysWorkflowConfigSnapshotMapper", "SfWitnessNoticeMapper", "SfWorkContactMapper",
+                "SfRcaReportMapper", "SfInternalWitnessPlanMapper"))
         {
             String resource = "mapper/system/" + mapper + ".xml";
             try (var stream = Resources.getResourceAsStream(resource))
@@ -57,6 +63,42 @@ class SfInternalWitnessListReadContextMapperTest
         assertTrue(dictionary.contains("d.status = '0'"));
         assertTrue(dictionary.contains("t.del_flag = '0'"));
         assertTrue(combined.contains("jsonb_build_object('userId', v.user_id, 'nickName', v.nick_name)"));
+    }
+
+    @Test
+    void bindsDistinctDictionaryValuesForListAndDetail() throws Exception
+    {
+        Configuration config = configuration();
+        MapperMethod.ParamMap<Object> parameters = new MapperMethod.ParamMap<>();
+        parameters.putAll(Map.of("workAreaType", "work_area", "planProcessType", "plan_process",
+                "witnessPointType", "witness_point", "userIds", List.of(), "sourcePlanIds", List.of(),
+                "planIds", List.of(), "instanceIds", List.of(), "internalPlanId", 3L));
+        parameters.put("userId", 7L);
+        parameters.put("formKey", 6);
+        parameters.put("menuId", 119L);
+        List<String> dictionaryParameters = List.of("workAreaType", "planProcessType", "witnessPointType");
+        for (String id : List.of("selectListReadContext", "selectDetailReadContext"))
+        {
+            var statement = config.getMappedStatement("com.liangyu.system.mapper.SfInternalWitnessPlanMapper." + id, false);
+            var boundSql = statement.getBoundSql(parameters);
+            Map<Integer, Object> jdbcValues = new TreeMap<>();
+            PreparedStatement jdbc = (PreparedStatement) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] { PreparedStatement.class }, (proxy, method, args) -> {
+                        if (method.getName().startsWith("set") && args != null && args.length >= 2)
+                            jdbcValues.put((Integer) args[0], args[1]);
+                        return null;
+                    });
+            // 真正执行参数绑定，避免仅比较带问号的 SQL 而漏掉参数名丢失或三组字典串值。
+            config.newParameterHandler(statement, parameters, boundSql).setParameters(jdbc);
+            List<Object> dictionaries = new ArrayList<>();
+            for (int i = 0; i < boundSql.getParameterMappings().size(); i++)
+            {
+                if (dictionaryParameters.contains(boundSql.getParameterMappings().get(i).getProperty()))
+                    dictionaries.add(jdbcValues.get(i + 1));
+            }
+            assertEquals(List.of("work_area", "work_area", "plan_process", "plan_process",
+                    "witness_point", "witness_point"), dictionaries, id);
+        }
     }
 
     @Test

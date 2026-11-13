@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 验证厂内见证计划手工关闭的整批校验、终态写入和工号去重通知。 */
+@org.junit.jupiter.api.extension.ExtendWith(com.liangyu.system.utils.IntegrityTestSupport.class)
 class SfInternalWitnessPlanManualCloseTest
 {
     private SfInternalWitnessPlanServiceImpl service;

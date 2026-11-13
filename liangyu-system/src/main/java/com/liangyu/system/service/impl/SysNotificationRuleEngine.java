@@ -1,14 +1,12 @@
 package com.liangyu.system.service.impl;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HexFormat;
 
 /**
  * 通知规则的确定性日期与幂等键计算器。
@@ -102,14 +100,6 @@ public final class SysNotificationRuleEngine
                 .map(String::valueOf)
                 .collect(java.util.stream.Collectors.joining(","));
         String raw = String.valueOf(jobNo) + "|" + nodeRound + "|" + plans;
-        try
-        {
-            return "IWP_JOB:" + HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException e)
-        {
-            throw new IllegalStateException("SHA-256算法不可用", e);
-        }
+        return "IWP_JOB:" + DigestUtils.sha256Hex(raw);
     }
 }

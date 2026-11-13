@@ -85,7 +85,7 @@ public class TokenService
             }
             catch (Exception e)
             {
-                log.error("获取用户信息异常'{}'", e.getMessage());
+                log.error("获取用户信息失败，errorType={}", e.getClass().getSimpleName());
             }
         }
         return null;

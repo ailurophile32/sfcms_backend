@@ -130,12 +130,12 @@
                date_trunc('second',clock_timestamp())::timestamp,
                date_trunc('second',clock_timestamp())::timestamp,
                cast(p.value->>'delFlag' as text)
-        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+        from jsonb_array_elements(cast(#{logRowsJson} as jsonb)) p(value)
     </sql>
 
     <insert id="insertWorkflowLogs">
-        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
-        <include refid="workflowLogInsertSql"><property name="payload" value="rowsJson"/></include>
+        <bind name="logRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowLogInsertSql"/>
     </insert>
 
 </mapper>

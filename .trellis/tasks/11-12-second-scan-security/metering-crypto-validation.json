@@ -1,0 +1,83 @@
+{
+  "date": "2026-11-13",
+  "pdf": {
+    "rule": "CWE325",
+    "number": 7,
+    "page": "P62",
+    "original_line": 50,
+    "rescan": "未复扫，未关闭"
+  },
+  "heads": {
+    "cms": "44ac68682cdf2c647133c90983be3e6d85e051cb",
+    "ui": "c7e85faeb04931a5dbbdd9157b751eb7b987b570",
+    "sfjl": "4a93a1f04aeb86417b0ca7b615cf910ed86a993b"
+  },
+  "execution": {
+    "method": "JDK21源码启动器；JavaCompiler仅对选定源文件内存编译；JUnit Launcher运行，无Maven/Gradle/前端构建或应用包输出",
+    "cms_tests": {
+      "total": 11,
+      "passed": 11,
+      "spring": "7.0.7",
+      "junit": "6.0.3"
+    },
+    "sfjl_tests": {
+      "total": 9,
+      "passed": 9,
+      "spring": "6.0.13",
+      "junit": "5.9.3"
+    },
+    "cross_repository_crypto_roundtrips": {
+      "total": 4,
+      "passed": 4
+    },
+    "java_syntax_parse": {
+      "total": 10,
+      "errors": 0
+    },
+    "git_diff_check": {
+      "cms": "passed",
+      "sfjl_java": "passed"
+    }
+  },
+  "preservation": {
+    "sfjl_protected_files_byte_identical": {
+      "src/main/resources/application.yml": true,
+      "src/main/java/com/mzinno/project/common/LoginInfoInterceptor.java": true
+    },
+    "applied_sfjl_matches_tested_sources": true,
+    "envelope_class_body_identical": true,
+    "cms_yaml_changed": false,
+    "login_tokens_changed": false,
+    "frontend_changed": false,
+    "database_changed": false,
+    "production_configuration_changed": false
+  },
+  "not_executed": [
+    "Maven项目编译/测试生命周期",
+    "应用打包及JAR检查",
+    "完整Spring容器/数据库测试",
+    "现场HTTPS/代理/密钥联调",
+    "并发容量测试",
+    "Xcheck复扫"
+  ],
+  "review": {
+    "BLOCKER": [],
+    "WARN": [
+      "SFJL原有YAML中integration.witness-reports.api-key存在固定回退；按用户要求保留，由现场注入并协调轮换",
+      "新传输密钥未注入，生产安全模式尚未启用",
+      "完整应用编译、现场联调及客户复扫尚未执行"
+    ]
+  },
+  "source_sha256": {
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\service\\SfMeteringReportClient.java": "2978846c214fbb7f69aadd88e4d7af9fdcae2902bdbfc2a0ad7da7d1171a33c2",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\main\\java\\com\\liangyu\\system\\integration\\metering\\WitnessReportEnvelope.java": "7d47919931aab340942a8bfb189a7fa8240dfefe16df401950a6fdf7595febfd",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\service\\SfMeteringReportClientTest.java": "b52c7560b7cfd5e5794a8567fda764822a8212894de52605cf253ec42a0ad5a4",
+    "D:\\MyProjects\\SFJZ_CMS\\Pgsql\\sfjzcms\\liangyu-system\\src\\test\\java\\com\\liangyu\\system\\integration\\metering\\WitnessReportEnvelopeTest.java": "bb123a112c83a84144bee55e4731292fe9a0c48296d2855ee5c23bf40e723ad3",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\main\\java\\com\\mzinno\\project\\controller\\business\\WitnessReportController.java": "273d4908a2439b90cc0d5083323bd33b26a854529405a95ad0c065f45651e9b0",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\main\\java\\com\\mzinno\\project\\service\\business\\WitnessReportService.java": "5677f6bf399a95b34c03f94730f921d361efab65ddd736299462f35d4ec72873",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\main\\java\\com\\mzinno\\project\\integration\\witness\\WitnessReportEnvelope.java": "6962ce5b78d1a40c456eeb70cf7ea844fca39ad606b0cfe578d9b0b958ad63af",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\main\\java\\com\\mzinno\\project\\integration\\witness\\WitnessReportTransport.java": "d767c3dc4330a07b5c226d6d654b1b26e4d08e8fdcf8cdab572836f8e7c9a8d3",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\test\\java\\com\\mzinno\\project\\integration\\witness\\WitnessReportEnvelopeTest.java": "10d0426ed6c44fb0d611bb822851a47d27dcc23459968a27505300e203d3d6aa",
+    "D:\\MyProjects\\sfjl\\SFJL_dev\\sfjl\\src\\test\\java\\com\\mzinno\\project\\integration\\witness\\WitnessReportTransportTest.java": "59233bca1470804e702e1e61c80f81f6804c93bb51b80f200a87c48c9791de67"
+  }
+}

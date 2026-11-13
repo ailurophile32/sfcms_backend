@@ -9,33 +9,25 @@
         <trim prefix="with" suffixOverrides=",">
             <if test="tasks != null and !tasks.isEmpty()">
                 changed_tasks as (
-                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskUpdateSql">
-                        <property name="payload" value="taskRowsJson"/>
-                    </include>
+                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskUpdateSql"/>
                     returning task_id
                 ),
             </if>
             <if test="instances != null and !instances.isEmpty()">
                 changed_instances as (
-                    <include refid="com.liangyu.system.mapper.SysWorkflowInstanceMapper.workflowInstanceUpdateSql">
-                        <property name="payload" value="instanceRowsJson"/>
-                    </include>
+                    <include refid="com.liangyu.system.mapper.SysWorkflowInstanceMapper.workflowInstanceUpdateSql"/>
                     returning instance_id
                 ),
             </if>
             <if test="insertedTasks != null and !insertedTasks.isEmpty()">
                 created_tasks as (
-                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskInsertSql">
-                        <property name="collection" value="insertedTasks"/>
-                    </include>
+                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskInsertSql"/>
                     returning task_id
                 ),
             </if>
             <if test="logs != null and !logs.isEmpty()">
                 created_logs as (
-                    <include refid="com.liangyu.system.mapper.SysWorkflowLogMapper.workflowLogInsertSql">
-                        <property name="payload" value="logRowsJson"/>
-                    </include>
+                    <include refid="com.liangyu.system.mapper.SysWorkflowLogMapper.workflowLogInsertSql"/>
                     returning log_id
                 ),
             </if>

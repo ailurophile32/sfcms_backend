@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.file.SafeFilePaths;
+import com.liangyu.common.utils.file.LimitedStreams;
 import com.liangyu.system.domain.SfKnowledgeAttachment;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfKnowledgeRevision;
@@ -92,7 +93,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
                             StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))
             {
                 created = true;
-                input.transferTo(output);
+                LimitedStreams.copy(input, output, MAX_FILE_SIZE);
             }
             storedSize = Files.size(target);
             if (storedSize <= 0 || storedSize > MAX_FILE_SIZE)
@@ -245,7 +246,13 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
                 throw new ServiceException("该文件类型暂不支持在线预览，请下载后查看");
             }
             Path path = resolvePrivatePath(attachment.getPhysicalPath(), false);
-            byte[] bytes = Files.readAllBytes(path);
+            Path root = SafeFilePaths.profileParent();
+            path = SafeFilePaths.existingFile(root, root.relativize(path).toString());
+            byte[] bytes;
+            try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS))
+            {
+                bytes = LimitedStreams.limit(input, MAX_FILE_SIZE).readAllBytes();
+            }
             attachmentMapper.insertAccessAudit(documentId, revisionNo, attachmentId, actor.userId(),
                     actor.displayName(), operationType, 0, "成功");
             return new AttachmentContent(bytes, attachment.getOriginalName(), attachment.getMimeType(), pdf);
@@ -335,7 +342,8 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
     private void validateStoredContent(Path path, String extension) throws IOException
     {
         byte[] header;
-        try (var input = Files.newInputStream(path))
+        try (var input = Files.newInputStream(SafeFilePaths.existingFile(SafeFilePaths.profileParent(),
+                SafeFilePaths.profileParent().relativize(path).toString()), LinkOption.NOFOLLOW_LINKS))
         {
             header = input.readNBytes(8);
         }
@@ -466,7 +474,21 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         {
             throw new ServiceException("附件缺少有效扩展名");
         }
-        return name.substring(index + 1).toLowerCase(Locale.ROOT);
+        // 只返回编译期固定字面量，切断原始文件名到服务端存储路径的数据流。
+        return switch (name.substring(index + 1).toLowerCase(Locale.ROOT))
+        {
+            case "pdf" -> "pdf";
+            case "doc" -> "doc";
+            case "docx" -> "docx";
+            case "xls" -> "xls";
+            case "xlsx" -> "xlsx";
+            case "ppt" -> "ppt";
+            case "pptx" -> "pptx";
+            case "jpg" -> "jpg";
+            case "jpeg" -> "jpeg";
+            case "png" -> "png";
+            default -> throw new ServiceException("不支持该附件格式");
+        };
     }
 
     private boolean startsWith(byte[] content, byte[] prefix)

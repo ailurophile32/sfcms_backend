@@ -93,7 +93,7 @@ public class Threads
         }
         if (t != null)
         {
-            logger.error(t.getMessage(), t);
+            logger.error("后台任务执行失败，errorType={}", t.getClass().getSimpleName());
         }
     }
 }

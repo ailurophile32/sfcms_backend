@@ -664,7 +664,7 @@ public class ExcelUtil<T>
     private void putImportHeader(Map<String, Integer> headers, String originalName, int columnIndex)
     {
         String name = resolveImportHeaderName(originalName);
-        boolean businessColumn = getFields().stream().anyMatch(objects -> name.equals(((Excel) objects[1]).name()));
+        boolean businessColumn = getFields().stream().anyMatch(objects -> java.util.Objects.equals(name, ((Excel) objects[1]).name()));
         if (StringUtils.isNotEmpty(name) && headers.putIfAbsent(name, columnIndex) != null && businessColumn)
         {
             throw new ExcelImportException("导入表头重复：" + originalName + "（统一名称：" + name + "）");
@@ -786,7 +786,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("多Sheet导出Excel异常{}", e.getMessage());
+            log.error("多Sheet导出Excel异常{}", e.getClass().getSimpleName());
         }
         finally
         {
@@ -821,7 +821,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("多Sheet导出Excel异常{}", e.getMessage());
+            log.error("多Sheet导出Excel异常{}", e.getClass().getSimpleName());
             throw new UtilException("导出Excel失败，请联系网站管理员！");
         }
         finally
@@ -977,7 +977,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("导出Excel异常{}", e.getMessage());
+            log.error("导出Excel异常{}", e.getClass().getSimpleName());
         }
         finally
         {
@@ -1005,7 +1005,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("导出Excel异常{}", e.getMessage());
+            log.error("导出Excel异常{}", e.getClass().getSimpleName());
             throw new UtilException("导出Excel失败，请联系网站管理员！");
         }
         finally
@@ -1538,7 +1538,7 @@ public class ExcelUtil<T>
         for (String item : converterExp.split(SEPARATOR))
         {
             String[] pair = item.split("=", 2);
-            if (pair.length != 2 || !input.equals(BusinessTextNormalizer.normalize(pair[1], BusinessTextMode.TEXT)))
+            if (pair.length != 2 || !java.util.Objects.equals(input, BusinessTextNormalizer.normalize(pair[1], BusinessTextMode.TEXT)))
             {
                 continue;
             }
@@ -1586,7 +1586,7 @@ public class ExcelUtil<T>
         for (SysDictData item : items)
         {
             String label = BusinessTextNormalizer.normalize(item.getDictLabel(), BusinessTextMode.TEXT);
-            if (!input.equals(label))
+            if (!java.util.Objects.equals(input, label))
             {
                 continue;
             }
@@ -1942,7 +1942,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("不能格式化数据 " + excel.handler(), e.getMessage());
+            log.error("不能格式化数据，errorType={}", e.getClass().getSimpleName());
         }
         return Convert.toStr(value);
     }
@@ -2484,7 +2484,7 @@ public class ExcelUtil<T>
         }
         catch (Exception e)
         {
-            log.error("获取对象异常{}", e.getMessage());
+            log.error("获取对象异常{}", e.getClass().getSimpleName());
         }
         return method;
     }

@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.LogSanitizer;
+import com.liangyu.common.utils.http.HttpEndpointPolicy;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -22,6 +23,8 @@ public class SfArchiveLinkClient
 
     @Value("${archive.generateLinkUrl:http://10.16.88.214:8080/fm2/api/open/bom/generateLink}")
     private String generateLinkUrl;
+    @Value("${archive.allowed-origins:http://10.16.88.214:8080}")
+    private String allowedOrigins = "http://10.16.88.214:8080";
     @Value("${archive.connect-timeout-ms:5000}")
     private int connectTimeout;
     @Value("${archive.read-timeout-ms:10000}")
@@ -32,15 +35,19 @@ public class SfArchiveLinkClient
     {
         if (msCode == null || msCode.isBlank())
             throw new ServiceException("文件编号不能为空");
+        if (msCode.length() > 256 || hasUnsafeParamChar(msCode))
+            throw new ServiceException("文件编号格式无效");
+        if (account == null || account.length() > 128 || hasUnsafeParamChar(account))
+            throw new ServiceException("用户信息格式无效");
 
         HttpURLConnection connection = null;
         try
         {
-            validateEndpoint();
-            // 分别编码参数，保留编号中的 +、&、/ 等字符含义。
+            HttpEndpointPolicy.AllowedEndpoint endpoint = validateEndpoint();
+            // 分别编码参数，保留编号中的 +、&、/ 等字符含义，仅附加到已校验端点的查询串。
             String query = "account=" + URLEncoder.encode(account, StandardCharsets.UTF_8)
                     + "&msCode=" + URLEncoder.encode(msCode, StandardCharsets.UTF_8);
-            URI uri = URI.create(generateLinkUrl + (generateLinkUrl.contains("?") ? "&" : "?") + query);
+            URI uri = HttpEndpointPolicy.appendAllowedQuery(endpoint, query);
             connection = (HttpURLConnection) uri.toURL().openConnection();
             connection.setRequestMethod("GET");
             connection.setInstanceFollowRedirects(false);
@@ -86,15 +93,22 @@ public class SfArchiveLinkClient
         finally { if (connection != null) connection.disconnect(); }
     }
 
-    private void validateEndpoint()
+    private static boolean hasUnsafeParamChar(String value)
+    {
+        for (int i = 0; i < value.length(); i++)
+        {
+            char c = value.charAt(i);
+            if (Character.isISOControl(c) || c == '\\' || c == '#')
+                return true;
+        }
+        return false;
+    }
+
+    private HttpEndpointPolicy.AllowedEndpoint validateEndpoint()
     {
         try
         {
-            URI uri = URI.create(generateLinkUrl);
-            if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-                    || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
-                    || uri.getPort() < -1 || uri.getPort() == 0 || uri.getPort() > 65535)
-                throw new IllegalArgumentException();
+            return HttpEndpointPolicy.requireAllowedEndpoint(generateLinkUrl, allowedOrigins);
         }
         catch (IllegalArgumentException | NullPointerException e)
         {

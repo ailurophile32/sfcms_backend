@@ -328,7 +328,7 @@ def configure_local(database):
     config["SFJ_PG_USERNAME"], config["SFJ_PG_PASSWORD"] = "sfjzcms_app", password
     if not location.exists():
         location.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-    print(dumps({"application_role": "sfjzcms_app", "database": database, "credentials": str(location), "superuser": False}))
+    print(dumps({"status": "application_role_configured", "superuser": False}))
 
 
 def seal_pg(path, database):

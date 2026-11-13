@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-13",
+  "baseline_head": "44ac68682cdf2c647133c90983be3e6d85e051cb",
+  "current_branch": "Pgsql",
+  "archive_branch": "archive/device-fingerprint-standalone",
+  "archive_commit": "44ac68682cdf2c647133c90983be3e6d85e051cb",
+  "archive_paths_verified": [
+    "liangyu-admin/pom.xml",
+    "liangyu-admin/src/main/java/com/liangyu/web/controller/common/DesktopHealthController.java",
+    "liangyu-admin/src/main/resources/application-desktop.yml",
+    "liangyu-common/src/main/java/com/liangyu/common/license/DeviceFingerprintV1.java",
+    "pom.xml"
+  ],
+  "checks": {
+    "archive_original_blobs": "passed",
+    "remaining_source_and_build_references": "none",
+    "root_and_admin_pom_xml": "passed",
+    "non_desktop_pom_configuration_unchanged": "passed",
+    "desktop_yaml_resource_excluded": "passed",
+    "previous_work_and_yaml_hashes": 50,
+    "previous_work_and_yaml_preserved": "passed",
+    "git_index_unchanged": "passed",
+    "ui_unchanged": "passed",
+    "git_diff_check": "passed"
+  },
+  "changed_paths": [
+    "liangyu-admin/pom.xml",
+    "liangyu-admin/src/main/java/com/liangyu/web/controller/common/DesktopHealthController.java",
+    "liangyu-common/src/main/java/com/liangyu/common/license/DeviceFingerprintV1.java",
+    "pom.xml"
+  ],
+  "not_run": [
+    "Maven/application build",
+    "new JAR inspection",
+    "runtime integration",
+    "customer rescan"
+  ],
+  "notes": [
+    "归档分支保留摘除前的已提交代码和 desktop 构建入口；当前未提交整改未混入归档。",
+    "Pgsql 工作树摘除尚未提交，未推送。",
+    "application-desktop.yml 原文件保留不改，通过 Maven 资源 exclude 排除后续服务器打包。",
+    "既有 target 与 JAR 未改；下次批准构建时从干净工作区打包，避免旧 class 或资源残留。"
+  ]
+}
