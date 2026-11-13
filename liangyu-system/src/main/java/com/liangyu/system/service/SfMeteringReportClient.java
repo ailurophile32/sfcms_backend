@@ -1,5 +1,6 @@
 package com.liangyu.system.service;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.integration.metering.WitnessReportEnvelope;
@@ -9,6 +10,7 @@ import java.net.URI;
 import org.apache.commons.codec.digest.DigestUtils;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +32,7 @@ public class SfMeteringReportClient
     private int readTimeout;
     private static final int MAX_METADATA_BYTES = 1024 * 1024;
     private static final int MAX_FILE_BYTES = 50 * 1024 * 1024;
+    private static final byte[] PDF_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     /** 已核验内容摘要的远端正式报告，供本地文件快照保存使用。 */
     public record Report(JSONObject metadata, byte[] content) {}
@@ -67,8 +70,8 @@ public class SfMeteringReportClient
         }
         // 保留已有文件版本摘要；内容来源与防篡改由启用后的GCM认证标签保证。
         String actual = DigestUtils.sha256Hex(bytes);
-        if (!actual.equals(data.getString("sha256")) || bytes.length < 5
-                || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"))
+        if (!actual.equals(data.getString("sha256"))
+                || !isPdfHeader(bytes))
             throw new ServiceException("报告文件已变化或不是有效PDF，请重新查询");
         return new Report(data, bytes);
     }
@@ -88,9 +91,28 @@ public class SfMeteringReportClient
                 throw encryptionFailure();
             byte[] packet = Base64.getDecoder().decode(envelope.getString("payload"));
             byte[] plaintext = WitnessReportEnvelope.decrypt(key, "latest", nonce, packet, MAX_METADATA_BYTES, gaugeNo);
-            return JSONObject.parseObject(new String(plaintext, StandardCharsets.UTF_8));
+            return parseAndClearMetadata(plaintext);
         }
         catch (Exception e) { throw encryptionFailure(); }
+    }
+
+    private static JSONObject parseAndClearMetadata(byte[] plaintext)
+    {
+        try
+        {
+            // 直接按 UTF-8 字节解析并用后清零，避免将解密明文构造为不可变 String 滞留堆内存。
+            return JSON.parseObject(plaintext, 0, plaintext.length, StandardCharsets.UTF_8);
+        }
+        finally
+        {
+            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
+        }
+    }
+
+    private static boolean isPdfHeader(byte[] bytes)
+    {
+        return bytes != null && bytes.length >= PDF_HEADER.length
+                && Arrays.equals(bytes, 0, PDF_HEADER.length, PDF_HEADER, 0, PDF_HEADER.length);
     }
 
     private static ServiceException encryptionFailure()

@@ -82,7 +82,7 @@ class SfMeteringReportClientTest
 
     @Test void tamperedFileAndPlaintextFileAndMissingVersionAreRejected()
     {
-        for (String scenario : new String[] { "tampered", "plain-file", "missing-version" })
+        for (String scenario : new String[] { "tampered", "plain-file", "missing-version", "short-pdf", "invalid-header" })
         {
             mode = scenario;
             assertThrows(ServiceException.class, () -> client.fetch("量具甲"), scenario);
@@ -108,7 +108,8 @@ class SfMeteringReportClientTest
             }
             String nonce = exchange.getRequestHeaders().getFirst(WitnessReportEnvelope.NONCE_HEADER);
             if (nonce != null) nonces.add(nonce);
-            String digest = DigestUtils.sha256Hex(pdf);
+            byte[] filePlaintext = "short-pdf".equals(mode) ? "%PDF".getBytes(StandardCharsets.US_ASCII) : "invalid-header".equals(mode) ? "NOTPDF-1.7 test".getBytes(StandardCharsets.US_ASCII) : pdf;
+            String digest = DigestUtils.sha256Hex(filePlaintext);
             byte[] body;
             if (exchange.getRequestURI().getPath().endsWith("/latest"))
             {
@@ -124,11 +125,11 @@ class SfMeteringReportClientTest
             else
             {
                 fileRequests++;
-                body = pdf;
+                body = filePlaintext;
                 if (!"legacy".equals(mode))
                 {
                     if (!"plain-file".equals(mode)) body = WitnessReportEnvelope.encrypt(WitnessReportEnvelope.key(encodedKey),
-                            "file", nonce, pdf, "1", "2", digest);
+                            "file", nonce, filePlaintext, "1", "2", digest);
                     if ("tampered".equals(mode)) body[body.length - 1] ^= 1;
                     if (!"missing-version".equals(mode)) exchange.getResponseHeaders().set(WitnessReportEnvelope.VERSION_HEADER, WitnessReportEnvelope.VERSION);
                 }
