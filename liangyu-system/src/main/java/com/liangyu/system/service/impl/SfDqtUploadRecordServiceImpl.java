@@ -358,15 +358,16 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 
     /**
      * 查询来源项目名称候选。
-     * 输入：当前用户、处理权限、可选上传记录ID、搜索词和分页参数。
+     * 输入：当前用户ID与显示姓名、处理权限、可选上传记录ID、搜索词和分页参数。
      * 输出：监理在监造协议台账中关联的项目名称及工号。
      * 约束：候选仅作输入提示，不校验最终提交的来源项目名称。
      */
     @Override
-    public List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, boolean handler,
-            Long uploadId, String keyword, Integer pageNum, Integer pageSize)
+    public List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, String currentDisplayName,
+            boolean handler, Long uploadId, String keyword, Integer pageNum, Integer pageSize)
     {
         Long supervisorUserId = currentUserId;
+        String supervisorName = StringUtils.trimToNull(currentDisplayName);
         if (handler && uploadId != null)
         {
             SfDqtUploadRecord existing = uploadRecordMapper.selectUploadRecordById(uploadId);
@@ -375,12 +376,13 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
                 throw new ServiceException("电气通上传记录不存在");
             }
             supervisorUserId = existing.getUploaderUserId();
+            supervisorName = StringUtils.trimToNull(existing.getUploaderName());
         }
-        if (supervisorUserId == null)
+        if (supervisorUserId == null && supervisorName == null)
         {
             return List.of();
         }
-        return uploadRecordMapper.selectSupervisorProjectOptions(supervisorUserId,
+        return uploadRecordMapper.selectSupervisorProjectOptions(supervisorUserId, supervisorName,
                 StringUtils.trimToNull(OptionSearchUtils.normalizeKeyword(keyword)),
                 OptionSearchUtils.pageOffset(pageNum, pageSize), OptionSearchUtils.normalizePageSize(pageSize));
     }

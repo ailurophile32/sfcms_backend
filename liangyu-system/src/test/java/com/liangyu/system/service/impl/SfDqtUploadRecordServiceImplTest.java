@@ -219,6 +219,30 @@ class SfDqtUploadRecordServiceImplTest
     }
 
     @Test
+    void queriesProjectOptionsByCurrentSupervisorIdAndName()
+    {
+        when(mapper.selectSupervisorProjectOptions(7L, "何渊宏", null, 0L, 50)).thenReturn(List.of());
+
+        service.selectSupervisorProjectOptions(7L, " 何渊宏 ", false, null, " ", 1, 50);
+
+        verify(mapper).selectSupervisorProjectOptions(7L, "何渊宏", null, 0L, 50);
+    }
+
+    @Test
+    void handlerQueriesProjectOptionsByOriginalUploaderIdentity()
+    {
+        SfDqtUploadRecord existing = pendingSource(10L, 0);
+        existing.setUploaderUserId(7L);
+        existing.setUploaderName("何渊宏");
+        when(mapper.selectUploadRecordById(10L)).thenReturn(existing);
+        when(mapper.selectSupervisorProjectOptions(7L, "何渊宏", null, 0L, 50)).thenReturn(List.of());
+
+        service.selectSupervisorProjectOptions(1L, "处理专员", true, 10L, null, 1, 50);
+
+        verify(mapper).selectSupervisorProjectOptions(7L, "何渊宏", null, 0L, 50);
+    }
+
+    @Test
     void processedRecordIsReadOnly()
     {
         SfDqtUploadRecord existing = validRecord();

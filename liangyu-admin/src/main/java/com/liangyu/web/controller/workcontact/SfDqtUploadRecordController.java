@@ -96,8 +96,8 @@ public class SfDqtUploadRecordController extends BaseController
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
-        return success(uploadRecordService.selectSupervisorProjectOptions(getUserId(), canHandle(), uploadId,
-                keyword, pageNum, pageSize));
+        return success(uploadRecordService.selectSupervisorProjectOptions(getUserId(), currentDisplayName(),
+                canHandle(), uploadId, keyword, pageNum, pageSize));
     }
 
     /** CMS 用户手工登记来源资料并生成待处理记录。 */

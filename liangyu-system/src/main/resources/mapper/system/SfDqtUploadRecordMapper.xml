@@ -212,7 +212,7 @@
         where process_status = #{pendingStatus} and del_flag = '0'
     </select>
 
-    <!-- 监造协议台账 supervisors 存“/”分隔的 userId，需按完整 token 匹配，避免 1 命中 12。 -->
+    <!-- supervisors 兼容历史 userId 和当前自由文本姓名，均按“/”分隔的完整 token 匹配。 -->
     <select id="selectSupervisorProjectOptions" resultType="java.util.LinkedHashMap">
         select a.project_name AS "projectName",
                string_agg(distinct a.factory_job_no_capacity, '、') AS "jobNos"
@@ -220,8 +220,9 @@
         where a.del_flag = '0'
           and exists (
               select 1
-              from unnest(string_to_array(a.supervisors, '/')) s(user_id)
-              where btrim(s.user_id) = CAST(#{supervisorUserId} AS text)
+              from unnest(string_to_array(a.supervisors, '/')) s(supervisor_token)
+              where btrim(s.supervisor_token) = CAST(#{supervisorUserId} AS text)
+                 or btrim(s.supervisor_token) = #{supervisorName}
           )
           <if test="keyword != null and keyword != ''">
               and (
