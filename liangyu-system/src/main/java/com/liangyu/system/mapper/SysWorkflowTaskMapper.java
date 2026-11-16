@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 /** 流程用户任务及其办理历史的数据访问接口。 */
 public interface SysWorkflowTaskMapper
 {
+    boolean existsLegacySupplierParticipant(@org.apache.ibatis.annotations.Param("userId") Long userId);
     /** 独立补充人员只有查看和字段权限，不生成办理任务。 */
     boolean existsWorkflowSupplementParticipant(@Param("formKey") Integer formKey, @Param("userId") Long userId);
 

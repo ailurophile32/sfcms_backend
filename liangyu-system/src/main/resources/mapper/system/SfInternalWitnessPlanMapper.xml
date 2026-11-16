@@ -508,7 +508,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <sql id="nuclearSelectablePlanWhere">
-        where p.del_flag = '0'
+        where p.plan_scope = 0 and p.del_flag = '0'
           and p.status = #{completedStatus} and p.next_plan_id is null
     </sql>
 
@@ -547,19 +547,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
                p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision
         from sf_nuclear_quality_plan p
-        where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+        where p.plan_scope = 0 and p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
 
     <select id="selectNuclearPlanFormJson" resultType="String">
         select p.form_json
         from sf_nuclear_quality_plan p
-        where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+        where p.plan_scope = 0 and p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
 
     <sql id="nuclearPlanRevisionsSql">
         select plan_id as source_plan_id, revision as nuclear_plan_revision
         from sf_nuclear_quality_plan
-        where del_flag = '0' and plan_id in
+        where plan_scope = 0 and del_flag = '0' and plan_id in
         <foreach collection="sourcePlanIds" item="sourcePlanId" open="(" separator="," close=")">
             #{sourcePlanId}
         </foreach>

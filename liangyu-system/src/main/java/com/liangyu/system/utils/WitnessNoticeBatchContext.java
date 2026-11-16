@@ -69,7 +69,7 @@ public final class WitnessNoticeBatchContext
     public static String logDetail(SysWorkflowLog log)
     {
         Operation operation = OPERATION.get();
-        if (operation == null || !Objects.equals(log.getFormKey(), BusinessFormKey.WITNESS_NOTICE.code())
+        if (operation == null || !BusinessFormKey.isWitnessNotice(log.getFormKey())
                 || !Integer.valueOf(0).equals(log.getOperatorType())
                 || AUDITED_EVENTS.stream().noneMatch(event -> Objects.equals(event.getCode(), log.getEventType()))
                 || operation.notices().stream().noneMatch(member -> Objects.equals(member.noticeId(), log.getBusinessId())))

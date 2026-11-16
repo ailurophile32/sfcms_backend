@@ -59,6 +59,9 @@ public class SfWitnessNotice extends BaseEntity
     /** 创建通知时的供方计划内容版本快照，用于审计及迟到回调保护。 */
     private Integer supplierPlanVersion;
     private Long workflowInstanceId;
+
+    /** 响应中的实际实例类型；旧供方实例仍为4，新供方实例为8。 */
+    private Integer workflowFormKey;
     private String activeKey;
 
     @Excel(name = "通知单编号")

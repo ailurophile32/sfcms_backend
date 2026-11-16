@@ -176,6 +176,24 @@ class SfNuclearQualityPlanDocumentServiceTest
         assertTrue(check.warnings().stream().anyMatch(w -> w.contains("签名人员3")));
     }
 
+    @Test void supplierCoverKeepsImportedHistoryWithoutUsingSystemWorkflowSignatures() throws Exception
+    {
+        Files.write(source, template(true));
+        current.setTemplateType(1); current.setPlanScope(1); current.setPreviousPlanId(null);
+        current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":1,\"fileName\":\"/profile/upload/source.doc\"}]");
+        current.setFormJson("{\"data\":{\"rev\":\"B\",\"draftedBy\":\"供方本版编写\",\"draftedDate\":\"2026-11-15\",\"externalSignatureRows\":[{\"rev\":\"B\",\"draftedBy\":\"不应覆盖本版\"},{\"rev\":\"A\",\"draftedBy\":\"供方历史编写\",\"draftedDate\":\"2025-01-02\"}]}}");
+        var response = new MockHttpServletResponse();
+        service.exportDocument(12L, 8L, "user", response);
+        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            String xml = document.getDocument().xmlText();
+            assertTrue(xml.contains("供方本版编写")); assertTrue(xml.contains("供方历史编写"));
+            assertTrue(xml.contains("2025-01-02")); assertFalse(xml.contains("不应覆盖本版"));
+            assertTrue(document.getAllPictures().isEmpty());
+        }
+        verify(workflow, never()).selectWorkflowInstanceById(anyLong());
+    }
+
     @Test void downloadRechecksSignatureFileAfterSuccessfulPreflight() throws Exception
     {
         assertTrue(service.check(12L, 8L, "user").allowed());

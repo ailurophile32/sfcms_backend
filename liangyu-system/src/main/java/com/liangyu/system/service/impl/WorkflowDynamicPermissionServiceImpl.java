@@ -95,7 +95,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                 continue;
             }
             hasWorkflowEntry = true;
-            SysMenu menu = enabledRouteMenu(form.legacyMenuId());
+            SysMenu menu = enabledRouteMenu(com.liangyu.system.service.BusinessFormMenuService.resolve(form));
             if (menu == null)
             {
                 continue;
@@ -155,7 +155,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             if (snapshot.canView(form.code()))
             {
                 hasWorkflowEntry = true;
-                mergeMenuChain(merged, menuById, form.legacyMenuId());
+                mergeMenuChain(merged, menuById, com.liangyu.system.service.BusinessFormMenuService.resolve(form));
             }
         }
         if (hasWorkflowEntry)
@@ -183,7 +183,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     @Override
     public boolean hasWorkflowViewPermission(Integer formKey, Long userId)
     {
-        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && userId != null
+        if (BusinessFormKey.isWitnessNotice(formKey) && userId != null
                 && workflowTaskMapper.existsWorkflowSupplementParticipant(formKey, userId)) return true;
         return hasStandardWorkflowViewPermission(formKey, userId);
     }
@@ -198,8 +198,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         try
         {
             Set<String> rolePermissions = menuService.selectMenuPermsByUserId(userId);
-            if (rolePermissions != null && SecurityUtils.hasPermi(rolePermissions, "planManagement:witnessNotice:query")) return false;
-            return !hasStandardWorkflowViewPermission(BusinessFormKey.WITNESS_NOTICE.code(), userId);
+            if (rolePermissions != null && SecurityUtils.hasPermi(rolePermissions, com.liangyu.system.utils.SupplierBusinessScope.permission("planManagement:witnessNotice:query"))) return false;
+            return !hasStandardWorkflowViewPermission(com.liangyu.system.utils.SupplierBusinessScope.supplier() ? 8 : 4, userId);
         }
         finally
         {
@@ -213,7 +213,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             return false;
         }
-        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && hasInternalNoticeTask(userId))
+        if (BusinessFormKey.isWitnessNotice(formKey) && hasInternalNoticeTask(userId))
         {
             return true;
         }
@@ -345,6 +345,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             snapshot.viewFormKeys.add(BusinessFormKey.WITNESS_NOTICE.code());
         }
+        if (workflowTaskMapper.existsWorkflowSupplementParticipant(8, userId)
+                || workflowTaskMapper.existsLegacySupplierParticipant(userId)) snapshot.viewFormKeys.add(8);
         List<SysWorkflowConfig> configs = workflowConfigMapper.selectEnabledWorkflowConfigs();
         if (configs == null)
         {
@@ -421,7 +423,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                 return;
             }
             JSONArray nodes = readConfigNodes(config.getConfigJson());
-            if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
+            if (BusinessFormKey.isWitnessNotice(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
                 snapshot.viewFormKeys.add(formKey);
             if (containsConfiguredAssignee(nodes, userId))
             {
@@ -461,7 +463,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             return false;
         }
         JSONArray nodes = readConfigNodes(publishedSnapshot.getConfigSnapshot());
-        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
+        if (BusinessFormKey.isWitnessNotice(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
             snapshot.viewFormKeys.add(formKey);
         if (containsPublishedAssignee(nodes, userId))
         {

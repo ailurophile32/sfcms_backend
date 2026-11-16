@@ -22,6 +22,15 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
+    void supplierQualityHasNoWorkflowOrChangeOrderColumns()
+    {
+        var keys = TableConfigurationRegistry.requireDefinition("plan-supplier-nuclear-quality-plan").listColumnKeys();
+        assertTrue(keys.contains("status"));
+        for (String key : List.of("stage", "currentNodeName", "currentAssigneeName", "hasChange", "relatedChangeNo", "action"))
+            assertFalse(keys.contains(key));
+    }
+
+    @Test
     void correctionPlanHasIndependentFourBusinessColumns()
     {
         var plan = TableConfigurationRegistry.requireDefinition("overlay-rca-measure-plan");
@@ -123,8 +132,8 @@ class TableConfigurationRegistryTest
             "basic-work-area-staff",
             "basic-witness-template",
             "basic-supervision-agreement",
-            "plan-nuclear-quality-plan",
-            "plan-witness-notice",
+            "plan-nuclear-quality-plan", "plan-supplier-nuclear-quality-plan",
+            "plan-witness-notice", "plan-supplier-witness-notice",
             "plan-internal-witness-plan",
             "plan-supplier-witness-plan",
             "plan-cnnc-quality-plan-change",
@@ -274,8 +283,8 @@ class TableConfigurationRegistryTest
                 "basic-work-area-staff",
                 "basic-witness-template",
                 "basic-supervision-agreement",
-                "plan-nuclear-quality-plan",
-                "plan-witness-notice",
+                "plan-nuclear-quality-plan", "plan-supplier-nuclear-quality-plan",
+                "plan-witness-notice", "plan-supplier-witness-notice",
                 "plan-internal-witness-plan",
                 "plan-supplier-witness-plan",
                 "plan-cnnc-quality-plan-change",

@@ -25,6 +25,23 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @Excel(name = "供方见证计划ID", type = Excel.Type.IMPORT)
     private Long planId;
 
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+    private Long sourcePlanId;
+    private String sourceRowKey;
+    private String sourceSnapshotJson;
+
+    public String getSourcePlanLabel()
+    {
+        if (sourceSnapshotJson == null || sourceSnapshotJson.isBlank()) return null;
+        try
+        {
+            var snapshot = com.alibaba.fastjson2.JSON.parseObject(sourceSnapshotJson);
+            return snapshot.getString("planNo") + " / " + snapshot.getString("revision");
+        }
+        catch (RuntimeException ignored) { return null; }
+    }
+
     private Boolean hasReissueDraft;
 
     /** 待重发用于列表整行提示，草稿保存期间仍保留。 */

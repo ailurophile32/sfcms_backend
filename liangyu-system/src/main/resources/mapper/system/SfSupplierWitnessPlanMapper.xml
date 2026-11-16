@@ -5,6 +5,10 @@
     <resultMap id="SupplierWitnessPlanResult" type="com.liangyu.system.domain.SfSupplierWitnessPlan">
         <id property="planId" column="plan_id"/>
         <result property="activeKey" column="active_key"/>
+        <result property="productType" column="product_type"/>
+        <result property="sourcePlanId" column="source_plan_id"/>
+        <result property="sourceRowKey" column="source_row_key"/>
+        <result property="sourceSnapshotJson" column="source_snapshot_json"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
         <result property="planBasis" column="plan_basis"/>
@@ -135,13 +139,13 @@
     </select>
 
     <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
-        insert into sf_supplier_witness_plan(
+        insert into sf_supplier_witness_plan(product_type, source_plan_id, source_row_key, source_snapshot_json,
             active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
             planned_witness_date, notice_work_days, notice_date, owner_name, witness_result, supplier_name,
             supplier_contact, supplier_phone, supervision_unit, supervision_representative, supervision_phone,
             purchase_owner_name, product_storage_date, mqcp_flag, is_nuclear, plan_status, notice_version,
             version, del_flag, create_by, create_time, update_time, remark
-        ) values (
+        ) values (#{productType}, #{sourcePlanId}, #{sourceRowKey}, cast(#{sourceSnapshotJson} as jsonb),
             #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
             #{supplierContact}, #{supplierPhone}, #{supervisionUnit}, #{supervisionRepresentative}, #{supervisionPhone},
@@ -152,7 +156,7 @@
 
     <update id="updateSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan">
         update sf_supplier_witness_plan set
-            active_key = #{activeKey}, job_no = #{jobNo}, project_name = #{projectName}, plan_basis = #{planBasis},
+            product_type = #{productType}, active_key = #{activeKey}, job_no = #{jobNo}, project_name = #{projectName}, plan_basis = #{planBasis},
             component_name = #{componentName}, plan_process = #{planProcess}, witness_point = #{witnessPoint},
             planned_witness_date = #{plannedWitnessDate}, notice_work_days = #{noticeDays}, notice_date = #{noticeDate},
             owner_name = #{ownerName}, witness_result = #{witnessResult}, supplier_name = #{supplierName},

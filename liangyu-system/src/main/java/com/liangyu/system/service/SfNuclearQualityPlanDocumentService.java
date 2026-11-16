@@ -115,6 +115,7 @@ public class SfNuclearQualityPlanDocumentService
         SfNuclearQualityPlan plan = planMapper.selectNuclearQualityPlanById(planId);
         if (plan == null) throw invalid("质量计划不存在或已删除");
         NuclearQualityPlanRevision.apply(plan);
+        if (Integer.valueOf(1).equals(plan.getPlanScope())) return prepareSupplier(plan);
         SysWorkflowInstance instance = plan.getWorkflowInstanceId() == null ? null
                 : workflowService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
         if (!Objects.equals(plan.getStatus(), NuclearQualityPlanStatus.COMPLETED.getCode()) || instance == null
@@ -162,6 +163,51 @@ public class SfNuclearQualityPlanDocumentService
                 id -> signers(plan, users, images, warnings));
         return new Prepared(plan, source, cnnc, data, revisions,
                 currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings));
+    }
+
+    private Prepared prepareSupplier(SfNuclearQualityPlan plan)
+    {
+        if (!Integer.valueOf(3).equals(plan.getStatus())) throw invalid("供方质量计划入库后才可以打印");
+        boolean cnnc = Integer.valueOf(1).equals(plan.getTemplateType());
+        byte[] source = sourceBytes(plan);
+        NuclearQualityPlanCoverWord.validate(source, cnnc);
+        JSONObject data = form(plan).getJSONObject("data");
+        if (data == null) data = new JSONObject();
+        List<Revision> revisions = new ArrayList<>();
+        Set<String> knownRevisions = new LinkedHashSet<>();
+        List<JSONObject> importedSignatures = new ArrayList<>();
+        for (SfNuclearQualityPlan version : versions(plan, new LinkedHashSet<>()).values())
+        {
+            JSONObject values = form(version).getJSONObject("data");
+            if (values == null) values = new JSONObject();
+            knownRevisions.add(text(version.getRevision()));
+            revisions.add(new Revision(text(version.getRevision()), text(values.getString("state")),
+                    text(values.getString("modificationObservation")), supplierSignatures(values)));
+            JSONArray external = values.getJSONArray("externalSignatureRows");
+            if (cnnc && external != null)
+                for (int i = 0; i < external.size(); i++) importedSignatures.add(external.getJSONObject(i));
+        }
+        // 首次入库前的供方签批历史没有系统版本ID，仍按导入事实保留；系统升版记录优先。
+        for (JSONObject values : importedSignatures)
+        {
+            if (values == null) continue;
+            String revision = text(values.getString("rev"));
+            if (!revision.isBlank() && knownRevisions.add(revision))
+                revisions.add(new Revision(revision, text(values.getString("state")), "", supplierSignatures(values)));
+        }
+        return new Prepared(plan, source, cnnc, data, revisions, List.of(), List.of());
+    }
+
+    private Map<String, List<Signer>> supplierSignatures(JSONObject values)
+    {
+        Map<String, List<Signer>> signatures = new LinkedHashMap<>();
+        String[] fields = {"drafted", "checked", "reviewed", "approved"};
+        String[] nodes = {NuclearQualityPlanWorkflowSignatures.PREPARATION, NuclearQualityPlanWorkflowSignatures.REVIEW,
+            NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, NuclearQualityPlanWorkflowSignatures.APPROVAL};
+        for (int i = 0; i < fields.length; i++)
+            signatures.put(nodes[i], List.of(new Signer(text(values.getString(fields[i] + "By")), "",
+                    text(values.getString(fields[i] + "Date") == null ? values.getString("coverDate") : values.getString(fields[i] + "Date")), null)));
+        return signatures;
     }
 
     /** 只沿当前版本的前驱链读取，避免查看历史单据时混入后续版本。 */

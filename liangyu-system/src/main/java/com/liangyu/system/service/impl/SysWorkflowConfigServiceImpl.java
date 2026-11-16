@@ -130,11 +130,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         List<Map<String, Object>> formTypes = new ArrayList<>();
         for (BusinessFormKey form : BusinessFormKey.values())
         {
-            if (form.legacyMenuId() == null)
+            if (com.liangyu.system.service.BusinessFormMenuService.resolve(form) == null)
             {
                 continue;
             }
-            Map<String, Object> option = option(form.formName(), form.legacyMenuId());
+            Map<String, Object> option = option(form.formName(), com.liangyu.system.service.BusinessFormMenuService.resolve(form));
             option.put("formKey", form.code());
             formTypes.add(option);
         }
@@ -169,7 +169,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 option("或签", SIGN_MODE_OR),
                 option("会签", SIGN_MODE_ALL)));
         meta.put("statusOptions", options(option("启用", STATUS_ENABLED), option("停用", STATUS_DISABLED)));
-        meta.put("defaultFormType", BusinessFormKey.NUCLEAR_QUALITY_PLAN.legacyMenuId());
+        meta.put("defaultFormType", com.liangyu.system.service.BusinessFormMenuService.resolve(BusinessFormKey.NUCLEAR_QUALITY_PLAN));
         return meta;
     }
 
@@ -182,13 +182,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     @Override
     public SysWorkflowConfig buildWorkflowConfigDraft(Long formType)
     {
-        BusinessFormKey businessForm = BusinessFormKey.fromMenuId(formType);
+        BusinessFormKey businessForm = com.liangyu.system.service.BusinessFormMenuService.resolveForm(formType);
         if (businessForm == null)
         {
             throw new ServiceException("关联表单不合法");
         }
         SysWorkflowConfig draft = new SysWorkflowConfig();
-        draft.setFormType(businessForm.legacyMenuId());
+        draft.setFormType(com.liangyu.system.service.BusinessFormMenuService.resolve(businessForm));
         draft.setFormKey(businessForm.code());
         draft.setFormTypeName(businessForm.formName());
         draft.setVersion("");
@@ -598,6 +598,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("close_verify", "关闭验证", true));
                 break;
             case WITNESS_NOTICE:
+            case SUPPLIER_WITNESS_NOTICE:
                 sections.add(section("notice_entry", "见证通知信息录入", true));
                 sections.add(section("cust_attend", "客户出席人员安排", true));
                 sections.add(section("int_attend", "内部出席人员安排", true));
@@ -714,7 +715,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
-        if (businessForm == BusinessFormKey.WITNESS_NOTICE)
+        if (businessForm.isWitnessNotice())
         {
             nodes.add(node("见证通知信息录入", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("notice_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, false, null, new JSONArray()));
@@ -847,11 +848,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         workflowConfig.setFlowCode(trim(workflowConfig.getFlowCode()));
         workflowConfig.setFlowName(trim(workflowConfig.getFlowName()));
-        BusinessFormKey businessForm = BusinessFormKey.resolve(workflowConfig.getFormKey(), workflowConfig.getFormType());
+        BusinessFormKey businessForm = workflowConfig.getFormKey() == null
+                ? com.liangyu.system.service.BusinessFormMenuService.resolveForm(workflowConfig.getFormType())
+                : BusinessFormKey.fromCode(workflowConfig.getFormKey());
         if (businessForm != null)
         {
             workflowConfig.setFormKey(businessForm.code());
-            workflowConfig.setFormType(businessForm.legacyMenuId());
+            workflowConfig.setFormType(com.liangyu.system.service.BusinessFormMenuService.resolve(businessForm));
             workflowConfig.setFormTypeName(businessForm.formName());
         }
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
@@ -900,7 +903,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
                 normalizeNodeActions(node, firstNonEndNode, businessForm);
                 normalizeNodeOperatorConfig(node, firstNonEndNode);
-                if (businessForm == BusinessFormKey.WITNESS_NOTICE && node.getJSONArray("sectionKeys") != null
+                if (businessForm.isWitnessNotice() && node.getJSONArray("sectionKeys") != null
                         && node.getJSONArray("sectionKeys").contains("cust_attend"))
                 {
                     JSONArray ids = node.getJSONArray("witnessAlternateUserIds");
@@ -1394,7 +1397,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateSupplementUsers(JSONObject node, Integer formKey)
     {
         if (!node.containsKey("supplementUserIds")) return;
-        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(formKey)
+        if (!BusinessFormKey.isWitnessNotice(formKey)
                 || node.getJSONArray("sectionKeys") == null
                 || !node.getJSONArray("sectionKeys").contains("cust_attend"))
             throw new ServiceException("意见及附件填写人只能配置在见证通知客户出席节点");
@@ -1470,7 +1473,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         validateRollbackRuleInNode(node, index, null);
         validateAllAssigneeMode(formKey, strategy, index);
-        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && node.containsKey("witnessAlternateUserIds"))
+        if (BusinessFormKey.isWitnessNotice(formKey) && node.containsKey("witnessAlternateUserIds"))
         {
             List<Long> ids = node.getJSONArray("witnessAlternateUserIds").toJavaList(Long.class);
             if (ids.stream().anyMatch(id -> id == null || id <= 0) || new LinkedHashSet<>(ids).size() != ids.size())
@@ -1496,7 +1499,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         // 首节点所有人按对应菜单新增权限实时核验发起资格，发布时只校验业务菜单映射。
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
-        if (form == null || form.legacyMenuId() == null)
+        if (form == null || com.liangyu.system.service.BusinessFormMenuService.resolve(form) == null)
         {
             throw new ServiceException("第" + index + "个节点未配置可用业务菜单，不能选择所有人办理");
         }

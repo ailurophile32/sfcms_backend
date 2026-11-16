@@ -43,7 +43,7 @@ class SfWitnessNoticeClassificationTest
 
     @ParameterizedTest
     @CsvSource({"0,0", "0,1", "1,0", "1,1"})
-    void copyAndRepeatedSaveDeriveFlagsFromCopiedClassification(int category, int product)
+    void copyPreservesClassificationAndSavedNoticeCannotSwitchScope(int category, int product)
     {
         SfWitnessNotice copy = new SfWitnessNotice();
         ReflectionTestUtils.invokeMethod(service, "copyEditableFields", copy, conflictingNotice(category, product));
@@ -62,7 +62,7 @@ class SfWitnessNoticeClassificationTest
         copy.setProductType(1 - product);
         assertEquals(1, service.updateWitnessNotice(copy, "tester", 1L, true));
         verify(mapper).updateWitnessNotice(copy);
-        assertFlags(copy, 1 - category, 1 - product);
+        assertFlags(copy, category, 1 - product);
     }
 
     @Test

@@ -7,6 +7,16 @@ import java.util.List;
 /** 核电质量计划业务表的数据访问接口。 */
 public interface SfNuclearQualityPlanMapper
 {
+    int countSupplierPlanReferences(Long planId);
+    java.util.List<java.util.Map<String, String>> selectSupplierJobOptions(
+        @org.apache.ibatis.annotations.Param("keyword") String keyword,
+        @org.apache.ibatis.annotations.Param("limit") int limit,
+        @org.apache.ibatis.annotations.Param("offset") long offset);
+    java.util.List<com.liangyu.system.domain.SfNuclearQualityPlan> selectSupplierNuclearOptions(
+        @org.apache.ibatis.annotations.Param("keyword") String keyword,
+        @org.apache.ibatis.annotations.Param("projectName") String projectName,
+        @org.apache.ibatis.annotations.Param("limit") int limit,
+        @org.apache.ibatis.annotations.Param("offset") long offset);
     /** 查询质量计划列表。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
 

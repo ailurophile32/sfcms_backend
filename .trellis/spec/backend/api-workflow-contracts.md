@@ -26,7 +26,7 @@
 
 ## 契约规则
 
-- 流程配置中的流程涉及到的菜单，如果需要给流程办理人动态菜单/按钮权限，必须以 `BusinessFormKey.legacyMenuId()` 关联 `sys_menu` 为唯一菜单来源：`/api/getRouters` 先合并命中的 `SysMenu` 再统一走 `menuService.buildMenus(...)`，`/api/getInfo.permissions` 从菜单本身和启用的 `F` 子菜单读取权限点；不得在登录接口或业务 Controller 中手写 `RouterVo`、前端 `path/component/title` 或按钮权限字符串清单。以后新增流程关联业务菜单时，只维护 `BusinessFormKey`、`sys_menu` 和流程配置。
+- 流程配置中的流程涉及到的菜单，如果需要给流程办理人动态菜单/按钮权限，必须经 `BusinessFormMenuService` 统一关联 `sys_menu`：历史表单保留 `BusinessFormKey.legacyMenuId()`，新增供方见证通知表单按稳定菜单权限标识解析实际菜单ID，不硬编码迁移时动态分配的ID。该关联是唯一菜单来源：`/api/getRouters` 先合并命中的 `SysMenu` 再统一走 `menuService.buildMenus(...)`，`/api/getInfo.permissions` 从菜单本身和启用的 `F` 子菜单读取权限点；不得在登录接口或业务 Controller 中手写 `RouterVo`、前端 `path/component/title` 或按钮权限字符串清单。以后新增流程关联业务菜单时，只维护 `BusinessFormKey`、`sys_menu` 和流程配置。
 - 除非用户要求改契约，否则保留现有接口路径、参数名、响应结构和用户可见文案。
 - 页面中的选项、数据源、可配置参数、权限边界等业务含义必须由后端接口或后端配置提供；前端只负责展示、编辑和交互，不硬编码业务数据源或参数集合。
 - 业务表通用备注字段默认按 `remark varchar(500) DEFAULT NULL` 建列并使用 `COMMENT ON COLUMN` 添加备注说明；Controller/Service 入参进入 Mapper 前必须校验 `remark` 最长 500 字，错误文案统一为“备注长度不能超过500个字符”。所有由 `textarea` 编辑的业务字段默认最多 500 字，用户、原型或既有契约明确给出其它上限时才允许例外；每个可写字段都必须在 Service 落库前按实际字段名校验，不能只依赖前端 `maxLength`，数据库容量不得小于业务上限。

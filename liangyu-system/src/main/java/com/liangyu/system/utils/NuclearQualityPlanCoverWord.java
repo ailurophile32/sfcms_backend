@@ -104,8 +104,9 @@ public final class NuclearQualityPlanCoverWord
             else
             {
                 int modification = rowIndex(table, "文件修改记录");
-                if (modification < 0) throw invalid("未找到广核封面与文件修改记录的分界");
-                while (table.getNumberOfRows() > modification) table.removeRow(modification);
+                if (modification < 0 && !(table.getText().contains("DOC.NO") && signatureHeader(table, false) >= 0))
+                    throw invalid("未找到广核封面与文件修改记录的分界");
+                if (modification >= 0) while (table.getNumberOfRows() > modification) table.removeRow(modification);
                 // 原广核封面及文件修改记录属于首节；保留这一节纸张设置及页眉页脚。
                 for (var paragraph : document.getParagraphs())
                     if (paragraph.getCTP().isSetPPr() && paragraph.getCTP().getPPr().isSetSectPr())
@@ -162,7 +163,7 @@ public final class NuclearQualityPlanCoverWord
     {
         return document.getTables().stream().filter(table -> cnnc
                 ? table.getText().contains("供应商") && table.getText().contains("质量计划编号")
-                : table.getText().contains("质量计划内部文件编号") && table.getText().contains("Drafted by"))
+                : (table.getText().contains("质量计划内部文件编号") || table.getText().contains("DOC.NO")) && table.getText().contains("Drafted by"))
                 .findFirst().orElseThrow(() -> invalid("未找到对应的质量计划封面表格"));
     }
 
@@ -236,9 +237,29 @@ public final class NuclearQualityPlanCoverWord
     private static void fillCgn(XWPFTable table, JSONObject data, List<Revision> versions) throws Exception
     {
         int internal = rowIndex(table, "质量计划内部文件编号");
-        if (internal <= 0) throw invalid("广核封面缺少标题或内部文件编号");
-        setCell(table.getRow(internal - 1).getCell(0), value(data.get("planTitle")));
-        fillLabel(table, "质量计划内部文件编号", value(data.get("internalFileNo")));
+        boolean supplierCover = internal < 0 && table.getText().contains("DOC.NO");
+        if (supplierCover)
+        {
+            int titleAnchor = rowIndex(table, "参考文件编码");
+            if (titleAnchor > 0 && !value(data.get("planTitle")).isBlank()) setCell(table.getRow(titleAnchor - 1).getCell(0), value(data.get("planTitle")));
+            int supplierHeader = signatureHeader(table, false);
+            if (supplierHeader >= 0 && supplierHeader + 1 < table.getRows().size() && !value(data.get("projectName")).isBlank())
+                setCell(table.getRow(supplierHeader + 1).getCell(0), value(data.get("projectName")));
+            for (XWPFTableRow row : table.getRows())
+                for (XWPFTableCell cell : row.getTableCells())
+                {
+                    String text = cell.getText();
+                    if (text.contains("内部编码")) setCell(cell, "内部编码：" + value(data.get("qualityPlanNo")) + "  Rev." + value(data.get("coverRev")));
+                    else if (text.contains("DOC.NO") && !value(data.get("engineeringFileCode")).isBlank()) setCell(cell, "DOC.NO " + value(data.get("engineeringFileCode")));
+                    else if (text.contains("TITLE") && !value(data.get("planTitle")).isBlank()) setCell(cell, "题目 TITLE：" + value(data.get("planTitle")));
+                }
+        }
+        else
+        {
+            if (internal <= 0) throw invalid("广核封面缺少标题或内部文件编号");
+            setCell(table.getRow(internal - 1).getCell(0), value(data.get("planTitle")));
+            fillLabel(table, "质量计划内部文件编号", value(data.get("internalFileNo")));
+        }
         int header = signatureHeader(table, false);
         if (header <= 0) throw invalid("广核封面缺少版本签批行");
         CTRow prototype = (CTRow) table.getRow(header - 1).getCtRow().copy();
@@ -253,8 +274,10 @@ public final class NuclearQualityPlanCoverWord
             setCell(row.getCell(1), approval.stream().map(Signer::date).max(String::compareTo).orElse(""));
             String[] nodes = { NuclearQualityPlanWorkflowSignatures.PREPARATION, NuclearQualityPlanWorkflowSignatures.REVIEW,
                     NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, NuclearQualityPlanWorkflowSignatures.APPROVAL };
-            for (int j = 0; j < nodes.length; j++) setSignatures(row.getCell(j + 2), revision.signatures().getOrDefault(nodes[j], List.of()));
-            setCell(row.getCell(6), revision.modification());
+            boolean separateState = row.getTableCells().size() >= 8;
+            if (separateState) setCell(row.getCell(2), revision.state());
+            for (int j = 0; j < nodes.length; j++) setSignatures(row.getCell(j + (separateState ? 3 : 2)), revision.signatures().getOrDefault(nodes[j], List.of()));
+            setCell(row.getCell(separateState ? 7 : 6), revision.modification());
             table.addRow(row, i);
         }
     }
@@ -337,7 +360,11 @@ public final class NuclearQualityPlanCoverWord
         {
             Signer signer = signers.get(i);
             XWPFParagraph paragraph = i == 0 ? cell.getParagraphs().get(0) : cell.addParagraph();
-            if (signer.image() == null) continue;
+            if (signer.image() == null)
+            {
+                paragraph.createRun().setText(signer.name());
+                continue;
+            }
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(signer.image()));
             if (image == null) continue;
             double width = 68;

@@ -106,7 +106,7 @@
                     when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'measureFill'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「纠正措施」' AS text))
-                    when base.form_key = #{witnessSupplementFormKey}
+                    when base.form_key in (#{witnessSupplementFormKey}, 8)
                          and base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「项目经理意见及附件」' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
@@ -847,7 +847,7 @@
             from user_participant_instance participant
             inner join sys_workflow_instance i
                 on i.instance_id = participant.instance_id
-               and i.form_key = #{witnessNoticeFormKey}
+               and i.form_key in (#{witnessNoticeFormKey}, 8)
                and i.del_flag = '0'
             inner join sf_witness_notice n
                 on n.notice_id = i.business_id

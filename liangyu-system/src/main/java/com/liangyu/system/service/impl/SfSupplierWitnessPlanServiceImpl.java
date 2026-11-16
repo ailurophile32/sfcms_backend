@@ -847,8 +847,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         validateSupplierDictionaries(plan);
         Integer agreementStatus = supervisionAgreementMapper.selectAgreementStatusByJobNo(plan.getJobNo());
         // 是否核电取协议台账上用户维护的值，与厂内见证计划同一口径，不再由签订情况推断。
-        plan.setIsNuclear(BusinessYesNo.defaultNo(
-            supervisionAgreementMapper.selectAgreementIsNuclearByJobNo(plan.getJobNo())));
+        if (plan.getIsNuclear() == null) plan.setIsNuclear(BusinessYesNo.defaultNo(
+                supervisionAgreementMapper.selectAgreementIsNuclearByJobNo(plan.getJobNo())));
         if (plan.getPlanBasis() == null)
         {
             plan.setPlanBasis(agreementStatus);
@@ -880,6 +880,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private void normalize(SfSupplierWitnessPlan plan)
     {
         BusinessTextNormalizer.normalizeBean(plan);
+        plan.setProductType(trim(plan.getProductType()));
+        if (plan.getProductType().length() > 100) throw new ServiceException("产品类型长度不能超过100个字符");
         plan.setJobNo(trim(plan.getJobNo()));
         plan.setProjectName(trim(plan.getProjectName()));
         plan.setComponentName(trim(plan.getComponentName()));
@@ -928,6 +930,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private void copyEditableFields(SfSupplierWitnessPlan target, SfSupplierWitnessPlan source)
     {
+        if (source.getProductType() != null) target.setProductType(source.getProductType());
+        if (source.getIsNuclear() != null) target.setIsNuclear(source.getIsNuclear());
         target.setJobNo(source.getJobNo());
         target.setProjectName(source.getProjectName());
         target.setPlanBasis(source.getPlanBasis());
