@@ -3,16 +3,16 @@ package com.liangyu.system.enums;
 /** 业务表单数值编码与历史菜单 ID 的映射。 */
 public enum BusinessFormKey
 {
-    /** 核电质量计划。 */
-    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 153L),
+    /** 厂内核电质量计划。 */
+    NUCLEAR_QUALITY_PLAN(0, "厂内核电质量计划", 153L),
     /** 工作联系单。 */
     WORK_CONTACT(1, "工作联系单", 221L),
     /** 质量监装放行。 */
     QUALITY_RELEASE(2, "质量监装放行", 155L),
     /** RCA。 */
     RCA(3, "意见整改单", 156L),
-    /** 见证通知管理。 */
-    WITNESS_NOTICE(4, "见证通知管理", 157L),
+    /** 厂内见证通知单。 */
+    WITNESS_NOTICE(4, "厂内见证通知单", 157L),
     /** 厂内见证计划。 */
     INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 158L),
     /** 中核质量计划变更单。 */

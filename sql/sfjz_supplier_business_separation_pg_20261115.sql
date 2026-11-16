@@ -2,6 +2,7 @@
 -- 在部署本批前后端代码前的维护窗口执行；执行前备份目标库。
 -- 一个DO语句即一个原子事务，不依赖客户端逐条执行时的会话设置；失败不提交业务变更。
 -- 若此前执行已使当前连接事务中止，请先单独执行ROLLBACK，再执行本文件。
+-- 完成本脚本后执行 sfjz_supplier_config_names_pg_20261116.sql，统一厂内配置名称；已升级环境仅执行该增量脚本。
 -- 默认升级；回滚时只把下方v_mode的'upgrade'改为'rollback'，原配置不改动。
 DO $migration$
 DECLARE
@@ -131,7 +132,7 @@ BEGIN
         IF jsonb_array_length(v_published_json->'nodes') = 0 THEN
             RAISE EXCEPTION '原通知发布快照snapshot_id=%没有流程节点', v_snapshot.snapshot_id;
         END IF;
-        IF EXISTS (SELECT 1 FROM public.sys_workflow_config WHERE flow_code = 'SUPPLIER_WITNESS_NOTICE' AND del_flag = '0') THEN
+        IF EXISTS (SELECT 1 FROM public.sys_workflow_config WHERE flow_code = 'WF_GFJZTZD' AND del_flag = '0') THEN
             RAISE EXCEPTION '供方通知流程编码已被其它业务占用';
         END IF;
     END IF;
@@ -141,7 +142,7 @@ BEGIN
         IF v_rule.template IS NULL OR v_rule.template COLLATE "C" !~ '\{SEQ(:[0-9]+)?\}' THEN
             RAISE EXCEPTION '原通知编号规则rule_id=%没有有效流水号占位符', v_rule.rule_id;
         END IF;
-        IF EXISTS (SELECT 1 FROM public.sys_form_code WHERE rule_code = 'SUPPLIER_WITNESS_NOTICE' AND del_flag = '0') THEN
+        IF EXISTS (SELECT 1 FROM public.sys_form_code WHERE rule_code = 'GFJZTZ_CODE' AND del_flag = '0') THEN
             RAISE EXCEPTION '供方通知编号规则编码已被其它业务占用';
         END IF;
     END IF;
@@ -332,13 +333,13 @@ BEGIN
         SELECT coalesce(max(config_id), 0) + 1 INTO v_config_id FROM public.sys_workflow_config;
         SELECT coalesce(max(snapshot_id), 0) + 1 INTO v_snapshot_id FROM public.sys_workflow_config_snapshot;
         INSERT INTO public.sys_workflow_config SELECT (jsonb_populate_record(NULL::public.sys_workflow_config, to_jsonb(v_config) || jsonb_build_object(
-            'config_id', v_config_id, 'flow_code', 'SUPPLIER_WITNESS_NOTICE', 'flow_name', '供方见证通知单',
+            'config_id', v_config_id, 'flow_code', 'WF_GFJZTZD', 'flow_name', '供方见证通知单',
             'form_type', v_notice_menu, 'form_key', 8, 'version', v_version, 'status', 0,
             'manager_user_id', v_snapshot.manager_user_id, 'manager_user_name', v_snapshot.manager_user_name,
             'config_json', v_snapshot.config_snapshot, 'config_fingerprint', v_snapshot.config_fingerprint,
             'create_by', 'admin', 'create_time', localtimestamp, 'update_by', '', 'update_time', NULL, 'remark', v_key))).*;
         INSERT INTO public.sys_workflow_config_snapshot SELECT (jsonb_populate_record(NULL::public.sys_workflow_config_snapshot, to_jsonb(v_snapshot) || jsonb_build_object(
-            'snapshot_id', v_snapshot_id, 'config_id', v_config_id, 'flow_code', 'SUPPLIER_WITNESS_NOTICE',
+            'snapshot_id', v_snapshot_id, 'config_id', v_config_id, 'flow_code', 'WF_GFJZTZD',
             'flow_name', '供方见证通知单', 'form_type', v_notice_menu, 'form_key', 8, 'version', v_version,
             'create_by', 'admin', 'create_time', localtimestamp, 'remark', v_key))).*;
     END IF;
@@ -346,7 +347,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.sys_form_code WHERE form_type = 8 AND del_flag = '0') THEN
         SELECT coalesce(max(rule_id), 0) + 1 INTO v_rule_id FROM public.sys_form_code;
         INSERT INTO public.sys_form_code SELECT (jsonb_populate_record(NULL::public.sys_form_code, to_jsonb(v_rule) || jsonb_build_object(
-            'rule_id', v_rule_id, 'rule_code', 'SUPPLIER_WITNESS_NOTICE', 'rule_name', '供方见证通知单编号', 'form_type', 8,
+            'rule_id', v_rule_id, 'rule_code', 'GFJZTZ_CODE', 'rule_name', '供方见证通知单编号', 'form_type', 8,
             'template', 'GF-' || v_rule.template, 'current_seq', v_rule.start_seq, 'create_by', 'admin',
             'create_time', localtimestamp, 'update_by', '', 'update_time', NULL, 'remark', v_key))).*;
     END IF;
@@ -394,5 +395,5 @@ WHERE del_flag = '0' AND menu_type = 'C' AND perms IN ('planManagement:nuclearQu
         AND lower(trim(both '/' from replace(btrim(coalesce(component, '')), chr(92), '/')) COLLATE "C")
             IN ('planmanagement/nuclearqualityplan/index', 'planmanagement/witnessnotice/index', 'planmanagement/supplierwitnessplan/index'))
 ORDER BY parent_id, order_num;
-SELECT config_id, flow_name, form_key, form_type, version, status FROM public.sys_workflow_config WHERE form_key IN (4, 8) AND del_flag = '0';
-SELECT rule_id, rule_name, form_type, template, current_seq, status FROM public.sys_form_code WHERE form_type IN (4, 8) AND del_flag = '0';
+SELECT config_id, flow_code, flow_name, form_key, form_type, version, status FROM public.sys_workflow_config WHERE form_key IN (4, 8) AND del_flag = '0';
+SELECT rule_id, rule_code, rule_name, form_type, template, current_seq, status FROM public.sys_form_code WHERE form_type IN (4, 8) AND del_flag = '0';

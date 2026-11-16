@@ -10,6 +10,8 @@ const { PGlite } = await import(pathToFileURL(path.resolve(process.argv[2])).hre
 const sqlDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const schema = fs.readFileSync(path.join(sqlDirectory, 'sfjz_business_reset_pg18_20261106.sql'), 'utf8').replaceAll('\r\n', '\n');
 const migration = fs.readFileSync(path.join(sqlDirectory, 'sfjz_supplier_business_separation_pg_20261115.sql'), 'utf8');
+const rename = fs.readFileSync(path.join(sqlDirectory, 'sfjz_supplier_config_names_pg_20261116.sql'), 'utf8');
+const renameRollback = rename.replace("v_mode constant text := 'upgrade'", "v_mode constant text := 'rollback'");
 const results = [];
 const db = new PGlite();
 const scalar = async (sql, parameters = []) => Object.values((await db.query(sql, parameters)).rows[0])[0];
@@ -75,6 +77,9 @@ async function verifyMigration() {
   const pages = (await db.query("select menu_name,order_num from sys_menu where menu_id=159 or perms in ('planManagement:supplierNuclearQualityPlan:list','planManagement:supplierWitnessNotice:list') order by order_num")).rows;
   assert.deepEqual(pages.map(p=>p.menu_name),['供方核电质量计划','供方见证计划','供方见证通知单']);
   assert.equal(pages[1].order_num,pages[0].order_num+1); assert.equal(pages[2].order_num,pages[1].order_num+1);
+  assert.equal(await scalar('select flow_code from sys_workflow_config where form_key=8'), 'WF_GFJZTZD');
+  assert.equal(await scalar('select flow_code from sys_workflow_config_snapshot where form_key=8'), 'WF_GFJZTZD');
+  assert.equal(await scalar('select rule_code from sys_form_code where form_type=8'), 'GFJZTZ_CODE');
   const count = await scalar('select count(*) from sys_role_menu');
   await db.exec(migration);
   assert.equal(await scalar('select count(*) from sys_role_menu'),count);
@@ -82,6 +87,54 @@ async function verifyMigration() {
 async function test(name, run) { await setup(); await run(); results.push({name,passed:true}); console.log('PASS',name); }
 const rollback = migration.replace("v_mode constant text := 'upgrade'", "v_mode constant text := 'rollback'");
 try {
+  await test('已有配置改名、原编码编号不变、历史快照不变、幂等及精确回滚', async () => {
+    await db.exec(migration);
+    await seed('sys_workflow_config', {config_id:3,flow_code:'WF_NUCLEAR',flow_name:'核电质量计划',form_type:153,form_key:0,version:'26.11.1',status:0,config_json:'{}'});
+    await seed('sys_form_code', {rule_id:3,rule_code:'NUCLEAR_CODE',rule_name:'核电质量计划编号',form_type:0,template:'HD-{SEQ}',current_seq:23});
+    await db.exec("update sys_workflow_config set flow_code='SUPPLIER_WITNESS_NOTICE' where form_key=8; update sys_workflow_config_snapshot set flow_code='SUPPLIER_WITNESS_NOTICE' where form_key=8; update sys_form_code set rule_code='SUPPLIER_WITNESS_NOTICE',current_seq=19 where form_type=8");
+    const ids = {sys_workflow_config:'config_id',sys_form_code:'rule_id',sys_menu:'menu_id',sys_workflow_config_snapshot:'snapshot_id'};
+    const rows = async table => (await db.query(`select to_jsonb(t) as row from ${table} t order by ${ids[table]}`)).rows.map(r=>r.row);
+    const beforeFlows = await rows('sys_workflow_config');
+    const beforeRules = await rows('sys_form_code');
+    const beforeMenus = await rows('sys_menu');
+    const beforeSnapshots = await rows('sys_workflow_config_snapshot');
+    await db.exec(rename);
+    assert.deepEqual(await rows('sys_workflow_config'), beforeFlows.map(r=>({...r,
+      flow_code:r.form_key===8?'WF_GFJZTZD':r.flow_code,
+      flow_name:r.form_key===0?'厂内核电质量计划':r.form_key===4?'厂内见证通知单':r.flow_name})));
+    assert.deepEqual(await rows('sys_form_code'), beforeRules.map(r=>({...r,
+      rule_code:r.form_type===8?'GFJZTZ_CODE':r.rule_code,
+      rule_name:r.form_type===0?'厂内核电质量计划编号':r.form_type===4?'厂内见证通知单编号':r.rule_name})));
+    assert.equal(await scalar('select menu_name from sys_menu where menu_id=153'),'厂内核电质量计划');
+    assert.equal(await scalar('select menu_name from sys_menu where menu_id=157'),'厂内见证通知单');
+    assert.deepEqual(await rows('sys_workflow_config_snapshot'), beforeSnapshots);
+    await db.exec(rename);
+    // 运行中的独立编号流水可以继续增加，回滚只恢复编码和名称。
+    await db.exec('update sys_form_code set current_seq=current_seq+1 where form_type=8');
+    await db.exec(renameRollback);
+    assert.deepEqual(await rows('sys_workflow_config'), beforeFlows);
+    assert.deepEqual(await rows('sys_form_code'), beforeRules.map(r=>({...r,current_seq:r.current_seq+(r.form_type===8?1:0)})));
+    assert.deepEqual(await rows('sys_menu'), beforeMenus);
+    assert.deepEqual(await rows('sys_workflow_config_snapshot'), beforeSnapshots);
+    assert.equal(await scalar('select count(*)::int from sf_supplier_config_names_backup_20261116'),0);
+  });
+  for (const [table,mutation,message] of [
+    ['流程',"update sys_workflow_config set flow_code='SUPPLIER_WITNESS_NOTICE' where form_key=8; insert into sys_workflow_config select (jsonb_populate_record(null::sys_workflow_config,to_jsonb(c)||'{\"config_id\":9,\"form_key\":1,\"flow_code\":\"WF_GFJZTZD\"}'::jsonb)).* from sys_workflow_config c where form_key=4",'WF_GFJZTZD 已被其它业务占用'],
+    ['编号',"update sys_form_code set rule_code='SUPPLIER_WITNESS_NOTICE' where form_type=8; insert into sys_form_code(rule_id,rule_code,rule_name,form_type,template) values(9,'GFJZTZ_CODE','冲突',1,'X-{SEQ}')",'GFJZTZ_CODE 已被其它业务占用'],
+  ]) await test(`增量改名拒绝${table}编码冲突并整体回滚`,async()=>{
+    await db.exec(migration); await db.exec(mutation);
+    await assert.rejects(()=>db.exec(rename),e=>e.message.includes(message));
+    assert.equal(await scalar('select flow_name from sys_workflow_config where form_key=4'),'见证通知单');
+    assert.equal(await scalar("select to_regclass('public.sf_supplier_config_names_backup_20261116')"),null);
+  });
+  await test('管理员修改名称后拒绝覆盖或回滚',async()=>{
+    await db.exec(migration); await db.exec(rename);
+    await db.exec("update sys_workflow_config set flow_name='管理员新名称' where form_key=4");
+    await assert.rejects(()=>db.exec(rename),e=>e.message.includes('已被修改或删除'));
+    await assert.rejects(()=>db.exec(renameRollback),e=>e.message.includes('已被修改或删除'));
+    assert.equal(await scalar('select flow_name from sys_workflow_config where form_key=4'),'管理员新名称');
+    assert.equal(await scalar('select rule_name from sys_form_code where form_type=4'),'厂内见证通知单编号');
+  });
   await test('标准菜单升级、权限隔离、重复执行及回滚', async () => {
     await verifyMigration(); await db.exec(rollback);
     assert.equal(await scalar("select count(*)::int from sys_menu where perms='planManagement:supplierWitnessNotice:list'"),0);
@@ -111,8 +164,8 @@ try {
     ['原快照节点格式错误',"update sys_workflow_config_snapshot set config_snapshot='{\"nodes\":{}}'",'有效nodes数组'],
     ['原快照不是有效JSON',"update sys_workflow_config_snapshot set config_snapshot='INVALID'",'已发布快照'],
     ['原编号没有流水号',"update sys_form_code set template='FIXED-CODE'",'流水号占位符'],
-    ['新流程编码已被占用',"insert into sys_workflow_config select (jsonb_populate_record(null::sys_workflow_config,to_jsonb(c)||'{\"config_id\":2,\"form_key\":1,\"flow_code\":\"SUPPLIER_WITNESS_NOTICE\"}'::jsonb)).* from sys_workflow_config c",'流程编码已被其它业务占用'],
-    ['新编号编码已被占用',"insert into sys_form_code(rule_id,rule_code,rule_name,form_type,template) values(2,'SUPPLIER_WITNESS_NOTICE','冲突',1,'X-{SEQ}')",'规则编码已被其它业务占用'],
+    ['新流程编码已被占用',"insert into sys_workflow_config select (jsonb_populate_record(null::sys_workflow_config,to_jsonb(c)||'{\"config_id\":2,\"form_key\":1,\"flow_code\":\"WF_GFJZTZD\"}'::jsonb)).* from sys_workflow_config c",'流程编码已被其它业务占用'],
+    ['新编号编码已被占用',"insert into sys_form_code(rule_id,rule_code,rule_name,form_type,template) values(2,'GFJZTZ_CODE','冲突',1,'X-{SEQ}')",'规则编码已被其它业务占用'],
   ]) await test(name,async()=>{
     await db.exec(mutation); await assert.rejects(()=>db.exec(migration),e=>e.message.includes(message));
     assert.equal(await scalar("select to_regclass('public.sf_supplier_separation_backup_20261115')"),null);
