@@ -15,10 +15,10 @@ import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
-import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
 import com.liangyu.system.enums.SysNotificationRuleCode;
 import com.liangyu.system.enums.SysNotificationSyncJobStatus;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysNotificationMapper;
@@ -386,6 +386,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 RCA_ACTION_ANALYSIS_FILL, RCA_ACTION_MEASURE_FILL,
                 DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
         java.util.Date started = new java.util.Date(System.currentTimeMillis() - 1000L);
+        reconcileWitnessNoticeAreaOverdue();
+        closeInvalidWitnessNoticeAreaOverdue();
         closeLegacySupplierAdvanceNotifications(null);
         closeLegacyDueSoonBusinessNotifications(null);
         notificationMapper.activateDueNotifications(BATCH_SIZE, SysBusinessNotificationStatus.PENDING.getCode(),
@@ -421,6 +423,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
             java.util.Date started = new java.util.Date();
             int total = notificationMapper.countReconcileSources();
             reconcileWorkflowTaskDeadlines();
+            reconcileWitnessNoticeAreaOverdue();
+            closeInvalidWitnessNoticeAreaOverdue();
             reconcileInternalAdvance(null);
             closeInvalidInternalAdvance(null);
             closeLegacySupplierAdvanceNotifications(null);
@@ -738,6 +742,25 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         return notificationMapper.reconcileWorkflowTaskDeadlines(NOTIFY_STATUS_ACTIVE,
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(), DEADLINE_STAGE_OVERDUE,
                 DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
+    }
+
+    private int reconcileWitnessNoticeAreaOverdue()
+    {
+        return notificationMapper.reconcileWitnessNoticeAreaOverdue(
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
+                SysBusinessNotificationStatus.closedCodes(), NOTIFY_STATUS_ACTIVE,
+                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowInstanceStatus.RUNNING.getCode(), BusinessFormKey.WITNESS_NOTICE.code(),
+                DEADLINE_STAGE_OVERDUE);
+    }
+
+    private int closeInvalidWitnessNoticeAreaOverdue()
+    {
+        return notificationMapper.closeInvalidWitnessNoticeAreaOverdue(
+                SysBusinessNotificationStatus.RESOLVED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                NOTIFY_STATUS_ACTIVE, WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowInstanceStatus.RUNNING.getCode(), BusinessFormKey.WITNESS_NOTICE.code(),
+                DEADLINE_STAGE_OVERDUE);
     }
 
     private int reconcileUnlinkedNotice(Long businessId)

@@ -879,6 +879,105 @@
           AND t.due_time IS NOT NULL)
     </update>
 
+    <!--
+      见证通知“见证通知信息录入”节点逾期后，给监造协议负责人 A 生成只读业务通知。
+      一个节点轮次可能存在多名工区办理人，因此按 instance_id + node_round 聚合，不能按 task_id 重复通知。
+    -->
+    <sql id="witnessNoticeAreaOverdueCandidates">
+        SELECT DISTINCT ON (i.instance_id, t.node_round)
+               i.instance_id, t.node_round, t.task_id source_task_id, t.due_time,
+               wn.notice_id, wn.notice_no, wn.job_no, wn.project_name, wn.work_area,
+               COALESCE(frozen_owner.owner_user_id, current_owner.owner_user_id) owner_user_id,
+               COALESCE(u.nick_name, u.user_name, '') owner_name
+        FROM sys_workflow_task t
+        INNER JOIN sys_workflow_instance i
+          ON i.instance_id = t.instance_id AND i.del_flag = '0'
+         AND i.form_key = #{witnessNoticeFormKey} AND i.instance_status = #{runningInstanceStatus}
+         AND i.current_node_index = t.node_index AND i.current_node_round = t.node_round
+        INNER JOIN sf_witness_notice wn
+          ON wn.notice_id = i.business_id AND wn.del_flag = '0'
+        INNER JOIN sys_notification_rule rule
+          ON rule.rule_code = 'WITNESS_NOTICE_AREA_OVERDUE' AND rule.enabled_flag = 1
+        LEFT JOIN LATERAL (
+            SELECT CAST(sfjz_mysql_unsigned(node-&gt;&gt;'ownerNoticeUserId') AS bigint) owner_user_id
+            FROM jsonb_array_elements(COALESCE(CAST(i.config_snapshot AS jsonb)-&gt;'nodes', '[]'::jsonb))
+                 WITH ORDINALITY frozen_node(node, node_order)
+            WHERE NULLIF(node-&gt;&gt;'ownerNoticeUserId', '') IS NOT NULL
+            ORDER BY node_order
+            LIMIT 1
+        ) frozen_owner ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT CAST(sfjz_mysql_unsigned(split_part(a.owner_names, '/', 1)) AS bigint) owner_user_id
+            FROM sf_supervision_agreement a
+            WHERE a.factory_job_no_capacity = wn.job_no AND a.del_flag = '0'
+              AND NULLIF(trim(a.owner_names), '') IS NOT NULL
+            ORDER BY a.update_time DESC NULLS LAST, a.agreement_id DESC
+            LIMIT 1
+        ) current_owner ON frozen_owner.owner_user_id IS NULL
+        INNER JOIN sys_user u
+          ON u.user_id = COALESCE(frozen_owner.owner_user_id, current_owner.owner_user_id)
+         AND u.status = '0' AND u.del_flag = '0' AND u.active_flag = 'Y'
+        WHERE t.record_type = #{taskRecordType} AND t.task_status = #{pendingTaskStatus}
+          AND t.notify_status = #{activeNotifyStatus} AND t.del_flag = '0'
+          AND t.due_time IS NOT NULL
+          AND t.due_time &lt;= (date_trunc('second',statement_timestamp())::timestamp)
+          AND t.deadline_remind_stage = CAST(#{deadlineStageOverdue} AS smallint)
+          AND COALESCE(CAST(i.config_snapshot AS jsonb)-&gt;'nodes'-&gt;t.node_index-&gt;'sectionKeys', '[]'::jsonb)
+              @&gt; '["notice_entry"]'::jsonb
+          AND NOT EXISTS (
+              SELECT 1 FROM sys_workflow_task owner_task
+              WHERE owner_task.instance_id = t.instance_id AND owner_task.node_round = t.node_round
+                AND owner_task.record_type = #{taskRecordType} AND owner_task.task_status = #{pendingTaskStatus}
+                AND owner_task.notify_status = #{activeNotifyStatus} AND owner_task.notice_enabled = 1
+                AND owner_task.del_flag = '0'
+                AND owner_task.assignee_user_id = COALESCE(frozen_owner.owner_user_id, current_owner.owner_user_id)
+          )
+        ORDER BY i.instance_id, t.node_round, t.task_id
+    </sql>
+
+    <insert id="reconcileWitnessNoticeAreaOverdue">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT 'WITNESS_NOTICE_AREA_OVERDUE', 'WITNESS_NOTICE_AREA_OVERDUE', c.notice_id,
+               (CAST(c.instance_id AS text) || CAST(':' AS text) || CAST(c.node_round AS text)),
+               #{witnessNoticeFormKey}, c.owner_user_id, c.owner_name,
+               '见证通知工区填写逾期',
+               (CAST('见证通知 ' AS text) || CAST(COALESCE(c.notice_no, '-') AS text)
+                 || CAST(' 的工区填写待办已逾期，请负责人A关注。' AS text)),
+               3,
+               jsonb_build_object('noticeId', c.notice_id, 'instanceId', c.instance_id,
+                   'nodeRound', c.node_round, 'sourceTaskId', c.source_task_id,
+                   'jobNo', c.job_no, 'projectName', c.project_name, 'workArea', c.work_area),
+               c.due_time, CAST(#{activeNotificationStatus} AS smallint),
+               (date_trunc('second',statement_timestamp())::timestamp), #{unreadReadStatus}, 0,
+               'reconcile', (date_trunc('second',statement_timestamp())::timestamp),
+               'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
+        FROM (<include refid="witnessNoticeAreaOverdueCandidates"/>) c
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidWitnessNoticeAreaOverdue">
+        WITH valid_candidates AS (
+            <include refid="witnessNoticeAreaOverdueCandidates"/>
+        )
+        UPDATE sys_business_notification n
+        SET notification_status = CAST(#{resolvedNotificationStatus} AS smallint),
+            close_reason = '工区填写待办已处理或通知条件已变化',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp),
+            update_time = (date_trunc('second',statement_timestamp())::timestamp),
+            update_by = 'reconcile'
+        WHERE n.rule_code = 'WITNESS_NOTICE_AREA_OVERDUE' AND n.notification_status IN
+          <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          AND NOT EXISTS (
+              SELECT 1 FROM valid_candidates c
+              WHERE c.notice_id = n.business_id
+                AND (CAST(c.instance_id AS text) || CAST(':' AS text) || CAST(c.node_round AS text)) = n.business_key
+                AND c.owner_user_id = n.recipient_user_id
+          )
+    </update>
+
 
     <!-- 规则互斥的更新共用一个数据库往返，通知与用户版本仍在原业务事务内完成。 -->
     <!-- 数据修改 CTE 共享语句快照：提醒状态必须合并 RETURNING 的新旧通知，不能重读基表当成新结果。 -->

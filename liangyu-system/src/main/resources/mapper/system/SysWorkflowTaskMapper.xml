@@ -478,18 +478,21 @@
                      when 'RCA_MEASURE_FILL_COMPLETED' then (select path from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
                      when 'INTERNAL_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
                      when 'SUPPLIER_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
+                     when 'WITNESS_NOTICE_AREA_OVERDUE' then (select path from sys_menu where perms = 'planManagement:witnessNotice:query' order by menu_id limit 1)
                      else null end as form_path,
                    case n.business_type
                      when 'RCA_ANALYSIS_FILL_COMPLETED' then (select component from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
                      when 'RCA_MEASURE_FILL_COMPLETED' then (select component from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
                      when 'INTERNAL_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
                      when 'SUPPLIER_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
+                     when 'WITNESS_NOTICE_AREA_OVERDUE' then (select component from sys_menu where perms = 'planManagement:witnessNotice:query' order by menu_id limit 1)
                      else null end as form_component,
                    case n.business_type
                      when 'RCA_ANALYSIS_FILL_COMPLETED' then 'planManagement:rca:list'
                      when 'RCA_MEASURE_FILL_COMPLETED' then 'planManagement:rca:list'
                      when 'INTERNAL_WITNESS_PLAN' then 'planManagement:internalWitnessPlan:list'
                      when 'SUPPLIER_WITNESS_PLAN' then 'planManagement:supplierWitnessPlan:list'
+                     when 'WITNESS_NOTICE_AREA_OVERDUE' then 'planManagement:witnessNotice:query'
                      else null end as form_perms
     </sql>
 
@@ -618,13 +621,16 @@
                    '0' as del_flag,
                    null as flow_name,
                    n.business_id,
-                   n.business_key as business_no,
+                   case when n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE'
+                        then wn.notice_no else n.business_key end as business_no,
                    n.create_by,
                    n.title as form_name,
                    <include refid="businessNotificationFormColumns"/>,
-                   (CAST((CAST(n.payload_json AS jsonb) -> 'projectName') AS jsonb) #>> '{}') as project_name,
+                   coalesce(wn.project_name,
+                       (CAST((CAST(n.payload_json AS jsonb) -> 'projectName') AS jsonb) #>> '{}')) as project_name,
                    null as quality_plan_name,
-                   (CAST((CAST(n.payload_json AS jsonb) -> 'jobNo') AS jsonb) #>> '{}') as job_no,
+                   coalesce(wn.job_no,
+                       (CAST((CAST(n.payload_json AS jsonb) -> 'jobNo') AS jsonb) #>> '{}')) as job_no,
                    'businessNotification' as notice_source,
                    n.notification_id as notice_id,
                    CAST(null AS bigint) as message_recipient_id,
@@ -637,6 +643,9 @@
                    n.content as notice_content,
                    CAST(null AS smallint) as handle_status, CAST(null AS timestamp) as handle_time, CAST(null AS bigint) as reply_message_id
             from sys_business_notification n
+            left join sf_witness_notice wn
+              on n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE'
+             and wn.notice_id = n.business_id and wn.del_flag = '0'
             where n.recipient_user_id = #{userId}
               and n.notification_status = #{activeBusinessNotificationStatus}
               <if test="query.formKey != null">and n.form_key = #{query.formKey}</if>
@@ -646,6 +655,7 @@
                       n.title like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or n.content like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or n.business_key like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or wn.notice_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or (CAST((CAST(n.payload_json AS jsonb) -> 'projectName') AS jsonb) #>> '{}') like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or (CAST((CAST(n.payload_json AS jsonb) -> 'jobNo') AS jsonb) #>> '{}') like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                   )

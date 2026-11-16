@@ -42,10 +42,10 @@ public interface SysWorkflowPostMapper
     List<WorkflowPostUser> selectWorkflowPostGroupUsers(@Param("groups") List<WorkflowPostOption> groups);
 
     /**
-     * 统计岗位分组下正常但未激活的用户数，仅用于配置页提示。
+     * 查询岗位分组下正常但未激活的用户，仅用于配置页提示和快捷激活。
      *
      * @param groups 岗位分组，不能为空
-     * @return 有未激活用户的分组及 inactiveUserCount
+     * @return 未激活用户及其所属分组
      */
-    List<WorkflowPostOption> selectWorkflowPostGroupInactiveCounts(@Param("groups") List<WorkflowPostOption> groups);
+    List<WorkflowPostUser> selectWorkflowPostGroupInactiveUsers(@Param("groups") List<WorkflowPostOption> groups);
 }

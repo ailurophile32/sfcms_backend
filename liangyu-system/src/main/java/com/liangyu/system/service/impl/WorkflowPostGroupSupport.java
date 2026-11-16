@@ -107,13 +107,29 @@ final class WorkflowPostGroupSupport
     /** 按分组键查询可办理人员，结果以分组键索引；无人的分组不出现在结果中。 */
     static Map<String, List<WorkflowPostUser>> selectUsers(SysWorkflowPostMapper mapper, Collection<String> keys)
     {
-        Map<String, List<WorkflowPostUser>> result = new LinkedHashMap<>();
         List<WorkflowPostOption> groups = parseKeys(keys);
         if (mapper == null || groups.isEmpty())
         {
-            return result;
+            return new LinkedHashMap<>();
         }
-        List<WorkflowPostUser> users = mapper.selectWorkflowPostGroupUsers(groups);
+        return indexUsers(mapper.selectWorkflowPostGroupUsers(groups));
+    }
+
+    /** 按分组键查询正常但未激活人员，结果以分组键索引。 */
+    static Map<String, List<WorkflowPostUser>> selectInactiveUsers(SysWorkflowPostMapper mapper,
+            Collection<String> keys)
+    {
+        List<WorkflowPostOption> groups = parseKeys(keys);
+        if (mapper == null || groups.isEmpty())
+        {
+            return new LinkedHashMap<>();
+        }
+        return indexUsers(mapper.selectWorkflowPostGroupInactiveUsers(groups));
+    }
+
+    private static Map<String, List<WorkflowPostUser>> indexUsers(List<WorkflowPostUser> users)
+    {
+        Map<String, List<WorkflowPostUser>> result = new LinkedHashMap<>();
         for (WorkflowPostUser user : users == null ? List.<WorkflowPostUser>of() : users)
         {
             if (user.getUserId() != null)

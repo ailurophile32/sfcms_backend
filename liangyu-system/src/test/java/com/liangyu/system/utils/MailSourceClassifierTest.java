@@ -48,6 +48,7 @@ class MailSourceClassifierTest
         assertEquals("厂内见证计划", MailSourceClassifier.reminderBusinessName("INTERNAL_WITNESS_PLAN"));
         assertEquals("监造协议台账", MailSourceClassifier.reminderBusinessName("SUPERVISION_AGREEMENT"));
         assertEquals("电气通上传", MailSourceClassifier.reminderBusinessName("DQT_UPLOAD"));
+        assertEquals("见证通知管理", MailSourceClassifier.reminderBusinessName("WITNESS_NOTICE_AREA_OVERDUE"));
         assertEquals("意见整改单", MailSourceClassifier.reminderBusinessName("RCA_ANALYSIS_FILL_COMPLETED"));
         assertEquals("意见整改单", MailSourceClassifier.reminderBusinessName("RCA_MEASURE_FILL_COMPLETED"));
         assertEquals(1L, MailSourceClassifier.reminderBusinessNames().stream().filter("意见整改单"::equals).count());
