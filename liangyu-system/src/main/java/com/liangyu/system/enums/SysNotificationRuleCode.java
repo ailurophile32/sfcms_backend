@@ -8,6 +8,7 @@ public enum SysNotificationRuleCode
     RCA_MEASURE_FILL_TIMEOUT("意见整改单纠正措施填写时限", 0, true, 14, null, null, false, true),
     WITNESS_ADVANCE_INTERNAL("厂内见证计划提前通知", 1, true, null, null, null, false, true),
     WITNESS_ADVANCE_SUPPLIER("供方见证计划提前通知", 1, false, null, null, null, false, false),
+    WITNESS_NOTICE_AREA_OVERDUE("见证通知工区逾期通知负责人A", 1, true, null, null, null, false, false),
     IWP_AREA_CONFIRM_LEAD("工区确认待办提前量", 0, false, 0, null, null, false, false),
     IWP_JOB_AGGREGATE("工号聚合下达消息", 1, false, null, null, null, false, false),
     IWP_SATISFACTION_SURVEY("客户满意度调查提醒", 1, true, null, null, null, false, false),

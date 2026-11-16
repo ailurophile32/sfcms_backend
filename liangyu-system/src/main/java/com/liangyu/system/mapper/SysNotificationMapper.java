@@ -255,4 +255,23 @@ public interface SysNotificationMapper
             @Param("deadlineStageOverdue") int deadlineStageOverdue,
             @Param("deadlineStageSoon") int deadlineStageSoon,
             @Param("deadlineStageNormal") int deadlineStageNormal);
+
+    int reconcileWitnessNoticeAreaOverdue(@Param("activeNotificationStatus") int activeNotificationStatus,
+            @Param("unreadReadStatus") int unreadReadStatus,
+            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
+            @Param("activeNotifyStatus") int activeNotifyStatus,
+            @Param("pendingTaskStatus") int pendingTaskStatus,
+            @Param("taskRecordType") int taskRecordType,
+            @Param("runningInstanceStatus") int runningInstanceStatus,
+            @Param("witnessNoticeFormKey") int witnessNoticeFormKey,
+            @Param("deadlineStageOverdue") int deadlineStageOverdue);
+
+    int closeInvalidWitnessNoticeAreaOverdue(@Param("resolvedNotificationStatus") int resolvedNotificationStatus,
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
+            @Param("activeNotifyStatus") int activeNotifyStatus,
+            @Param("pendingTaskStatus") int pendingTaskStatus,
+            @Param("taskRecordType") int taskRecordType,
+            @Param("runningInstanceStatus") int runningInstanceStatus,
+            @Param("witnessNoticeFormKey") int witnessNoticeFormKey,
+            @Param("deadlineStageOverdue") int deadlineStageOverdue);
 }

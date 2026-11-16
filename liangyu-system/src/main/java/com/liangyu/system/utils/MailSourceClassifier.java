@@ -24,6 +24,7 @@ public final class MailSourceClassifier
             "INTERNAL_WITNESS_PLAN", BusinessFormKey.INTERNAL_WITNESS_PLAN.formName(),
             "SUPERVISION_AGREEMENT", "监造协议台账",
             "DQT_UPLOAD", "电气通上传",
+            "WITNESS_NOTICE_AREA_OVERDUE", BusinessFormKey.WITNESS_NOTICE.formName(),
             "RCA_ANALYSIS_FILL_COMPLETED", BusinessFormKey.RCA.formName(),
             "RCA_MEASURE_FILL_COMPLETED", BusinessFormKey.RCA.formName());
 

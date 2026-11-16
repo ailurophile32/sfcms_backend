@@ -311,16 +311,20 @@
                case n.business_type
                    when 'SUPERVISION_AGREEMENT' then a.factory_job_no_capacity
                    when 'INTERNAL_WITNESS_PLAN' then p.job_no
+                   when 'WITNESS_NOTICE_AREA_OVERDUE' then wn.notice_no
                    when 'RCA_ANALYSIS_FILL_COMPLETED' then rca.report_no
                    when 'RCA_MEASURE_FILL_COMPLETED' then rca.report_no
                    else null
                end as business_no,
-               case when n.business_type = 'INTERNAL_WITNESS_PLAN' then date(p.planned_witness_date) end as due_date,
+               case when n.business_type = 'INTERNAL_WITNESS_PLAN' then date(p.planned_witness_date)
+                    when n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE' then date(n.trigger_time - interval '1 second')
+               end as due_date,
                n.content as summary
         from sys_business_notification n
         left join sys_user u on u.user_id = n.recipient_user_id
         left join sf_internal_witness_plan p on n.business_type = 'INTERNAL_WITNESS_PLAN' and p.plan_id = n.business_id
         left join sf_supervision_agreement a on n.business_type = 'SUPERVISION_AGREEMENT' and a.agreement_id = n.business_id
+        left join sf_witness_notice wn on n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE' and wn.notice_id = n.business_id
         left join sf_rca_report rca on n.business_type in ('RCA_ANALYSIS_FILL_COMPLETED', 'RCA_MEASURE_FILL_COMPLETED') and rca.report_id = n.business_id
         where n.notification_status = #{activeNotificationStatus}
           and n.active_time &gt;= #{fromTime} and n.active_time &lt;= #{toTime}
@@ -625,11 +629,17 @@
     <select id="selectMailEntryBusinessNotification" parameterType="com.liangyu.system.domain.dto.MailEntryQuery"
             resultMap="MailEntryNoticeResult">
         select 'businessNotification' as notice_source, n.notification_id as notice_id, null as task_id,
-               null as message_recipient_id, n.business_id, n.business_key as business_no, n.title as form_name,
+               null as message_recipient_id, n.business_id,
+               case when n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE'
+                    then wn.notice_no else n.business_key end as business_no,
+               n.title as form_name,
                <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.businessNotificationFormColumns"/>,
                n.content as notice_content, 0 as todo,
                (n.notification_status = #{activeNotificationStatus}) as active
         from sys_business_notification n
+        left join sf_witness_notice wn
+          on n.business_type = 'WITNESS_NOTICE_AREA_OVERDUE'
+         and wn.notice_id = n.business_id and wn.del_flag = '0'
         where n.notification_id = #{sourceId} and n.recipient_user_id = #{userId}
     </select>
 

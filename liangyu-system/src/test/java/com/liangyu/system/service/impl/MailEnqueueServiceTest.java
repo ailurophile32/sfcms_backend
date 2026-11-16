@@ -156,6 +156,8 @@ class MailEnqueueServiceTest
     @Test
     void classifiesWorkflowNoticesAndReminderRules()
     {
+        // 本用例一次返回 5 条业务通知；显式放大页长，避免 mock 固定返回整页导致翻页循环。
+        properties.setScanPageSize(10);
         stubWorkflow(query -> query.getScanType() == MailScanType.WORKFLOW_TASK.getCode()
                 ? List.of(workflowCandidate(1L, 2, "cc", "cc:flow_finished"), workflowCandidate(2L, 0, null, null))
                 : List.of());
@@ -183,14 +185,22 @@ class MailEnqueueServiceTest
         measureCompleted.setBusinessType("RCA_MEASURE_FILL_COMPLETED");
         measureCompleted.setBusinessNo("RCA-001");
         measureCompleted.setSummary("执行人张三已完成第2条纠正措施");
+        MailSourceCandidate witnessAreaOverdue = new MailSourceCandidate();
+        witnessAreaOverdue.setSourceId(9L);
+        witnessAreaOverdue.setRecipientUserId(10L);
+        witnessAreaOverdue.setOccurrenceTime(SCAN_START);
+        witnessAreaOverdue.setRuleCode("WITNESS_NOTICE_AREA_OVERDUE");
+        witnessAreaOverdue.setBusinessType("WITNESS_NOTICE_AREA_OVERDUE");
+        witnessAreaOverdue.setBusinessNo("JZTZ-001");
+        witnessAreaOverdue.setSummary("见证通知 JZTZ-001 的工区填写待办已逾期，请负责人A关注。");
         when(mapper.selectBusinessNotificationMailCandidates(any()))
-                .thenReturn(List.of(agreement, unknownRule, rcaFillCompleted, measureCompleted));
+                .thenReturn(List.of(agreement, unknownRule, rcaFillCompleted, measureCompleted, witnessAreaOverdue));
 
         service.registerNewMessages(SCAN_START);
 
         assertEquals(List.of(MailType.WORKFLOW_FINISHED.getCode(), MailType.WORKFLOW_TODO.getCode(),
                 MailType.AGREEMENT_UNSIGNED.getCode(), MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode(),
-                MailType.RCA_MEASURE_FILL_COMPLETED.getCode()),
+                MailType.RCA_MEASURE_FILL_COMPLETED.getCode(), MailType.WITNESS_NOTICE_AREA_OVERDUE.getCode()),
                 inserted.stream().map(SysMailTask::getMailType).toList());
         SysMailTask reminder = inserted.get(2);
         assertEquals(MailSourceType.BUSINESS_NOTIFICATION.getCode(), reminder.getSourceType());
@@ -199,6 +209,8 @@ class MailEnqueueServiceTest
         assertEquals("意见整改单", inserted.get(4).getBusinessName());
         assertTrue(inserted.get(4).getSubject().contains("RCA-001"));
         assertTrue(inserted.get(4).getBodyHtml().contains("执行人张三已完成第2条纠正措施"));
+        assertEquals("见证通知管理", inserted.get(5).getBusinessName());
+        assertTrue(inserted.get(5).getSubject().contains("JZTZ-001"));
     }
 
     @Test

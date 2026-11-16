@@ -49,7 +49,10 @@ public enum MailType
             false, "RCA_ANALYSIS_FILL_COMPLETED"),
     /** 执行人本人保存使单条纠正措施变为已完成；每次再次完成独立通知当前节点办理人。 */
     RCA_MEASURE_FILL_COMPLETED(15, "意见整改单纠正措施完成通知", Group.NOTICE, "意见整改单 执行人完成单条纠正措施时，通知当前节点办理人",
-            false, "RCA_MEASURE_FILL_COMPLETED");
+            false, "RCA_MEASURE_FILL_COMPLETED"),
+    /** 见证通知工区填写节点逾期后，只读通知监造协议台账负责人 A。 */
+    WITNESS_NOTICE_AREA_OVERDUE(16, "见证通知工区逾期", Group.REMINDER, "见证通知工区填写节点进入逾期阶段时，通知负责人A",
+            false, SysNotificationRuleCode.WITNESS_NOTICE_AREA_OVERDUE.name());
 
     private final int code;
 
