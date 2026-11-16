@@ -8,6 +8,33 @@ import org.junit.jupiter.api.Test;
 
 class SupplierNuclearWordRowsTest
 {
+    @Test void lastPartyNameStopsAtItsOwnCellInsteadOfIncludingTheFollowingPlanBody()
+    {
+        JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("符号说明 A:供方 B:监造 C:总包 D:业主", "质保等级:QR3"),
+                List.of("零部件名称", "冷却器"))), true).getJSONObject("data");
+        assertEquals("业主", data.getString("participantD"));
+    }
+
+    @Test void supplierCoverReadsTenColumnSignaturesByLabelsAndKeepsDatesOutOfNames()
+    {
+        JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("质量计划编号 Quality Plan No.", "Q0.934.2071"),
+                List.of("冷却器制造质量控制计划（阳江备件）"),
+                List.of("A", "编写人", "2026/11/03", "审核人", "2026/11/03", "批准人", "2026/11/03", "", "", "新编"),
+                List.of("版本 Rev", "编写 Drafted by", "日期 Date", "审核 Review by", "日期 Date", "批准 Approved by", "日期 Date", "上发会签", "日期 Date", "修改说明 Modification"),
+                List.of("注 释： “ 1 ”－供方公司 “ 2 ”－监造单位 “ 3 ”－业主"))), false).getJSONObject("data");
+        assertEquals("编写人", data.getString("draftedBy"));
+        assertEquals("审核人", data.getString("reviewedBy"));
+        assertEquals("2026-11-03", data.getString("coverDate"));
+        assertEquals("2026-11-03", data.getString("draftedDate"));
+        assertEquals("2026-11-03", data.getString("approvedDate"));
+        assertEquals("新编", data.getString("modificationObservation"));
+        assertEquals("Q0.934.2071", data.getString("internalFileNo"));
+        assertEquals("冷却器制造质量控制计划（阳江备件）", data.getString("planTitle"));
+        assertEquals("监造单位", data.getString("participant2"));
+    }
+
     @Test void cgnFourPartiesKeepOperatorWitnessesRecordAndRemarkInTheirOwnColumns()
     {
         List<List<String>> table = List.of(List.of("序号", "工序描述"),

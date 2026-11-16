@@ -21,15 +21,33 @@ public final class SupplierNuclearWordRows
         for (List<List<String>> table : tables)
         {
             String all = table.stream().flatMap(List::stream).collect(java.util.stream.Collectors.joining("\n"));
-            if (all.contains("符号说明") || all.contains("注释"))
+            String compact = all.replaceAll("\\s", "");
+            if (compact.contains("符号说明") || compact.contains("注释"))
             {
-                var matcher = Pattern.compile("[“\"‘']?([1-4A-D])[”\"’']?\\s*[－—:：]\\s*(.*?)(?=[“\"‘']?[1-4A-D][”\"’']?\\s*[－—:：]|$)", Pattern.DOTALL).matcher(all);
-                while (matcher.find())
+                Pattern party = Pattern.compile("[“\"‘']?\\s*([1-4A-D])\\s*[”\"’']?\\s*[-－—:：]\\s*(.*?)(?=[“\"‘']?\\s*[1-4A-D]\\s*[”\"’']?\\s*[-－—:：]|$)", Pattern.DOTALL);
+                for (List<String> cells : table) for (String cell : cells)
                 {
-                    String name = matcher.group(2).trim();
-                    if (!name.isEmpty()) data.put("participant" + matcher.group(1), name.length() > 500 ? name.substring(0, 500) : name);
+                    var matcher = party.matcher(cell);
+                    while (matcher.find())
+                    {
+                        String name = matcher.group(2).trim();
+                        if (!name.isEmpty()) data.put("participant" + matcher.group(1), name.length() > 500 ? name.substring(0, 500) : name);
+                    }
                 }
             }
+            if (!cnnc && compact.contains("质量计划编号"))
+                for (List<String> cells : table)
+                {
+                    for (int j = 0; j + 1 < cells.size(); j++)
+                        if (get(cells, j).replaceAll("\\s", "").startsWith("质量计划编号"))
+                        {
+                            String no = get(cells, j + 1).replaceAll("\\s", "");
+                            if (!no.isEmpty()) { data.put("qualityPlanNo", no); data.put("internalFileNo", no); }
+                        }
+                    List<String> nonempty = cells.stream().filter(value -> value != null && !value.isBlank()).toList();
+                    if (nonempty.size() == 1 && nonempty.get(0).contains("计划") && !nonempty.get(0).contains("说明"))
+                        data.put("planTitle", nonempty.get(0));
+                }
             for (int i = 1; i < table.size(); i++)
             {
                 String labels = String.join("", table.get(i));
@@ -54,20 +72,26 @@ public final class SupplierNuclearWordRows
                     }
                     continue;
                 }
-                if (!cnnc && latest.size() >= 8)
-                {
-                    data.put("coverRev", get(latest, 0)); data.put("coverDate", get(latest, 1));
-                    data.put("state", get(latest, 2)); data.put("modificationObservation", get(latest, 7));
-                    if (i + 1 < table.size()) data.put("projectName", String.join("", table.get(i + 1)));
-                }
+                if (latest.size() >= 8) data.put("coverRev", get(latest, 0));
+                if (latest.size() == 8 && i + 1 < table.size()) data.put("projectName", String.join("", table.get(i + 1)));
+                String precedingSignature = null;
                 for (int j = 0; j < table.get(i).size(); j++)
                 {
                     String label = get(table.get(i), j).toLowerCase(java.util.Locale.ROOT);
                     String key = label.contains("drafted") || label.contains("编写") ? "draftedBy"
                         : label.contains("checked") || label.contains("校核") ? "checkedBy"
-                        : label.contains("reviewed") || label.contains("审核") ? "reviewedBy"
+                        : label.contains("review") || label.contains("审核") ? "reviewedBy"
                         : label.contains("approved") || label.contains("批准") ? "approvedBy" : null;
-                    if (key != null) data.put(key, get(latest, j));
+                    if (key != null) { data.put(key, get(latest, j)); precedingSignature = key; }
+                    else if (label.contains("date") || label.contains("日期"))
+                    {
+                        String date = date(get(latest, j));
+                        if (precedingSignature != null) data.put(precedingSignature.replace("By", "Date"), date);
+                        if (!data.containsKey("coverDate") && !date.isEmpty()) data.put("coverDate", date);
+                        precedingSignature = null;
+                    }
+                    else if (label.contains("modification") || label.contains("修改")) data.put("modificationObservation", get(latest, j));
+                    else if (label.contains("state") || label.contains("状态")) data.put("state", get(latest, j));
                 }
             }
             if (!cnnc && all.contains("DOC.NO"))
@@ -144,5 +168,13 @@ public final class SupplierNuclearWordRows
     private static String get(List<String> cells, int index)
     {
         return index >= cells.size() || cells.get(index) == null ? "" : cells.get(index).trim();
+    }
+
+    private static String date(String value)
+    {
+        var matcher = Pattern.compile("(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?").matcher(value.replaceAll("\\s", ""));
+        if (!matcher.matches()) return "";
+        try { return java.time.LocalDate.of(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), Integer.parseInt(matcher.group(3))).toString(); }
+        catch (java.time.DateTimeException exception) { return ""; }
     }
 }

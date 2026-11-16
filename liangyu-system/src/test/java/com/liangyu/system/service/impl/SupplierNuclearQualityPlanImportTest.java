@@ -34,6 +34,20 @@ class SupplierNuclearQualityPlanImportTest
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Files.readAllBytes(file));
                 boolean cnnc = file.toString().contains("中核");
                 JSONObject result = cnnc ? service.importCnncProcessRows(input) : service.importCgnProcessRows(input);
+                if (file.getFileName().toString().contains("阳江"))
+                {
+                    JSONObject data = result.getJSONObject("data");
+                    assertEquals("2026-11-03", data.getString("coverDate"));
+                    assertEquals("Q0.934.2071", data.getString("internalFileNo"));
+                    assertTrue(data.getString("planTitle").contains("阳江"));
+                    assertFalse(data.getString("participant2").isBlank());
+                }
+                if (cnnc)
+                {
+                    JSONObject data = result.getJSONObject("data");
+                    assertEquals("中核国电漳州能源有限公司(ZGZEC)", data.getString("participantD"));
+                    assertEquals(2, data.getJSONArray("externalSignatureRows").size());
+                }
                 boolean coverOnly = file.getFileName().toString().contains("封面");
                 assertEquals(coverOnly, result.getBooleanValue("coverOnly"), file.toString());
                 if (coverOnly || cnnc)
