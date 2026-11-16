@@ -7,6 +7,10 @@ import java.util.List;
 /** 核电质量计划业务表的数据访问接口。 */
 public interface SfNuclearQualityPlanMapper
 {
+    /** ponytail: 供方低频登记共用事务锁；并发量增长时改为业务键锁。 */
+    @org.apache.ibatis.annotations.Select("select pg_advisory_xact_lock(731221992)")
+    @org.apache.ibatis.annotations.ResultType(Object.class)
+    void lockSupplierImport();
     int countSupplierPlanReferences(Long planId);
     java.util.List<java.util.Map<String, String>> selectSupplierJobOptions(
         @org.apache.ibatis.annotations.Param("keyword") String keyword,

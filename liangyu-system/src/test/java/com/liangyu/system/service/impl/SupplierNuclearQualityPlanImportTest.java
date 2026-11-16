@@ -28,7 +28,7 @@ class SupplierNuclearQualityPlanImportTest
         int count = 0;
         try (var files = Files.walk(Path.of(directory)))
         {
-            for (Path file : files.filter(path -> path.toString().endsWith(".docx")).toList())
+            for (Path file : files.filter(path -> path.toString().endsWith(".docx") && !path.getFileName().toString().startsWith("~$")).toList())
             {
                 MockMultipartFile input = new MockMultipartFile("file", file.getFileName().toString(),
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Files.readAllBytes(file));
@@ -54,6 +54,22 @@ class SupplierNuclearQualityPlanImportTest
                     com.liangyu.system.utils.NuclearQualityPlanCoverWord.validate(com.liangyu.system.utils.SupplierNuclearWordSource.clean(Files.readAllBytes(file)), cnnc);
                 if (!coverOnly)
                 {
+                    JSONObject preview = service.previewSupplierWord(input);
+                    assertEquals(cnnc ? 1 : 0, preview.getIntValue("templateType"));
+                    if (file.getFileName().toString().startsWith("FYY31890"))
+                    {
+                        assertEquals(25, preview.getIntValue("total"));
+                        assertEquals("漳州核电厂", preview.getJSONObject("data").getString("projectName"));
+                    }
+                    if (file.getFileName().toString().contains("20250523"))
+                    {
+                        assertEquals(20, preview.getIntValue("total"));
+                        assertEquals("励磁系统", preview.getJSONObject("data").getString("process"));
+                        assertEquals("A", preview.getJSONObject("data").getString("coverRev"));
+                        assertEquals("Q0.934.1871", preview.getJSONObject("data").getString("qualityPlanNo"));
+                    }
+                    assertTrue(preview.getJSONArray(cnnc ? "qualityRows" : "processRows").stream()
+                        .noneMatch(value -> "section".equals(((JSONObject) value).getString("rowType"))));
                     assertFalse(result.getJSONArray(cnnc ? "qualityRows" : "processRows").isEmpty(), file.toString());
                     assertEquals(cnnc || file.toString().contains("阳江") ? "4" : "3",
                             result.getJSONObject("data").getString("participantCount"), file.toString());

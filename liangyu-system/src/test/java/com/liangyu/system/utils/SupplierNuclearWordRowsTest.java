@@ -8,6 +8,26 @@ import org.junit.jupiter.api.Test;
 
 class SupplierNuclearWordRowsTest
 {
+    @Test void rejectsActiveFieldsAndBinaryMacros() throws Exception
+    {
+        assertThrows(com.liangyu.common.exception.ServiceException.class, () -> SupplierNuclearWordSource.validateFields("DDEAUTO external"));
+        assertThrows(com.liangyu.common.exception.ServiceException.class, () -> SupplierNuclearWordSource.validateFields("HYPERLINK https://example.com"));
+        assertDoesNotThrow(() -> SupplierNuclearWordSource.validateFields("PAGE"));
+        try (var filesystem = new org.apache.poi.poifs.filesystem.POIFSFileSystem(); var output = new java.io.ByteArrayOutputStream())
+        {
+            filesystem.getRoot().createDirectory("Macros"); filesystem.writeFilesystem(output);
+            assertThrows(com.liangyu.common.exception.ServiceException.class, () -> SupplierNuclearWordSource.validateLegacy(output.toByteArray()));
+        }
+    }
+
+    @Test void ignoresSectionsAndPreservesRepeatedNumbersAndRejectsTruncatedRows()
+    {
+        List<String> row = List.of("1", "检查", "DOC", "A", "", "W", "W", "W", "", "", "", "记录", "备注");
+        JSONObject parsed = SupplierNuclearWordRows.read(List.of(List.of(List.of("序号", "工序描述"), List.of("一、准备"), row, List.of("二、生产"), row)), false);
+        assertEquals(2, parsed.getIntValue("total"));
+        assertEquals("1", parsed.getJSONArray("processRows").getJSONObject(1).getString("no"));
+        assertThrows(com.liangyu.common.exception.ServiceException.class, () -> SupplierNuclearWordRows.read(List.of(List.of(List.of("序号", "工序描述"), List.of("1", "检查"))), false));
+    }
     @Test void lastPartyNameStopsAtItsOwnCellInsteadOfIncludingTheFollowingPlanBody()
     {
         JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(

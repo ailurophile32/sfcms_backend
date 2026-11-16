@@ -1491,7 +1491,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
-    private JSONObject importSupplierWord(MultipartFile file, boolean cnnc)
+    /** 列表导入依据正文表头识别模板，不依赖文件名。 */
+    public JSONObject previewSupplierWord(MultipartFile file)
+    {
+        if (!SupplierBusinessScope.supplier()) throw new ServiceException("仅供方入口支持该导入");
+        validateCgnImportFile(file);
+        if (file.getSize() > 10L * 1024 * 1024) throw new ServiceException("Word文件不能超过10MB");
+        return importSupplierWord(file, null);
+    }
+
+    private JSONObject importSupplierWord(MultipartFile file, Boolean cnnc)
     {
         try
         {
@@ -1501,8 +1510,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 byte[] cleaned = com.liangyu.system.utils.SupplierNuclearWordSource.clean(original);
                 file = new com.liangyu.system.utils.SupplierNuclearWordSource.File(file, cleaned);
             }
+            else if (FileMagic.valueOf(original) == FileMagic.OLE2)
+                com.liangyu.system.utils.SupplierNuclearWordSource.validateLegacy(original);
             List<List<List<String>>> tables = readWordTables(file);
+            if (tables.size() > 100) throw new ServiceException("Word表格不能超过100张");
+            if (cnnc == null)
+            {
+                boolean hasCnnc = tables.stream().flatMap(List::stream).anyMatch(row -> String.join("", row).contains("工序名称") && String.join("", row).contains("序号"));
+                boolean hasCgn = tables.stream().flatMap(List::stream).anyMatch(row -> String.join("", row).contains("工序描述") && String.join("", row).contains("序号"));
+                if (hasCnnc == hasCgn) throw new ServiceException("未识别到唯一的中核或广核工序表，请上传完整质量计划，独立封面暂不支持导入");
+                cnnc = hasCnnc;
+            }
             JSONObject result = com.liangyu.system.utils.SupplierNuclearWordRows.read(tables, cnnc);
+            if (result.getIntValue("total") > 5000) throw new ServiceException("Word工序不能超过5000条");
             JSONObject data = result.getJSONObject("data");
             for (List<List<String>> table : tables)
             {
@@ -2004,6 +2024,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void ensurePlanUnique(SfNuclearQualityPlan plan)
     {
+        // ponytail: 供方写入共用事务锁；导入吞吐量需要提升时再改为按业务键加锁。
+        if (SupplierBusinessScope.supplier()) planMapper.lockSupplierImport();
         if (plan.getVersionRootId() != null)
         {
             // 升版链身份继续受保护，草稿可暂时清空业务版本；有值时仍检查长度和系列内唯一性。
@@ -2373,6 +2395,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         List<List<List<String>>> tables = new ArrayList<>();
         try (InputStream inputStream = file.getInputStream(); HWPFDocument document = new HWPFDocument(inputStream))
         {
+            if (SupplierBusinessScope.supplier())
+            {
+                var fields = java.util.regex.Pattern.compile("\\u0013([^\\u0014\\u0015]*)").matcher(document.getRange().text());
+                while (fields.find()) com.liangyu.system.utils.SupplierNuclearWordSource.validateFields(fields.group(1));
+            }
             Range range = document.getRange();
             TableIterator iterator = new TableIterator(range);
             while (iterator.hasNext())

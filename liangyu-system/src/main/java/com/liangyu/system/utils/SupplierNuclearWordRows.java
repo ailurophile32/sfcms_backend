@@ -22,6 +22,24 @@ public final class SupplierNuclearWordRows
         {
             String all = table.stream().flatMap(List::stream).collect(java.util.stream.Collectors.joining("\n"));
             String compact = all.replaceAll("\\s", "");
+            for (List<String> cells : table)
+            {
+                for (int j = 0; j < cells.size(); j++)
+                {
+                    String label = get(cells, j).replaceAll("\\s", "");
+                    if (!cnnc && (label.startsWith("产品名称") || label.startsWith("部件名称")))
+                        data.put("process", get(cells, j + 1));
+                    if (!cnnc && label.startsWith("工作号")) data.put("jobNo", get(cells, j + 1));
+                    if (!cnnc && label.startsWith("质保等级"))
+                    {
+                        String grade = get(cells, j).replaceFirst("(?is)^.*?(?:QA\\s*level|[:：])\\s*", "").trim();
+                        if (!grade.equals(get(cells, j))) data.put("qaGrade", grade);
+                        else data.put("qaGrade", get(cells, j + 1));
+                    }
+                }
+                if (cnnc && String.join("", cells).contains("质量计划编号") && String.join("", cells).contains("核安全等级"))
+                    data.put("projectName", get(cells, 0));
+            }
             if (compact.contains("符号说明") || compact.contains("注释"))
             {
                 Pattern party = Pattern.compile("[“\"‘']?\\s*([1-4A-D])\\s*[”\"’']?\\s*[-－—:：]\\s*(.*?)(?=[“\"‘']?\\s*[1-4A-D]\\s*[”\"’']?\\s*[-－—:：]|$)", Pattern.DOTALL);
@@ -119,13 +137,12 @@ public final class SupplierNuclearWordRows
                     List<String> cells = table.get(i);
                     if (cells.size() == 1 && get(cells, 0).matches("[一二三四五六七八九十]+[、．.].*"))
                     {
-                        JSONObject section = new JSONObject(); section.put("no", get(cells, 0));
-                        section.put("rowType", "section"); rows.add(section); continue;
+                        continue;
                     }
-                    if (cells.size() < 9 || !get(cells, 0).matches("[0-9]+(?:[.．-][0-9]+)*")) continue;
+                    if (!get(cells, 0).matches("[0-9]+(?:[.．-][0-9]+)*")) continue;
                     int count = (cells.size() - 7) / 2;
                     if (count < 2 || count > 4 || cells.size() != 7 + count * 2)
-                        throw new ServiceException("供方质量计划参与方列无法识别，请使用2至4方的Word表格模板");
+                        throw new ServiceException("第" + (tables.indexOf(table) + 1) + "张表第" + (i + 1) + "行参与方列无法识别，请使用2至4方的Word表格模板");
                     if (participants != 0 && participants != count) throw new ServiceException("同一计划的参与方列数量不一致");
                     participants = count;
                     JSONObject row = new JSONObject();
@@ -144,6 +161,7 @@ public final class SupplierNuclearWordRows
                     row.put("recordNo", get(cells, 5 + count * 2));
                     row.put(cnnc ? "remark" : "annotation", get(cells, 6 + count * 2));
                     rows.add(row);
+                    if (rows.size() > 5000) throw new ServiceException("每份Word工序不能超过5000条");
                 }
             }
             if (cnnc && all.contains("更改内容") && all.contains("更改时间"))

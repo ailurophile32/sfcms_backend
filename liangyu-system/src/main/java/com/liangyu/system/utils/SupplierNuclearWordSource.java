@@ -37,6 +37,17 @@ public final class SupplierNuclearWordSource
                 String name = entry.getName();
                 if (entries.containsKey(name) || name.contains("../") || name.startsWith("/")) throw new ServiceException("Word内部路径不合法");
                 byte[] bytes = LimitedStreams.limit(zip, 50L * 1024 * 1024 - total).readAllBytes(); total += bytes.length;
+                if (name.startsWith("word/") && name.endsWith(".xml"))
+                {
+                    var xml = SafeDocumentXml.parse(bytes);
+                    var instructions = xml.getElementsByTagNameNS("*", "instrText");
+                    StringBuilder fields = new StringBuilder();
+                    for (int i = 0; i < instructions.getLength(); i++) fields.append(instructions.item(i).getTextContent());
+                    validateFields(fields.toString());
+                    var simple = xml.getElementsByTagNameNS("*", "fldSimple");
+                    for (int i = 0; i < simple.getLength(); i++)
+                        validateFields(((org.w3c.dom.Element) simple.item(i)).getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "instr"));
+                }
                 if (name.toLowerCase(Locale.ROOT).endsWith(".rels"))
                 {
                     var xml = SafeDocumentXml.parse(bytes);
@@ -74,6 +85,33 @@ public final class SupplierNuclearWordSource
             }
         }
         byte[] cleaned = output.toByteArray(); NuclearQualityPlanCoverWord.validateSource(cleaned); return cleaned;
+    }
+
+    /** 旧二进制Word同样拒绝宏、加密及带外部读取能力的域。 */
+    public static void validateLegacy(byte[] source) throws Exception
+    {
+        try (var filesystem = new org.apache.poi.poifs.filesystem.POIFSFileSystem(new ByteArrayInputStream(source)))
+        {
+            validateDirectory(filesystem.getRoot());
+        }
+    }
+
+    private static void validateDirectory(org.apache.poi.poifs.filesystem.DirectoryEntry directory)
+    {
+        for (var entry : directory)
+        {
+            String name = entry.getName().toLowerCase(Locale.ROOT);
+            if (name.contains("vba") || name.contains("macro") || name.equals("encryptioninfo") || name.equals("encryptedpackage"))
+                throw new ServiceException("Word包含宏或加密内容，请移除后重新导入");
+            if (entry instanceof org.apache.poi.poifs.filesystem.DirectoryEntry child) validateDirectory(child);
+        }
+    }
+
+    public static void validateFields(String fields)
+    {
+        if (fields.matches("(?is).*\\b(?:DDE(?:AUTO)?|INCLUDETEXT|INCLUDEPICTURE|LINK)\\b.*")
+                || fields.matches("(?is).*\\bHYPERLINK\\b.*(?:https?:|file:|ftp:|\\\\\\\\).*"))
+            throw new ServiceException("Word包含外部链接或活动域，请移除后重新导入");
     }
 
     private static byte[] serialize(org.w3c.dom.Document xml) throws Exception
