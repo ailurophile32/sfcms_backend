@@ -38,6 +38,9 @@ public class WorkflowPostOption
     /** 分组当前可办理人员，仅人员预览接口填充。 */
     private List<WorkflowPostUser> users;
 
+    /** 分组下正常但未激活的用户明细，仅用于配置页快捷激活。 */
+    private List<WorkflowPostUser> inactiveUsers;
+
     /** 分组下正常但未激活的用户数；流程只取已激活用户，仅人员预览接口填充。 */
     private Integer inactiveUserCount;
 
