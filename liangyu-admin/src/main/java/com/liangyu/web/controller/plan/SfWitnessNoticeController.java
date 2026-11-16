@@ -495,8 +495,9 @@ public class SfWitnessNoticeController extends BaseController
     private boolean hasDraftMenuPermission()
     {
         return permissionService.hasAnyPermi(
+                com.liangyu.system.utils.SupplierBusinessScope.permission(
                 "planManagement:witnessNotice:add,planManagement:witnessNotice:copy,"
-                        + "planManagement:witnessNotice:edit");
+                        + "planManagement:witnessNotice:edit"));
     }
 
     /** 首节点无办理人提交兜底只认新增/编辑菜单权限，复制权限不能替代提交权限。 */

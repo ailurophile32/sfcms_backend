@@ -358,9 +358,9 @@ class SfWitnessNoticeInternalPlanStateTest
         SfWitnessNotice allowed = service.prepareDocumentNotice(screen, "tester", 7L, true);
         org.junit.jupiter.api.Assertions.assertEquals("SCREEN-JOB", allowed.getJobNo());
         org.junit.jupiter.api.Assertions.assertEquals(1, allowed.getProductType());
-        org.junit.jupiter.api.Assertions.assertEquals(1, allowed.getCategoryType());
+        org.junit.jupiter.api.Assertions.assertEquals(0, allowed.getCategoryType());
         org.junit.jupiter.api.Assertions.assertEquals(1, allowed.getIsNuclear());
-        org.junit.jupiter.api.Assertions.assertEquals(1, allowed.getSupplierWitness());
+        org.junit.jupiter.api.Assertions.assertEquals(0, allowed.getSupplierWitness());
         org.junit.jupiter.api.Assertions.assertTrue(allowed.getFormJson().contains("未保存地点"));
         SfWitnessNotice denied = service.prepareDocumentNotice(screen, "tester", 7L, false);
         org.junit.jupiter.api.Assertions.assertEquals("STORED-JOB", denied.getJobNo());

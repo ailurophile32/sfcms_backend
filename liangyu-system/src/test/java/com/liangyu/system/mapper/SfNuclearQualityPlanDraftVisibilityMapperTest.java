@@ -48,7 +48,7 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
             com.liangyu.system.utils.NuclearRevisionH2Support.install(session.getConnection());
             setup.execute("""
                     create table sf_nuclear_quality_plan (
-                      plan_id bigint primary key, version_root_id bigint, previous_plan_id bigint,
+                      plan_id bigint primary key, plan_scope smallint default 0, version_root_id bigint, previous_plan_id bigint,
                       next_plan_id bigint, template_type int, product_type varchar(100),
                       project_name varchar(200), plan_title varchar(200), plan_no varchar(100),
                       subject varchar(200), revision varchar(100), status int, stage int,
@@ -81,10 +81,14 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
                     """);
 
             SfNuclearQualityPlanMapper mapper = session.getMapper(SfNuclearQualityPlanMapper.class);
+            setup.execute("insert into sf_nuclear_quality_plan (plan_id, plan_scope, template_type, status, stage, del_flag) values (4, 1, 0, 3, 6, '0')");
             SfNuclearQualityPlan query = new SfNuclearQualityPlan();
             query.getParams().put("currentUserId", 1L);
             assertEquals(List.of(1L, 3L), mapper.selectNuclearQualityPlanList(query).stream()
                     .map(SfNuclearQualityPlan::getPlanId).sorted().toList());
+            query.setPlanScope(1);
+            assertEquals(List.of(4L), mapper.selectNuclearQualityPlanList(query).stream().map(SfNuclearQualityPlan::getPlanId).toList());
+            query.setPlanScope(0);
 
             query.setStatus(0);
             assertEquals(List.of(1L), mapper.selectNuclearQualityPlanList(query).stream()

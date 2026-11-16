@@ -63,6 +63,20 @@ class SupplierNuclearQualityPlanServiceTest
         verifyNoInteractions(workflows);
     }
 
+    @Test void factoryEntrypointCannotReadCopyOrUpgradeSupplierPlan()
+    {
+        var request = new MockHttpServletRequest(); request.setServletPath("/planManagement/nuclearQualityPlan");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        SfNuclearQualityPlan existing = plan(); existing.setPlanId(9L); existing.setPlanScope(1);
+        when(mapper.selectNuclearQualityPlanById(9L)).thenReturn(existing);
+        assertThrows(ServiceException.class, () -> service.selectNuclearQualityPlanById(9L, 1L, "operator"));
+        assertThrows(ServiceException.class, () -> service.selectVersionHistory(9L, 1L));
+        assertThrows(ServiceException.class, () -> service.copyNuclearQualityPlan(9L, "operator", 1L));
+        assertThrows(ServiceException.class, () -> service.prepareNuclearQualityPlanUpgrade(9L, "operator", 1L));
+        verifyNoInteractions(workflows);
+        verify(mapper, never()).insertNuclearQualityPlan(any());
+    }
+
     private SfNuclearQualityPlan plan()
     {
         SfNuclearQualityPlan plan = new SfNuclearQualityPlan();

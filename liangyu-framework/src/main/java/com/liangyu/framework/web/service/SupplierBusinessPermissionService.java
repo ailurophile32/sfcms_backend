@@ -18,18 +18,18 @@ public class SupplierBusinessPermissionService
     public boolean hasWorkflowViewPermission(Integer form)
     {
         if (!SupplierBusinessScope.supplier()) return workflow.hasWorkflowViewPermission(form);
-        return Integer.valueOf(4).equals(form) && (workflow.hasWorkflowViewPermission(8) || workflow.hasWorkflowViewPermission(4));
+        return Integer.valueOf(4).equals(form) && workflow.hasWorkflowViewPermission(8);
     }
 
     public boolean hasWorkflowActionPermission(Integer form)
     {
         if (!SupplierBusinessScope.supplier()) return workflow.hasWorkflowActionPermission(form);
-        return Integer.valueOf(4).equals(form) && (workflow.hasWorkflowActionPermission(8) || workflow.hasWorkflowActionPermission(4));
+        return Integer.valueOf(4).equals(form) && workflow.hasWorkflowActionPermission(8);
     }
 
     public boolean hasWorkflowTerminatePermission(Integer form)
     {
         if (!SupplierBusinessScope.supplier()) return workflow.hasWorkflowTerminatePermission(form);
-        return Integer.valueOf(4).equals(form) && (workflow.hasWorkflowTerminatePermission(8) || workflow.hasWorkflowTerminatePermission(4));
+        return Integer.valueOf(4).equals(form) && workflow.hasWorkflowTerminatePermission(8);
     }
 }

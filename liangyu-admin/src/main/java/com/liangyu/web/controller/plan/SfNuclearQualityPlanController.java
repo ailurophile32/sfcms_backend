@@ -341,7 +341,8 @@ public class SfNuclearQualityPlanController extends BaseController
     private boolean hasDraftSubmitPermission()
     {
         return permissionService.hasAnyPermi(
-                "planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:edit");
+                com.liangyu.system.utils.SupplierBusinessScope.permission(
+                "planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:edit"));
     }
 
     /** 返回流程封面操作人展示快照，优先使用员工名，缺失时回退工号。 */

@@ -120,6 +120,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         else
         {
+            requireInternalSourceEntry();
             if (incoming.getInternalPlanId() == null || incoming.getSupplierPlanId() != null)
                 throw new ServiceException("请先选择有效来源见证计划");
             SfInternalWitnessPlan source = witnessNoticeMapper.selectInternalWitnessPlanById(incoming.getInternalPlanId());
@@ -460,6 +461,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 单张入口只做批次分流，完整成员始终由数据库查询，不能由客户端缩减。 */
     private boolean sourceIsBatch(Long planId)
     {
+        requireInternalSourceEntry();
         if (WitnessNoticeBatchContext.active()) return false;
         SfInternalWitnessPlan plan = internalBatchMapper.selectInternalWitnessPlanById(planId);
         return plan != null && plan.getBatchId() != null;
@@ -473,6 +475,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 所有批次事务先按计划ID锁定来源，再按通知ID锁定通知，避免不同入口反向抢锁。 */
     private List<SfInternalWitnessPlan> batchSourcePlans(Long planId, boolean lock)
     {
+        requireInternalSourceEntry();
         if (lock)
         {
             List<SfInternalWitnessPlan> plans = internalBatchMapper.selectSourceBatchPlansForUpdate(planId);
@@ -1659,8 +1662,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public List<SfWitnessNoticeCandidatePlan> selectCandidateWitnessPlanList(SfWitnessNoticeCandidatePlan plan)
     {
         normalizeCandidate(plan);
-        if (plan != null) plan.setSourceType(SupplierBusinessScope.scope());
         SfWitnessNoticeCandidatePlan query = plan == null ? new SfWitnessNoticeCandidatePlan() : plan;
+        query.setSourceType(SupplierBusinessScope.scope());
         if (query.getSourceType() != null && SfWitnessNoticePlanSourceType.fromCode(query.getSourceType()) == null)
         {
             throw badRequest("来源类型仅支持0（厂内）或1（供方）");
@@ -2898,7 +2901,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     private SfInternalWitnessPlan requireLockedInternalPlan(Long planId)
     {
-        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方通知不能关联厂内计划");
+        requireInternalSourceEntry();
         if (planId == null)
         {
             throw new ServiceException("请选择厂内见证计划");
@@ -3068,6 +3071,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     }
 
     /** 通知草稿先按数据库默认口径初始化，客户出席节点办理后再按“参与/放弃”覆盖。 */
+    private void requireInternalSourceEntry()
+    {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方通知不能关联厂内计划");
+    }
+
     private Integer defaultCustomerWitness()
     {
         return SfWitnessNoticeYesNo.YES.getCode();

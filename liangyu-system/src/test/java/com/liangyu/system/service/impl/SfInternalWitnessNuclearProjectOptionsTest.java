@@ -87,7 +87,7 @@ class SfInternalWitnessNuclearProjectOptionsTest
         {
             statement.execute("""
                     create table sf_nuclear_quality_plan (
-                      plan_id bigint primary key, project_name varchar(200), product_type varchar(100),
+                      plan_id bigint primary key, plan_scope smallint default 0, project_name varchar(200), product_type varchar(100),
                       plan_no varchar(100), revision varchar(50), form_json varchar, plan_title varchar,
                       status int, next_plan_id bigint, del_flag varchar(20));
                     insert into sf_nuclear_quality_plan (plan_id,project_name,plan_no,status,next_plan_id,del_flag) values
@@ -96,6 +96,8 @@ class SfInternalWitnessNuclearProjectOptionsTest
                       (5,'审批项目','Q5',2,null,'0'), (6,'删除项目','Q6',3,null,'6'),
                       (7,'','Q7',3,null,'0'), (8,'   ','Q8',3,null,'0'),
                       (9,'Alpha','Q9',3,null,'0'), (10,'alpha','Q10',3,null,'0');
+                    insert into sf_nuclear_quality_plan (plan_id,plan_scope,project_name,plan_no,status,del_flag)
+                      values (11,1,'供方项目不可进入厂内候选','SUP-1',3,'0');
                     """);
         }
         return connection;

@@ -1476,6 +1476,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (BusinessFormKey.isWitnessNotice(formKey) && node.containsKey("witnessAlternateUserIds"))
         {
             List<Long> ids = node.getJSONArray("witnessAlternateUserIds").toJavaList(Long.class);
+            if (BusinessFormKey.SUPPLIER_WITNESS_NOTICE.code().equals(formKey) && ids.isEmpty())
+                throw new ServiceException("请配置供方客户出席节点的预设办理人员；供方不读取监造协议负责人");
             if (ids.stream().anyMatch(id -> id == null || id <= 0) || new LinkedHashSet<>(ids).size() != ids.size())
                 throw new ServiceException("客户出席节点预设人员ID无效或重复");
             validateUserIds(ids, "客户出席节点预设人员不存在或已停用，请重新选择");
