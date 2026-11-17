@@ -150,66 +150,43 @@ WHERE factory_job_no_capacity = ?
 
 ### Scenario: Nuclear Quality Plan Draft Owner Visibility
 
-#### 1. Scope / Trigger
+#### 1. 适用范围与身份
 
-- Applies to nuclear quality plan list, current-view export, detail-derived reads, submit preview, and copy preparation.
-- A row with `status = 0` is a draft and is visible only when `create_by` equals the authenticated username. Roles, including administrators, do not bypass this rule.
+- 核电质量计划列表、当前视图导出、详情及子资源、提交预览和复制准备共用草稿归属边界。
+- `status = 0` 只允许创建人读取，包括退回首节点且展示为“待重新分发”的记录；管理员没有例外。
+- 当前 Controller 使用 `selectNuclearQualityPlanList(plan, currentUserId)`，Service 覆盖可信用户 ID 并删除客户端用户名上下文；兼容用户名调用时反向覆盖用户名并删除用户 ID 上下文。身份必须来自服务端登录会话。
+- 创建人优先按稳定 `create_user_id` 判断；用户名重载保留既有 `create_by` 比较。归属缺失或不匹配时拒绝暴露草稿。
 
-#### 2. Signatures
+#### 2. 厂内台账的最新可见版本
 
-- `selectNuclearQualityPlanList(plan, currentUsername)` must receive the username from the authenticated server context.
-- `selectNuclearQualityPlanById(planId, userId, currentUsername)` must reject a non-owner draft after loading it.
-- `previewNuclearQualityPlanSubmit(planId, userId, hasDraftSubmitPermission, currentUsername)` must apply the same draft visibility assertion before reading workflow preview data.
-- `exportCurrentView(response, request, currentUsername)` must reuse the protected list query.
-- Mapper predicate: `AND (p.status != 0 OR p.create_by = #{params.currentUsername})`.
+- `plan_scope = 0` 每个账号对同一系列最多显示一行。系列为 `coalesce(version_root_id, plan_id)`，版本新旧沿用现有历史查询的 `plan_id` 顺序。
+- 先排除已删除记录与他人草稿，再选择系列内最新可见版本，最后应用业务筛选、排序、分页及导出所选 ID。筛选不匹配不得再翻出旧版。
+- 创建人看到自己的升版草稿 B，其他人看到最近非草稿版 A；B 离开 `status = 0` 后所有原有查询权限账号看到 B，退回首节点后其他账号重新看到 A。
+- 无历史版本的新草稿仍仅创建人可见。不同创建人连续升版按当前最新草稿归属选择，不固定使用首版创建人。
+- 返回所选版本真实 ID、正文、版次、状态和历史标记，不把旧版伪装成最新版。旧版升版/编辑资格及下游候选来源规则不变。
+- 供方 `plan_scope = 1` 保留原有链尾查询规则，不套用厂内回退展示。
+- 列表、原生 COUNT 和当前视图导出复用 [Mapper 查询主体](../../../liangyu-system/src/main/resources/mapper/system/SfNuclearQualityPlanMapper.xml)；不得在前端或分页后补旧版。使用同系列更晚可见版本的 `NOT EXISTS` 条件，版本判断不包含用户业务筛选或所选 ID。
 
-#### 3. Contracts
+#### 3. 读取、导出及兼容性
 
-- The controller supplies `getUsername()`; request parameters must never select the effective username.
-- The service overwrites `params.currentUsername` before invoking the Mapper, preventing caller spoofing.
-- Non-draft visibility, pagination, status filtering, and version rules remain unchanged.
-- An already-authorized workflow action may return its transition result without re-running draft-read authorization after it moves the record back to the first node; fresh read requests remain protected.
-- No database schema or stored-data migration is required.
+- `selectNuclearQualityPlanById`、`checkNuclearQualityPlanReadAccess` 及提交预览仍拒绝非创建人直接读取草稿，提示 `无权查看该核电质量计划草稿`；历史摘要继续只返回历史版本，不暴露链尾草稿。
+- `exportCurrentView` 使用受保护的列表查询，展示 A 的账号可导出 A；夹带他人草稿或因状态变化已失效的所选 ID 时整体失败，不静默替换成另一版。
+- 已授权流程动作退回首节点后的返回值不重复执行草稿读权限校验；后续新的读取请求仍受保护。
+- 不改数据库结构或历史数据，不新增 API 参数或响应字段。
 
-#### 4. Validation & Error Matrix
+#### 历史版本分页接缝
 
-| Condition | Required behavior |
-|---|---|
-| Current user owns the draft | Include it in lists and allow detail-derived reads |
-| Current user does not own the draft | Exclude it from list/export and throw `ServiceException("无权查看该核电质量计划草稿")` for direct reads |
-| Draft has no matching `create_by` | Fail closed; do not expose it |
-| Row is not a draft | Preserve the existing visibility and workflow behavior |
-| Request contains a forged `params.currentUsername` | Ignore it and replace it with the authenticated username |
+- 历史来源存在性、读取权限等详情查询必须在开启 PageHelper 前完成；否则详情查询会消费历史页码，并触发正文 JSON 版次表达式的通用 COUNT 解析。
+- 历史分页使用 `selectVersionHistoryPage` 与同范围的原生 `selectVersionHistoryPage_COUNT`；COUNT 只计计划行，不投影正文版次或执行不必要的关联。
+- 排序使用现有白名单解析器和 Mapper 固定分支，不向 PageHelper 传入需重写 JSON 投影的排序 SQL，不使用客户端原始 SQL 拼接。非分页历史读取保留原调用。
+- 回归必须经过真实 Service + Mapper + PageHelper，验证非首页、总数、排序和来源不存在时的分页上下文；仅调用 Mapper 无法发现来源检查提前消费分页的问题。
 
-#### 5. Good/Base/Bad Cases
+#### 4. 必需验证
 
-- Good: Alice sees Alice's draft and shared non-draft rows, but not Bob's draft.
-- Base: filtering by draft status still returns only the current user's drafts.
-- Bad: trusting a username supplied in query parameters or adding an administrator bypass.
-
-#### 6. Tests Required
-
-- Execute the real Mapper XML against H2 and assert own draft plus non-draft visibility, foreign draft exclusion, and draft-status filtering.
-- Verify the service overwrites a forged username parameter with the authenticated username.
-- Verify detail and copy reject a foreign draft while own-draft and non-draft detail behavior remains available.
-- Verify submit preview rejects a foreign draft and an authorized workflow action can complete when its result transitions back to draft.
-- Re-run current-view export and controller contract tests.
-
-#### 7. Wrong vs Correct
-
-#### Wrong
-
-```sql
-WHERE p.del_flag = '0' AND p.next_plan_id IS NULL
-```
-
-#### Correct
-
-```sql
-WHERE p.del_flag = '0'
-  AND p.next_plan_id IS NULL
-  AND (p.status != 0 OR p.create_by = #{params.currentUsername})
-```
+- 真实 Mapper/H2 覆盖广核、中核，独立草稿、创建人/其他账号、B 草稿与提交/审批/退回、换人连续升版、归属缺失、逻辑删除和供方隔离。
+- 核对选择版本后才执行搜索、状态筛选、排序和所选 ID 条件，列表、COUNT、分页总数一致且一系列一行。
+- 真实 Service 与 Excel 导出覆盖创建人导出 B、其他人导出 A、夹带草稿及失效选择整体失败，旧版身份与历史入口保持正确。
+- 保留可信身份覆盖、草稿详情/子资源/复制/预览拒绝，以及授权流程动作退回草稿的 Service 回归；重跑导出、Controller、供方与下游来源相关测试。
 
 ### Knowledge document attachment search
 

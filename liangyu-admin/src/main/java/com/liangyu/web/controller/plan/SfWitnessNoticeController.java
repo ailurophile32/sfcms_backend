@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/planManagement/witnessNotice")
+@RequestMapping({"/planManagement/witnessNotice", "/planManagement/supplierWitnessNotice"})
 public class SfWitnessNoticeController extends BaseController
 {
     @Autowired
@@ -61,7 +61,7 @@ public class SfWitnessNoticeController extends BaseController
     @Autowired
     private PermissionService permissionService;
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/project-manager-supplement/attachments/upload")
     public AjaxResult uploadProjectManagerSupplement(@PathVariable Long noticeId,
             org.springframework.web.multipart.MultipartFile file)
@@ -72,21 +72,21 @@ public class SfWitnessNoticeController extends BaseController
         return result;
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PutMapping("/{noticeId}/project-manager-supplement")
     public AjaxResult saveProjectManagerSupplement(@PathVariable Long noticeId, @RequestBody JSONObject body)
     {
         return success(witnessNoticeService.saveProjectManagerSupplement(noticeId, body, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/project-manager-supplement/attachments")
     public AjaxResult addProjectManagerSupplementAttachment(@PathVariable Long noticeId, @RequestBody JSONObject body)
     {
         return success(witnessNoticeService.addProjectManagerSupplementAttachment(noticeId, body, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/project-manager-supplement/attachments/remove")
     public AjaxResult removeProjectManagerSupplementAttachment(@PathVariable Long noticeId, @RequestBody JSONObject body)
     {
@@ -100,7 +100,7 @@ public class SfWitnessNoticeController extends BaseController
     private SfWitnessNoticeGenerationService witnessNoticeGenerationService;
 
     /** 模板识别沿用文档草稿权限与字段白名单，只读返回本次可选模板。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @PostMapping("/generate-document/prepare")
     public AjaxResult prepareGenerateDocument(@RequestBody(required = false) SfWitnessNotice notice)
     {
@@ -111,7 +111,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 手选模板仅影响本次文件；未传参数的旧调用仍按来源自动识别。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @PostMapping("/generate-document")
     public void generateDocument(@RequestBody(required = false) SfWitnessNotice notice,
             @RequestParam(value = "templateType", required = false) Integer templateType, HttpServletResponse response)
@@ -122,14 +122,14 @@ public class SfWitnessNoticeController extends BaseController
         witnessNoticeGenerationService.generate(prepared, templateType, response);
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/meta")
     public AjaxResult meta(@RequestParam(defaultValue = "false") boolean includeWorkflow)
     {
         return success(witnessNoticeService.selectWitnessNoticeMeta(includeWorkflow, SecurityUtils.getUserId()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/list")
     public TableDataInfo list(SfWitnessNotice notice)
     {
@@ -138,7 +138,7 @@ public class SfWitnessNoticeController extends BaseController
         return getDataTable(list);
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @GetMapping("/candidate-plans")
     public TableDataInfo candidatePlans(SfWitnessNoticeCandidatePlan plan,
             @RequestParam(defaultValue = "1") Integer pageNum,
@@ -155,7 +155,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 日志关联查看可关闭批次展开，仍沿用同一详情鉴权入口。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/{noticeId}")
     public AjaxResult getInfo(@PathVariable Long noticeId,
             @RequestParam(defaultValue = "true") boolean expandBatch)
@@ -163,7 +163,7 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId(), expandBatch));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/{noticeId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long noticeId)
     {
@@ -171,7 +171,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @PostMapping("/from-internal-plan/{planId}")
     public AjaxResult createFromInternalPlan(@PathVariable Long planId)
     {
@@ -180,7 +180,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 保留历史通知快照，并从厂内计划当前值新建一张通知单。 */
     @Log(title = "厂内见证计划再开通知单", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @PostMapping("/from-internal-plan/{planId}/reopen")
     public AjaxResult reopenFromInternalPlan(@PathVariable Long planId)
     {
@@ -189,7 +189,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 厂内计划待发通知单节点办理入口；具体实例、节点和办理人由服务层再次校验。 */
     @Log(title = "厂内见证计划发通知单", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @PostMapping("/from-internal-plan/{planId}/workflow-task")
     public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId,
             @RequestBody(required = false) SfWitnessNotice notice)
@@ -199,7 +199,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 只读预填；来源当前任务权限由服务层按具体计划校验。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @GetMapping("/from-internal-plan/{planId}/workflow-task/prepare")
     public AjaxResult prepareFromInternalPlanWorkflowTask(@PathVariable Long planId)
     {
@@ -211,7 +211,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 未落库通知的提交预览，不能为预览生成草稿或实例。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @GetMapping("/from-internal-plan/{planId}/workflow-task/submitPreview")
     public AjaxResult previewInternalPlanWorkflowTaskSubmit(@PathVariable Long planId)
     {
@@ -220,7 +220,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 直接提交在同一事务内创建通知、启动通知流程并办结来源办理任务。 */
     @Log(title = "厂内计划创建并提交见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:add')")
     @PostMapping("/from-internal-plan/{planId}/workflow-task/submit")
     public AjaxResult submitFromInternalPlanWorkflowTask(@PathVariable Long planId,
             @Validated @RequestBody SfWitnessNotice notice)
@@ -229,7 +229,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 重发准备不占用单号，也不修改原通知。 */
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @GetMapping("/{noticeId}/reissue-prepare")
     public AjaxResult prepareReissue(@PathVariable Long noticeId)
     {
@@ -237,7 +237,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 重发首次提交预览，不占号、不生成通知或流程实例。 */
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @GetMapping("/{noticeId}/reissue/submitPreview")
     public AjaxResult previewReissueSubmit(@PathVariable Long noticeId)
     {
@@ -246,7 +246,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 同一事务内生成重发通知并首次提交；仅有供方通知权限时仍按首节点办理人校验。 */
     @Log(title = "不合格见证通知重发并提交", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/{noticeId}/reissue/submit")
     public AjaxResult reissueAndSubmit(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
     {
@@ -256,14 +256,14 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 原通知和新通知在同一事务内建立版本关系。 */
     @Log(title = "不合格见证通知重发", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/{noticeId}/reissue")
     public AjaxResult reissue(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
     {
         return success(witnessNoticeService.reissue(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/{noticeId}/versions")
     public AjaxResult versions(@PathVariable Long noticeId)
     {
@@ -271,7 +271,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "供方见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/from-supplier-plan/{planId}")
     public AjaxResult createFromSupplierPlan(@PathVariable Long planId)
     {
@@ -279,7 +279,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasPermi('planManagement:witnessNotice:edit')")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @supplierBusinessScope.hasPermi('planManagement:witnessNotice:edit')")
     @PutMapping("/{noticeId}")
     public AjaxResult edit(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
     {
@@ -290,7 +290,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 查询会生成待保存的本地报告副本，因此采用POST且校验当前执行办理人。 */
     @Log(title = "见证通知关联计量报告", businessType = BusinessType.INSERT)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/metering-report")
     public AjaxResult meteringReport(@PathVariable Long noticeId, @RequestParam String gaugeNo)
     {
@@ -299,7 +299,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 上传仅限当前执行节点办理人；业务归属和文件回执由服务层校验。 */
     @Log(title = "见证通知现场资料", businessType = BusinessType.INSERT)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/site-materials")
     public AjaxResult uploadSiteMaterial(@PathVariable Long noticeId,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file)
@@ -310,7 +310,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:copy')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:copy')")
     @PostMapping("/{noticeId}/copy")
     public AjaxResult copy(@PathVariable Long noticeId)
     {
@@ -318,7 +318,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知关联厂内计划", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit')")
     @PostMapping("/{noticeId}/internal-plan/{planId}")
     public AjaxResult linkInternalPlan(@PathVariable Long noticeId, @PathVariable Long planId)
     {
@@ -327,7 +327,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
     @PostMapping("/{noticeId}/submit")
     public AjaxResult submit(@PathVariable Long noticeId,
             @Validated @RequestBody(required = false) SfWitnessNotice notice)
@@ -337,7 +337,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 预览提交后将到达的待办节点和办理人。 */
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
     @GetMapping("/{noticeId}/submitPreview")
     public AjaxResult submitPreview(@PathVariable Long noticeId)
     {
@@ -346,7 +346,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     /** 使用当前表单结论预览，避免尚未暂存的不合格条目进入审核关闭预览。 */
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
     @PostMapping("/{noticeId}/submitPreview")
     public AjaxResult submitPreview(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
     {
@@ -356,7 +356,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 保存驳回意见，并按实例快照驳回上一节点。 */
     @Log(title = "见证通知驳回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/reject")
     public AjaxResult reject(@PathVariable Long noticeId,
             @Validated @RequestBody(required = false) SfWitnessNotice notice)
@@ -366,7 +366,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 按流程配置回退到指定历史节点。 */
     @Log(title = "见证通知回退", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/rollback")
     public AjaxResult rollback(@PathVariable Long noticeId,
             @Validated @RequestBody(required = false) SfWitnessNotice notice)
@@ -376,7 +376,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
     @Log(title = "见证通知撤回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/withdraw")
     public AjaxResult withdraw(@PathVariable Long noticeId,
             @Validated @RequestBody(required = false) SfWitnessNotice notice)
@@ -385,7 +385,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知终止", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/terminate")
     public AjaxResult terminate(@PathVariable Long noticeId,
             @Validated @RequestBody(required = false) SfWitnessNotice notice)
@@ -393,7 +393,7 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.terminateWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @GetMapping("/{noticeId}/print")
     public AjaxResult print(@PathVariable Long noticeId)
     {
@@ -402,10 +402,11 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 使用固定模板导出已完成的见证通知单，并在原签名区嵌入参加人个人签名。 */
     @Log(title = "见证通知单导出", businessType = BusinessType.EXPORT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @GetMapping("/{noticeId}/export-document")
     public void exportDocument(@PathVariable Long noticeId, HttpServletResponse response)
     {
+        witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId(), false);
         witnessNoticeDocumentService.exportDocument(noticeId, response);
     }
 
@@ -417,7 +418,7 @@ public class SfWitnessNoticeController extends BaseController
      * @return 参数或文件生成错误；成功时文件已写入响应并返回null
      */
     @Log(title = "见证通知", businessType = BusinessType.EXPORT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:export')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:export')")
     @PostMapping("/export")
     public Object export(HttpServletResponse response,
             @RequestBody(required = false) SfWitnessNoticeCurrentViewExportRequest request)
@@ -443,15 +444,22 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.DELETE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:remove')")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:remove')")
     @DeleteMapping("/{noticeIds}")
     public AjaxResult remove(@PathVariable Long[] noticeIds)
     {
         return toAjax(witnessNoticeService.deleteWitnessNoticeByIds(noticeIds, getUsername(), SecurityUtils.getUserId()));
     }
 
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @PostMapping("/{noticeId}/supplier-plan/{planId}")
+    public AjaxResult linkSupplierPlan(@PathVariable Long noticeId, @PathVariable Long planId)
+    {
+        return success(witnessNoticeService.linkSupplierWitnessPlan(noticeId, planId, getUsername(), SecurityUtils.getUserId()));
+    }
+
     /** 任一厂内批次成员都可只读展开完整表单；非批次返回空供旧单张入口继续处理。 */
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:internalWitnessPlan:notice')")
+    @PreAuthorize("@supplierBusinessScope.hasAnyPermi('planManagement:witnessNotice:add,planManagement:internalWitnessPlan:notice')")
     @GetMapping("/from-internal-plan/{planId}/batch-prepare")
     public AjaxResult prepareBatch(@PathVariable Long planId,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean reopen)
@@ -461,7 +469,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 转办整批仍由每张实例验证当前待办和目标用户。 */
     @Log(title = "见证通知整批转办", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/batch/transfer")
     public AjaxResult transferBatch(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
     {
@@ -470,7 +478,7 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 沟通只记录留言，不完成待办，接收人在各实例中分别验证。 */
     @Log(title = "见证通知整批沟通", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/batch/communicate")
     public AjaxResult communicateBatch(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
     {
@@ -487,13 +495,14 @@ public class SfWitnessNoticeController extends BaseController
     private boolean hasDraftMenuPermission()
     {
         return permissionService.hasAnyPermi(
+                com.liangyu.system.utils.SupplierBusinessScope.permission(
                 "planManagement:witnessNotice:add,planManagement:witnessNotice:copy,"
-                        + "planManagement:witnessNotice:edit");
+                        + "planManagement:witnessNotice:edit"));
     }
 
     /** 首节点无办理人提交兜底只认新增/编辑菜单权限，复制权限不能替代提交权限。 */
     private boolean hasDraftSubmitPermission()
     {
-        return permissionService.hasAnyPermi("planManagement:witnessNotice:add,planManagement:witnessNotice:edit");
+        return permissionService.hasAnyPermi(com.liangyu.system.utils.SupplierBusinessScope.permission("planManagement:witnessNotice:add,planManagement:witnessNotice:edit"));
     }
 }

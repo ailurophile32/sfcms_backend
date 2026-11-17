@@ -11,6 +11,7 @@ import com.liangyu.common.core.domain.entity.SysMenu;
  */
 public interface SysMenuMapper
 {
+    Long selectMenuIdByPermission(@Param("permission") String permission);
     /**
      * 查询系统菜单列表
      *

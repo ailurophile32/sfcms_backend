@@ -464,7 +464,20 @@ public final class TableConfigurationRegistry
                 "revision", "status", "updateTime", "hasChange", "relatedChangeNo",
                 "currentNodeName", "currentAssigneeName", "stage",
                 "createTime", "remark", "createBy", "updateBy");
+        registerWhitelist(tables, "plan-supplier-nuclear-quality-plan", "供方核电质量计划",
+                "template", "productType", "projectName", "planTitle", "planNo", "subject",
+                "revision", "status", "updateTime",
+                "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
+                "noticeNo", "categoryType", "productType", "componentName",
+                "supplierName", "customerWitness", "isNuclear", "witnessDate",
+                "progress", "stage", "status", "jobNo", "projectName", "planBasis",
+                "planProcess", "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate",
+                "workArea", "serialNo", "supplierWitness", "supplierContact", "supplierPhone",
+                "customerAttendDate", "witnessResult", "auditResult", "currentNodeName",
+                "currentAssigneeName", "createTime", "remark",
+                "createBy", "updateBy", "updateTime");
+        registerWhitelist(tables, "plan-supplier-witness-notice", "供方见证通知单",
                 "noticeNo", "categoryType", "productType", "componentName",
                 "supplierName", "customerWitness", "isNuclear", "witnessDate",
                 "progress", "stage", "status", "jobNo", "projectName", "planBasis",

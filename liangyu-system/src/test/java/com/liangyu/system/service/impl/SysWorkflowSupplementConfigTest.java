@@ -22,6 +22,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class SysWorkflowSupplementConfigTest
 {
+    @Test void supplierPresetAssigneeCannotBeEmptyWhileFactoryStillUsesAgreementOwner()
+    {
+        var service = new SysWorkflowConfigServiceImpl(null, null, null, null);
+        JSONObject node = JSON.parseObject("{\"name\":\"客户出席\",\"type\":0,\"sectionKeys\":[\"cust_attend\"],\"operatorStrategy\":1,\"signMode\":0,\"actions\":[\"submit\"],\"witnessAlternateUserIds\":[]}");
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateNode", node, 2, false, 4));
+        var error = assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service, "validateNode", node, 2, false, 8));
+        assertTrue(error.getMessage().contains("供方客户出席"));
+    }
+
     @Test
     void validatesRealUsersAndCanonicalizesIdsButAllowsEmptyList()
     {

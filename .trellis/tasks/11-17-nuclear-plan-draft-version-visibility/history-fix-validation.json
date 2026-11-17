@@ -1,0 +1,20 @@
+{
+  "finishedAt": "2026-11-17T12:39:38+08:00",
+  "result": "BUILD SUCCESS",
+  "exitCode": 0,
+  "tests": 50,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "suites": {
+    "SfNuclearQualityPlanDraftVisibilityMapperTest": 9,
+    "SfNuclearQualityPlanDraftVisibilityServiceTest": 8,
+    "SfNuclearQualityPlanCurrentViewExportServiceTest": 29,
+    "SupplierNuclearQualityPlanServiceTest": 4
+  },
+  "backendPid": 38244,
+  "frontendPid": 30156,
+  "jsqlparserStackMatches": 0,
+  "desktopWindowActions": 0,
+  "browserExportFileVerified": false
+}

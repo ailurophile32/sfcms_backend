@@ -18,6 +18,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Long planId;
 
+    /** 数据范围：0厂内、1供方，仅由业务入口设置。 */
+    private Integer planScope;
+
     private Integer templateType;
 
     /** 独立维护的见证点模板产品类型，不与监造协议建立持久关联。 */
@@ -56,6 +59,7 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     public String getDisplayStatusLabel()
     {
+        if (Integer.valueOf(1).equals(planScope)) return "已入库";
         if (displayStatus != null)
         {
             return com.liangyu.system.enums.NuclearQualityPlanDisplayStatus.fromCode(displayStatus).getLabel();

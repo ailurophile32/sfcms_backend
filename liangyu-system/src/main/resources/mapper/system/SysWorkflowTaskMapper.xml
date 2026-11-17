@@ -106,7 +106,7 @@
                     when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'measureFill'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「纠正措施」' AS text))
-                    when base.form_key = #{witnessSupplementFormKey}
+                    when base.form_key in (#{witnessSupplementFormKey}, 8)
                          and base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
                     then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「项目经理意见及附件」' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
@@ -857,7 +857,7 @@
             from user_participant_instance participant
             inner join sys_workflow_instance i
                 on i.instance_id = participant.instance_id
-               and i.form_key = #{witnessNoticeFormKey}
+               and i.form_key in (#{witnessNoticeFormKey}, 8)
                and i.del_flag = '0'
             inner join sf_witness_notice n
                 on n.notice_id = i.business_id
@@ -1110,5 +1110,35 @@
         where record_type = #{recordType} and action_code = 'cc' and instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         order by instance_id, node_round, task_id desc
+    </select>
+    <!-- 历史供方实例仍保留form_key=4；范围按真实通知来源确定，协填身份不升级为普通查看身份。 -->
+    <sql id="legacySupplierParticipant">
+        select exists (
+            select 1 from sys_workflow_instance i
+            join sf_witness_notice n on n.notice_id = i.business_id
+                and (n.supplier_plan_id is not null or (n.internal_plan_id is null and n.category_type = 1)) and n.del_flag = '0'
+            where i.form_key = 4 and i.del_flag = '0' and (
+                exists (select 1 from sys_workflow_task t where t.instance_id = i.instance_id
+                    and t.assignee_user_id = #{userId} and t.del_flag = '0'
+                    and (t.record_type = 0 or (t.record_type = 2 and coalesce(t.action_code, '') &lt;&gt; 'attachmentUpload')))
+                or exists (select 1 from sys_workflow_message m join sys_workflow_message_recipient r on r.message_id = m.message_id
+                    where m.instance_id = i.instance_id and r.recipient_user_id = #{userId} and m.del_flag = '0' and r.del_flag = '0')
+                or exists (select 1 from sys_workflow_config c where c.form_key = 4 and c.status = 0
+                    and c.manager_user_id = #{userId} and c.del_flag = '0')
+                <if test="includeSupplement">
+                or exists (select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
+                    where node-&gt;'sectionKeys' @&gt; '["cust_attend"]'::jsonb
+                        and node-&gt;'supplementUserIds' @&gt; jsonb_build_array(cast(#{userId} as bigint)))
+                </if>
+            )
+        )
+    </sql>
+    <select id="existsLegacySupplierParticipant" resultType="boolean">
+        <bind name="includeSupplement" value="true"/>
+        <include refid="legacySupplierParticipant"/>
+    </select>
+    <select id="existsLegacySupplierStandardParticipant" resultType="boolean">
+        <bind name="includeSupplement" value="false"/>
+        <include refid="legacySupplierParticipant"/>
     </select>
 </mapper>

@@ -210,7 +210,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         params.put("planProcessType", "plan_process");
         params.put("witnessPointType", "witness_point");
         params.put("formKey", BusinessFormKey.INTERNAL_WITNESS_PLAN.code());
-        params.put("menuId", BusinessFormKey.INTERNAL_WITNESS_PLAN.legacyMenuId());
+        params.put("menuId", com.liangyu.system.service.BusinessFormMenuService.resolve(BusinessFormKey.INTERNAL_WITNESS_PLAN));
         params.put("userId", 0L);
         params.put("tasks", List.of(new SysWorkflowTask()));
         params.put("instances", List.of(new SysWorkflowInstance()));
@@ -412,8 +412,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         Map<Long, SysWorkflowInstance> instances = new LinkedHashMap<>();
         for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstancesByIdsForUpdate(ids))
         {
-            if (!form.code().equals(instance.getFormKey()))
-                throw new ServiceException(form == BusinessFormKey.WITNESS_NOTICE
+            if (form.isWitnessNotice() ? !BusinessFormKey.isWitnessNotice(instance.getFormKey())
+                    : !form.code().equals(instance.getFormKey()))
+                throw new ServiceException(form.isWitnessNotice()
                         ? "整批通知的流程实例与业务表单不匹配" : "厂内计划批次的流程实例与业务表单不匹配");
             instances.put(instance.getInstanceId(), instance);
         }
@@ -1008,8 +1009,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!isAllNode(firstNode)) return isConfiguredNodeAssignee(formKey, firstNode, userId);
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         JSONObject start = currentStartReadContext(formKey, userId);
-        return form != null && form.legacyMenuId() != null
-                && (start == null ? userMapper.hasWorkflowStartAddPermission(form.legacyMenuId(), userId)
+        return form != null && com.liangyu.system.service.BusinessFormMenuService.resolve(form) != null
+                && (start == null ? userMapper.hasWorkflowStartAddPermission(com.liangyu.system.service.BusinessFormMenuService.resolve(form), userId)
                         : start.getBooleanValue("hasAddPermission"));
     }
 
@@ -1035,8 +1036,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!isAllNode(node))
             return containsAssignee(node.getJSONArray("assignees"), userId);
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
-        if (form == null || form.legacyMenuId() == null) return false;
-        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(),
+        if (form == null || com.liangyu.system.service.BusinessFormMenuService.resolve(form) == null) return false;
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(com.liangyu.system.service.BusinessFormMenuService.resolve(form),
                 workflowMenuActionKeys(form, node));
         return users != null && users.stream().anyMatch(user -> userId.equals(user.getUserId()));
     }
@@ -1073,7 +1074,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (snapshot != null && snapshot.managers().containsKey(formKey))
             return userId.equals(snapshot.managers().get(formKey));
         WorkflowWriteBatch changes = workflowWriteBatch.get();
-        if (changes != null && changes.runtimeContextLoaded && BusinessFormKey.WITNESS_NOTICE.code().equals(formKey))
+        if (changes != null && changes.runtimeContextLoaded && BusinessFormKey.isWitnessNotice(formKey))
             return userId.equals(changes.managerUserId);
         SysWorkflowConfig config = workflowConfigMapper.selectEnabledWorkflowConfigByFormKey(formKey, null);
         return config != null && userId.equals(config.getManagerUserId());
@@ -2160,15 +2161,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Override
     public JSONObject previewWitnessNoticeStartSubmit(String jobNo, Long userId)
     {
-        JSONObject context = prepareUnstartedWorkflow(BusinessFormKey.WITNESS_NOTICE.code(), userId, true);
+        Integer formKey = com.liangyu.system.utils.SupplierBusinessScope.supplier() ? 8 : 4;
+        JSONObject context = prepareUnstartedWorkflow(formKey, userId, true);
         if (!context.getBooleanValue("canSubmit"))
             throw new ServiceException(startDisabledReason(firstNonEndNode(context.getJSONArray("nodes"))));
-        initializeWitnessNoticeOwners(jobNo, context);
+        if (formKey == 4) initializeWitnessNoticeOwners(jobNo, context);
         JSONArray nodes = context.getJSONArray("nodes");
         resolveInitiatorAssignees(nodes, userId);
         if (!hasAction(nodes.getJSONObject(0), WORKFLOW_ACTION_SUBMIT))
             throw new ServiceException("当前节点不允许执行该动作");
-        return previewAdvanceTarget(nodes, 0, BusinessFormKey.WITNESS_NOTICE.code(), null);
+        return previewAdvanceTarget(nodes, 0, formKey, null);
     }
 
     @Override
@@ -3027,7 +3029,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowInstance instance = requireLocked(instanceId);
         JSONObject node = readNodes(instance.getConfigSnapshot()).getJSONObject(instance.getCurrentNodeIndex());
         JSONArray sections = node.getJSONArray("sectionKeys");
-        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+        if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
                 || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
                 || sections == null || !sections.contains("exec_entry") || !hasAction(node, "submit"))
             throw new ServiceException("只有见证通知当前执行节点可以不合格结束");
@@ -3450,8 +3452,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private boolean readWorkflowMenuPermission(Integer formKey, SysUser user)
     {
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
-        SysMenu menu = form == null || form.legacyMenuId() == null ? null
-                : menuService.selectMenuById(form.legacyMenuId());
+        SysMenu menu = form == null || com.liangyu.system.service.BusinessFormMenuService.resolve(form) == null ? null
+                : menuService.selectMenuById(com.liangyu.system.service.BusinessFormMenuService.resolve(form));
         if (menu == null || !UserConstants.NORMAL.equals(menu.getStatus())) return false;
         // 复用本次已锁定的历史参与事实，与动态菜单的 existsWorkflowParticipant 口径一致。
         // 新建任务尚无 taskId，不能凭本次新增接收记录为沟通获得原先没有的查看资格。
@@ -3678,8 +3680,25 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private List<SysWorkflowTask> applyWorkflowTaskActionLabels(List<SysWorkflowTask> tasks)
     {
         if (tasks == null) return List.of();
+        List<Long> legacyNoticeIds = tasks.stream().filter(Objects::nonNull)
+                .filter(task -> Integer.valueOf(4).equals(task.getFormKey()))
+                .map(SysWorkflowTask::getBusinessId).filter(Objects::nonNull).distinct().toList();
+        Set<Long> legacySupplierIds = witnessBatchMapper == null || legacyNoticeIds.isEmpty() ? Set.of()
+                : new java.util.HashSet<>(witnessBatchMapper.selectSupplierNoticeIds(legacyNoticeIds));
+        if (!legacySupplierIds.isEmpty())
+        {
+            Long menuId = com.liangyu.system.service.BusinessFormMenuService.resolve(BusinessFormKey.SUPPLIER_WITNESS_NOTICE);
+            SysMenu menu = menuId == null ? null : menuService.selectMenuById(menuId);
+            if (menu != null) for (SysWorkflowTask task : tasks)
+                if (Integer.valueOf(4).equals(task.getFormKey()) && legacySupplierIds.contains(task.getBusinessId()))
+                {
+                    task.setFormComponent(menu.getComponent()); task.setFormPerms(menu.getPerms());
+                    task.setFormName(menu.getMenuName());
+                }
+        }
+
         List<Long> batchInstanceIds = tasks.stream().filter(Objects::nonNull)
-                .filter(task -> Objects.equals(task.getFormKey(), BusinessFormKey.WITNESS_NOTICE.code())
+                .filter(task -> BusinessFormKey.isWitnessNotice(task.getFormKey())
                         || Objects.equals(task.getFormKey(), BusinessFormKey.INTERNAL_WITNESS_PLAN.code()))
                 .map(SysWorkflowTask::getInstanceId).filter(Objects::nonNull).distinct().toList();
         Map<Long, String> batchIds = new java.util.HashMap<>();
@@ -3901,7 +3920,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowInstance instance = workflowInstanceMapper.selectWorkflowInstanceByIdForUpdate(instanceId);
         if (instance == null) throw new ServiceException("流程实例不存在");
         // 整批服务已按固定顺序锁定全部成员；通用接口不得单独流转、转办或沟通批次中的一张。
-        if (Objects.equals(normalizeInstanceFormKey(instance), BusinessFormKey.WITNESS_NOTICE.code())
+        if (BusinessFormKey.isWitnessNotice(normalizeInstanceFormKey(instance))
                 && !com.liangyu.system.utils.WitnessNoticeBatchContext.active() && witnessBatchMapper != null)
         {
             var notice = witnessBatchMapper.selectWitnessNoticeById(instance.getBusinessId());
@@ -4782,7 +4801,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
     private void createWitnessSupplementTasks(SysWorkflowInstance instance, JSONObject node)
     {
-        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+        if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
                 || !WitnessNoticeSupplementSupport.isActive(instance)) return;
         JSONArray ids = node.getJSONArray("supplementUserIds");
         if (ids == null || ids.isEmpty()) return;
@@ -4820,7 +4839,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     /** 只有主节点真正通过才办结补充待办；暂存、上传以及未完成会签均不办结。 */
     private void finishWitnessSupplementTasks(SysWorkflowInstance instance, String updateBy)
     {
-        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+        if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
                 || !WitnessNoticeSupplementSupport.isActive(instance)) return;
         for (SysWorkflowTask task : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
         {
@@ -5189,12 +5208,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private JSONArray resolveAllAssigneeArray(BusinessFormKey form, JSONObject node)
     {
-        if (form == null || form.legacyMenuId() == null)
+        if (form == null || com.liangyu.system.service.BusinessFormMenuService.resolve(form) == null)
         {
             throw new ServiceException("流程节点「" + node.getString("name") + "」未配置可用业务菜单，不能选择所有人办理");
         }
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
-        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), workflowMenuActionKeys(form, node));
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(com.liangyu.system.service.BusinessFormMenuService.resolve(form), workflowMenuActionKeys(form, node));
         if (users != null)
         {
             addResolvedAssignees(assignees, users, null, null);
@@ -5775,7 +5794,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private Integer requireFormKey(Integer formKey, Long formType)
     {
-        BusinessFormKey businessForm = BusinessFormKey.resolve(formKey, formType);
+        BusinessFormKey businessForm = formKey == null ? com.liangyu.system.service.BusinessFormMenuService.resolveForm(formType) : BusinessFormKey.fromCode(formKey);
         if (businessForm == null)
         {
             throw new ServiceException("关联表单不能为空");
@@ -5843,7 +5862,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     /** 见证通知启动时冻结A及节点预设人员；后续退回仍使用同一名单。 */
     private void initializeWitnessNoticeOwners(Integer formKey, Long businessId, JSONObject root)
     {
-        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(formKey)) return;
+        if (!BusinessFormKey.isWitnessNotice(formKey) || BusinessFormKey.SUPPLIER_WITNESS_NOTICE.code().equals(formKey)) return;
         JSONArray nodes = root.getJSONArray("nodes");
         if (nodes.stream().noneMatch(value -> ((JSONObject) value).containsKey("witnessAlternateUserIds"))) return;
         var notice = witnessBatchMapper.selectWitnessNoticeById(businessId);

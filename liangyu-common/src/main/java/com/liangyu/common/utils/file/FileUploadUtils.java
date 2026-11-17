@@ -162,6 +162,32 @@ public class FileUploadUtils
     }
 
     /**
+     * 显式采用服务端 UUID 保存附件原件；显示名及 PDF 预览标题仍采用原始名称。
+     * 只供需要唯一文件名的业务入口使用，保留原子写入、流大小限制及预览失败清理。
+     */
+    public static final UploadedFile uploadUuidNameWithPreview(String baseDir, MultipartFile file,
+            String[] allowedExtension) throws FileSizeLimitExceededException, IOException,
+            FileNameLengthLimitExceededException, InvalidExtensionException
+    {
+        if (Objects.requireNonNull(file.getOriginalFilename()).length() > DEFAULT_FILE_NAME_LENGTH)
+            throw new FileNameLengthLimitExceededException(DEFAULT_FILE_NAME_LENGTH);
+        assertAllowed(file, allowedExtension);
+        String fileName = uuidFilename(file);
+        writeNewFile(baseDir, fileName, file);
+        try
+        {
+            String preview = createPdfPreviewFile(baseDir, fileName, file.getOriginalFilename(),
+                    getAbsoluteFile(baseDir, fileName));
+            return new UploadedFile(getPathFileName(baseDir, fileName), preview);
+        }
+        catch (IOException failure)
+        {
+            Files.deleteIfExists(SafeFilePaths.uploadFile(baseDir, fileName));
+            throw failure;
+        }
+    }
+
+    /**
      * 使用原始文件名保存业务附件，可由业务决定是否继续追加日期目录。
      */
     public static final UploadedFile uploadOriginalNameWithPreview(String baseDir, MultipartFile file,

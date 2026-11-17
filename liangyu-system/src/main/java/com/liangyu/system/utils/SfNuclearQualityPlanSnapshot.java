@@ -27,7 +27,7 @@ public final class SfNuclearQualityPlanSnapshot
             if (form == null) form = new JSONObject();
             JSONObject data = form.getJSONObject("data");
             data = data == null ? new JSONObject() : new JSONObject(data);
-            COVER_SIGNATURES.forEach(data::remove);
+            if (!Integer.valueOf(1).equals(plan.getPlanScope())) COVER_SIGNATURES.forEach(data::remove);
             if (Integer.valueOf(1).equals(plan.getTemplateType()) && (data.getString("qaGrade") == null || data.getString("qaGrade").isBlank()))
             {
                 data.put("qaGrade", data.get("qapGradeTable"));

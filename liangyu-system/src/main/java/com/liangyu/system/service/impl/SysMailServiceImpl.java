@@ -409,7 +409,7 @@ public class SysMailServiceImpl implements ISysMailService
         Set<String> names = new LinkedHashSet<>();
         for (BusinessFormKey form : BusinessFormKey.values())
         {
-            SysMenu menu = menuService.selectMenuById(form.legacyMenuId());
+            SysMenu menu = menuService.selectMenuById(com.liangyu.system.service.BusinessFormMenuService.resolve(form));
             String name = menu == null ? null : trimToNull(menu.getMenuName());
             names.add(name == null ? form.formName() : name);
         }

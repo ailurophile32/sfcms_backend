@@ -11,6 +11,7 @@ import org.apache.ibatis.annotations.Param;
 
 public interface SfWitnessNoticeMapper
 {
+    java.util.List<Long> selectSupplierNoticeIds(@org.apache.ibatis.annotations.Param("ids") java.util.List<Long> ids);
     /** 同一重发链的未删除版本，按业务版本倒序。 */
     List<SfWitnessNotice> selectNoticeVersions(@Param("rootId") Long rootId);
     /** 来源行锁内分配版本；已删除草稿的版本号也不复用。 */

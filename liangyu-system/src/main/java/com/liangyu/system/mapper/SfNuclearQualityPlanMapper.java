@@ -7,6 +7,20 @@ import java.util.List;
 /** 核电质量计划业务表的数据访问接口。 */
 public interface SfNuclearQualityPlanMapper
 {
+    /** ponytail: 供方低频登记共用事务锁；并发量增长时改为业务键锁。 */
+    @org.apache.ibatis.annotations.Select("select pg_advisory_xact_lock(731221992)")
+    @org.apache.ibatis.annotations.ResultType(Object.class)
+    void lockSupplierImport();
+    int countSupplierPlanReferences(Long planId);
+    java.util.List<java.util.Map<String, String>> selectSupplierJobOptions(
+        @org.apache.ibatis.annotations.Param("keyword") String keyword,
+        @org.apache.ibatis.annotations.Param("limit") int limit,
+        @org.apache.ibatis.annotations.Param("offset") long offset);
+    java.util.List<com.liangyu.system.domain.SfNuclearQualityPlan> selectSupplierNuclearOptions(
+        @org.apache.ibatis.annotations.Param("keyword") String keyword,
+        @org.apache.ibatis.annotations.Param("projectName") String projectName,
+        @org.apache.ibatis.annotations.Param("limit") int limit,
+        @org.apache.ibatis.annotations.Param("offset") long offset);
     /** 查询质量计划列表。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
 
@@ -24,6 +38,9 @@ public interface SfNuclearQualityPlanMapper
 
     /** 返回同系列历史摘要，不携带正文和附件。 */
     List<SfNuclearQualityPlan> selectVersionHistory(Long planId);
+
+    /** 历史分页使用原生 COUNT 和白名单排序，查询参数不接受客户端 SQL。 */
+    List<SfNuclearQualityPlan> selectVersionHistoryPage(SfNuclearQualityPlan query);
 
     /** 检查同系列版本号；由持有最新版行锁的升版事务调用。 */
     int countVersionRevision(SfNuclearQualityPlan plan);

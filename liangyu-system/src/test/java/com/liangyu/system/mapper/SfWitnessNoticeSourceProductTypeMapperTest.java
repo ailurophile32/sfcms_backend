@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 见证通知来源产品类型回归测试。
- * 输入：供方计划以及零条、一条或多条有效监造协议；输出：仅唯一匹配时返回实际产品类型。
+ * 供方来源读取台账产品快照，协议数量和工号是否匹配均不改变已保存事实。
  */
 class SfWitnessNoticeSourceProductTypeMapperTest
 {
@@ -41,7 +41,7 @@ class SfWitnessNoticeSourceProductTypeMapperTest
         {
             setup.execute("""
                     create table sf_supplier_witness_plan (
-                      plan_id bigint primary key, job_no varchar(100), project_name varchar(200), del_flag varchar(20)
+                      plan_id bigint primary key, job_no varchar(100), project_name varchar(200), del_flag varchar(20), product_type varchar(100)
                     )
                     """);
             setup.execute("""
@@ -50,7 +50,7 @@ class SfWitnessNoticeSourceProductTypeMapperTest
                       project_name varchar(200), product_type varchar(100), del_flag varchar(20)
                     )
                     """);
-            setup.execute("insert into sf_supplier_witness_plan values (1, 'JOB-1', 'PROJECT-1', '0')");
+            setup.execute("insert into sf_supplier_witness_plan values (1, 'JOB-1', 'PROJECT-1', '0', '供方独立产品')");
         }
     }
 
@@ -61,28 +61,34 @@ class SfWitnessNoticeSourceProductTypeMapperTest
     }
 
     @Test
-    void supplierProductTypeRequiresOneActiveAgreementWithSameJobAndProject() throws Exception
+    void supplierProductSnapshotDoesNotDependOnMatchingAgreement() throws Exception
     {
-        assertNull(mapper.selectSupplierSourceProductType(1L));
+        assertEquals("供方独立产品", mapper.selectSupplierSourceProductType(1L));
         try (var statement = session.getConnection().createStatement())
         {
             statement.execute("insert into sf_supervision_agreement values (10, 'JOB-1', 'PROJECT-1', ' Transformer ', '0')");
         }
         session.clearCache();
-        assertEquals("Transformer", mapper.selectSupplierSourceProductType(1L));
+        assertEquals("供方独立产品", mapper.selectSupplierSourceProductType(1L));
 
         try (var statement = session.getConnection().createStatement())
         {
             statement.execute("insert into sf_supervision_agreement values (11, 'JOB-1', 'PROJECT-1', 'Turbine', '0')");
         }
         session.clearCache();
-        assertNull(mapper.selectSupplierSourceProductType(1L));
+        assertEquals("供方独立产品", mapper.selectSupplierSourceProductType(1L));
 
         try (var statement = session.getConnection().createStatement())
         {
             statement.execute("update sf_supervision_agreement set del_flag = '11' where agreement_id = 11");
         }
         session.clearCache();
-        assertEquals("Transformer", mapper.selectSupplierSourceProductType(1L));
+        assertEquals("供方独立产品", mapper.selectSupplierSourceProductType(1L));
+        try (var statement = session.getConnection().createStatement())
+        {
+            statement.execute("update sf_supplier_witness_plan set del_flag = '1' where plan_id = 1");
+        }
+        session.clearCache();
+        assertNull(mapper.selectSupplierSourceProductType(1L));
     }
 }

@@ -45,7 +45,7 @@ public final class WorkflowBusinessFormAudit
             case CNNC_QUALITY_PLAN_CHANGE -> CHANGE;
             case WORK_CONTACT -> CONTACT;
             case QUALITY_RELEASE -> RELEASE;
-            case WITNESS_NOTICE -> NOTICE;
+            case WITNESS_NOTICE, SUPPLIER_WITNESS_NOTICE -> NOTICE;
             default -> throw new IllegalArgumentException("未配置表单修改记录：" + form);
         };
         return WorkflowFormDiff.diff(before, after, rules);

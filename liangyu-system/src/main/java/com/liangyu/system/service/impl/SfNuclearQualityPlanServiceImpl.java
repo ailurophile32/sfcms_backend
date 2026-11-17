@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.system.utils.WorkflowNodeActions;
+import com.liangyu.system.utils.SupplierBusinessScope;
 import com.liangyu.system.utils.NuclearQualityPlanCoverFields;
 import com.liangyu.system.utils.NuclearQualityPlanCoverWord;
 import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures;
@@ -144,6 +145,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             String currentUsername)
     {
         normalizeQuery(plan);
+        plan.setPlanScope(SupplierBusinessScope.scope());
         plan.getParams().put("currentUsername", trimToNull(currentUsername));
         plan.getParams().remove("currentUserId");
         List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
@@ -156,6 +158,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, Long currentUserId)
     {
         normalizeQuery(plan);
+        plan.setPlanScope(SupplierBusinessScope.scope());
         plan.getParams().put("currentUserId", currentUserId);
         plan.getParams().remove("currentUsername");
         List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
@@ -167,6 +170,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     /** 保留列表投影并批量计算办理资格；旧版只允许继续已有实例，不能发起新流程。 */
     private void fillListPermissions(List<SfNuclearQualityPlan> rows, Long userId)
     {
+        if (SupplierBusinessScope.supplier()) { rows.forEach(row -> row.setCanOperate(false)); return; }
         workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, userId,
                 SfNuclearQualityPlan::getWorkflowInstanceId,
                 row -> (row.getHistorical() && row.getWorkflowInstanceId() == null)
@@ -184,6 +188,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return;
         }
+        if (SupplierBusinessScope.supplier()) { plans.forEach(plan -> plan.setHasChange(null)); return; }
         List<Long> cnncPlanIds = plans.stream()
                 .filter(plan -> plan != null && Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
                 .map(SfNuclearQualityPlan::getPlanId)
@@ -301,7 +306,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw badRequest("当前视图表格标识不能为空");
         }
-        if (!"plan-nuclear-quality-plan".equals(request.getView().getTableName().trim()))
+        if (!(SupplierBusinessScope.supplier() ? "plan-supplier-nuclear-quality-plan" : "plan-nuclear-quality-plan").equals(request.getView().getTableName().trim()))
         {
             throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
         }
@@ -558,6 +563,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private SfNuclearQualityPlan enrichNuclearQualityPlanView(SfNuclearQualityPlan plan, Long userId)
     {
         NuclearQualityPlanRevision.apply(plan);
+        if (Integer.valueOf(1).equals(plan.getPlanScope()))
+        {
+            plan.setCanOperate(false); plan.setCanEditBody(false); plan.setCanTerminate(false);
+            plan.setCanWithdraw(false); plan.setCanReject(false); plan.setWorkflowNodes(new JSONArray());
+            return plan;
+        }
         enrichChangeSummaries(List.of(plan));
         enrichWorkflowSummary(plan);
         if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
@@ -855,16 +866,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         JSONObject data = new JSONObject();
         data.put("templateOptions", NuclearTemplateType.options());
-        data.put("statusOptions", NuclearQualityPlanStatus.options());
-        data.put("displayStatusOptions", NuclearQualityPlanDisplayStatus.options());
+        data.put("statusOptions", SupplierBusinessScope.supplier() ? optionArray(new Object[][] {{ "已入库", 3 }}) : NuclearQualityPlanStatus.options());
+        data.put("displayStatusOptions", SupplierBusinessScope.supplier() ? optionArray(new Object[][] {{ "已入库", 6 }}) : NuclearQualityPlanDisplayStatus.options());
         data.put("terminalStatuses", NuclearQualityPlanStatus.terminalStatuses());
         data.put("deleteCandidateStatuses", NuclearQualityPlanStatus.deleteCandidateStatuses());
         JSONArray nodes = new JSONArray();
         boolean workflowEnabled = false;
         try
         {
-            nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
-            workflowEnabled = true;
+            if (!SupplierBusinessScope.supplier()) {
+                nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+                workflowEnabled = true;
+            }
         }
         catch (ServiceException exception)
         {
@@ -900,7 +913,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "S3", "S3" },
                 { "NA", "NA" }
         }));
-        data.put("initialCanOperate", workflowEnabled && canStartWorkflow(userId));
+        data.put("supplier", SupplierBusinessScope.supplier());
+        data.put("initialCanOperate", SupplierBusinessScope.supplier() || workflowEnabled && canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowEnabled && workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         return data;
     }
@@ -921,6 +935,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             Long userId)
     {
         checkBody(plan);
+        plan.setPlanScope(SupplierBusinessScope.scope());
         // 系统模板、自动编号及签字不算用户内容，避免空白暂存占用编号和生成空记录。
         if (!hasDraftContent(plan)) throw new ServiceException("暂无可暂存的内容");
         // 版本身份只允许由独立升版事务创建，不能由普通新增请求伪造。
@@ -940,8 +955,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             normalize(plan);
         }
         ensurePlanUnique(plan);
-        plan.setStatus(STATUS_DRAFT);
-        plan.setStage(STAGE_IMPORT_DISTRIBUTION);
+        if (SupplierBusinessScope.supplier()) validateSupplierRegistration(plan);
+        plan.setStatus(SupplierBusinessScope.supplier() ? STATUS_COMPLETED : STATUS_DRAFT);
+        plan.setStage(SupplierBusinessScope.supplier() ? 6 : STAGE_IMPORT_DISTRIBUTION);
         plan.setDelFlag("0");
         plan.setCreateBy(operName);
         planMapper.insertNuclearQualityPlan(plan);
@@ -954,6 +970,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         // 已进入流程的业务单只能由当前节点办理人按阶段规则修改。
         checkBody(plan);
+        plan.setPlanScope(SupplierBusinessScope.scope());
         SfNuclearQualityPlan old = requireLockedExisting(plan.getPlanId());
         requireEditableVersion(old);
         requireExpectedStage(old, plan);
@@ -1003,6 +1020,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private SfNuclearQualityPlan buildUpgradeDraft(SfNuclearQualityPlan source)
     {
         SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
+        draft.setPlanScope(source.getPlanScope());
         draft.setTemplateType(source.getTemplateType());
         draft.setProductType(source.getProductType());
         draft.setProjectName(source.getProjectName());
@@ -1033,6 +1051,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (reason.length() > 2000) throw new ServiceException("升版原因不能超过2000个字符");
         SfNuclearQualityPlan next = buildUpgradeDraft(request.getDraft() == null ? old : request.getDraft());
         // 客户端仅能编辑业务内容，不得改变来源模板、流程或版本链身份。
+        next.setPlanScope(old.getPlanScope());
         next.setTemplateType(old.getTemplateType());
         next.setVersionRootId(old.getVersionRootId() == null ? old.getPlanId() : old.getVersionRootId());
         next.setPreviousPlanId(old.getPlanId());
@@ -1042,8 +1061,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         next.setFormJson(upgradeFormJson(next, revision, reason,
                 first(operatorDisplayName, operName), false, request.getDraft() == null));
         if (request.getDraft() != null) normalize(next);
-        next.setStatus(STATUS_DRAFT);
-        next.setStage(STAGE_IMPORT_DISTRIBUTION);
+        next.setPlanScope(old.getPlanScope());
+        if (SupplierBusinessScope.supplier()) validateSupplierRegistration(next);
+        next.setStatus(SupplierBusinessScope.supplier() ? STATUS_COMPLETED : STATUS_DRAFT);
+        next.setStage(SupplierBusinessScope.supplier() ? 6 : STAGE_IMPORT_DISTRIBUTION);
         next.setDelFlag("0");
         next.setCreateBy(operName);
         ensurePlanUnique(next);
@@ -1057,7 +1078,31 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     public List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId)
     {
-        List<SfNuclearQualityPlan> rows = planMapper.selectVersionHistory(planId);
+        return selectVersionHistory(planId, userId, null);
+    }
+
+    @Override
+    public List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId,
+            com.liangyu.common.core.page.PageDomain page)
+    {
+        // 校验必须先于 startPage，否则详情查询会抢走分页并卡在 JSON SQL 的 COUNT 解析中。
+        requireExisting(planId);
+        List<SfNuclearQualityPlan> rows;
+        if (page == null)
+        {
+            rows = planMapper.selectVersionHistory(planId);
+        }
+        else
+        {
+            SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+            query.setPlanId(planId);
+            query.getParams().put("historyOrderBy", com.liangyu.system.utils.SfNuclearQualityPlanOrderBy
+                    .resolveVersionOrderBy(page.getOrderByColumn(), page.getIsAsc()));
+            // 排序交给 Mapper 固定分支，PageHelper 仅追加 LIMIT/OFFSET，不解析正文版次表达式。
+            com.github.pagehelper.PageHelper.startPage(page.getPageNum(), page.getPageSize())
+                    .setReasonable(page.getReasonable());
+            rows = planMapper.selectVersionHistoryPage(query);
+        }
         fillListPermissions(rows, userId);
         return rows;
     }
@@ -1086,6 +1131,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         SfNuclearQualityPlan updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
@@ -1178,6 +1224,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject previewNuclearQualityPlanSubmit(Long planId, Long userId, boolean hasDraftSubmitPermission,
             String currentUsername)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         SfNuclearQualityPlan current = requireExisting(planId);
         assertDraftVisible(current, userId, currentUsername);
         if (isFinished(current))
@@ -1193,6 +1240,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         SfNuclearQualityPlan updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
@@ -1223,6 +1271,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan rollbackNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         SfNuclearQualityPlan updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
@@ -1252,6 +1301,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan withdrawNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireEditableVersion(current);
         requireExpectedStage(current, plan);
@@ -1268,6 +1318,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan terminateNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId)
     {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划无需流程");
         // 业务状态和通用流程实例一起落库，避免列表显示仍在流转但待办已取消。
         String reason = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
@@ -1307,6 +1358,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void requireDeletableNuclearQualityPlan(SfNuclearQualityPlan plan, List<Long> draftWorkflowInstanceIds)
     {
         if (plan.getVersionRootId() != null) throw new ServiceException("已形成版本关联的质量计划不能删除");
+        if (Integer.valueOf(1).equals(plan.getPlanScope()))
+        {
+            if (planMapper.countSupplierPlanReferences(plan.getPlanId()) > 0)
+                throw new ServiceException("供方质量计划已被见证计划引用，不能删除");
+            return;
+        }
         String number = StringUtils.isEmpty(plan.getPlanNo()) ? "ID=" + plan.getPlanId() : plan.getPlanNo();
         String label = "核电质量计划【" + number + "】";
         Integer status = plan.getStatus();
@@ -1433,6 +1490,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject importCgnProcessRows(MultipartFile file)
     {
         validateCgnImportFile(file);
+        if (SupplierBusinessScope.supplier()) return importSupplierWord(file, false);
         JSONObject result = readCgnImport(file);
         if (result.getJSONArray("processRows").isEmpty())
         {
@@ -1446,6 +1504,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject importCnncProcessRows(MultipartFile file)
     {
         validateCnncImportFile(file);
+        if (SupplierBusinessScope.supplier()) return importSupplierWord(file, true);
         JSONObject result = readCnncImport(file);
         if (result.getJSONArray("qualityRows").isEmpty())
         {
@@ -1453,6 +1512,55 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         validateCnncQualityRows(result.getJSONArray("qualityRows"), true);
         return result;
+    }
+
+    /** 列表导入依据正文表头识别模板，不依赖文件名。 */
+    public JSONObject previewSupplierWord(MultipartFile file)
+    {
+        if (!SupplierBusinessScope.supplier()) throw new ServiceException("仅供方入口支持该导入");
+        validateCgnImportFile(file);
+        if (file.getSize() > 10L * 1024 * 1024) throw new ServiceException("Word文件不能超过10MB");
+        return importSupplierWord(file, null);
+    }
+
+    private JSONObject importSupplierWord(MultipartFile file, Boolean cnnc)
+    {
+        try
+        {
+            byte[] original = file.getBytes();
+            if (FileMagic.valueOf(original) == FileMagic.OOXML)
+            {
+                byte[] cleaned = com.liangyu.system.utils.SupplierNuclearWordSource.clean(original);
+                file = new com.liangyu.system.utils.SupplierNuclearWordSource.File(file, cleaned);
+            }
+            else if (FileMagic.valueOf(original) == FileMagic.OLE2)
+                com.liangyu.system.utils.SupplierNuclearWordSource.validateLegacy(original);
+            List<List<List<String>>> tables = readWordTables(file);
+            if (tables.size() > 100) throw new ServiceException("Word表格不能超过100张");
+            if (cnnc == null)
+            {
+                boolean hasCnnc = tables.stream().flatMap(List::stream).anyMatch(row -> String.join("", row).contains("工序名称") && String.join("", row).contains("序号"));
+                boolean hasCgn = tables.stream().flatMap(List::stream).anyMatch(row -> String.join("", row).contains("工序描述") && String.join("", row).contains("序号"));
+                if (hasCnnc == hasCgn) throw new ServiceException("未识别到唯一的中核或广核工序表，请上传完整质量计划，独立封面暂不支持导入");
+                cnnc = hasCnnc;
+            }
+            JSONObject result = com.liangyu.system.utils.SupplierNuclearWordRows.read(tables, cnnc);
+            if (result.getIntValue("total") > 5000) throw new ServiceException("Word工序不能超过5000条");
+            JSONObject data = result.getJSONObject("data");
+            for (List<List<String>> table : tables)
+            {
+                if (cnnc) fillCnncData(data, table); else fillCgnData(data, table);
+                if (!cnnc && isCgnModificationTable(table)) result.put("modRows", readCgnModificationRows(table));
+            }
+            data.putAll(NuclearQualityPlanCoverFields.read(file, cnnc, tables));
+            result.put("templateType", cnnc ? TEMPLATE_CNNC : TEMPLATE_CGN);
+            result.put("fileName", file.getOriginalFilename());
+            if (!java.util.Arrays.equals(original, file.getBytes()))
+                result.put("sanitizedSourceBase64", java.util.Base64.getEncoder().encodeToString(file.getBytes()));
+            return result;
+        }
+        catch (ServiceException exception) { throw exception; }
+        catch (Exception exception) { throw new ServiceException("供方Word模板无法解析，请检查文件格式和表格结构"); }
     }
 
     private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName, Long userId,
@@ -1639,6 +1747,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         target.setPreviousPlanId(old.getPreviousPlanId());
         target.setNextPlanId(old.getNextPlanId());
         target.setStage(old.getStage());
+        target.setPlanScope(old.getPlanScope());
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
         target.setDelFlag(old.getDelFlag());
@@ -1682,7 +1791,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (old.getWorkflowInstanceId() != null)
         {
             target.setTemplateType(old.getTemplateType());
-            preserveWorkflowSignatures(target, old);
+            if (!SupplierBusinessScope.supplier()) preserveWorkflowSignatures(target, old);
         }
         if (StringUtils.isEmpty(target.getPlanNo()))
         {
@@ -1842,6 +1951,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 两种模板的草稿均可留空项目名称；数据库非空列用空串保存，提交时仍按空值校验。
         plan.setProjectName(StringUtils.defaultString(plan.getProjectName()));
         validateDraftPointValues(plan, form);
+        if (SupplierBusinessScope.supplier())
+        {
+            for (String group : List.of("processRows", "qualityRows"))
+            {
+                JSONArray rows = form.getJSONArray(group);
+                if (rows == null) continue;
+                for (int i = 0; i < rows.size(); i++)
+                    for (String key : List.of("notificationPoint3", "notificationPoint4", "pointD"))
+                    {
+                        String value = rows.getJSONObject(i).getString(key);
+                        if (value != null && !value.isBlank() && !value.matches("[RWHrwh]+"))
+                            throw new ServiceException("第" + (i + 1) + "行控制点只能填写R、W、H");
+                    }
+            }
+        }
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());
@@ -1857,7 +1981,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             return;
         }
         if (productType.length() > 100) throw new ServiceException("产品类型长度不能超过100个字符");
-        if (witnessPointTemplateMapper.countActiveTemplatesByProductType(productType) <= 0)
+        if (!SupplierBusinessScope.supplier() && witnessPointTemplateMapper.countActiveTemplatesByProductType(productType) <= 0)
         {
             throw new ServiceException("产品类型[" + productType + "]在当前有效见证点模板中不存在");
         }
@@ -1923,6 +2047,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void ensurePlanUnique(SfNuclearQualityPlan plan)
     {
+        // ponytail: 供方写入共用事务锁；导入吞吐量需要提升时再改为按业务键加锁。
+        if (SupplierBusinessScope.supplier()) planMapper.lockSupplierImport();
         if (plan.getVersionRootId() != null)
         {
             // 升版链身份继续受保护，草稿可暂时清空业务版本；有值时仍检查长度和系列内唯一性。
@@ -2292,6 +2418,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         List<List<List<String>>> tables = new ArrayList<>();
         try (InputStream inputStream = file.getInputStream(); HWPFDocument document = new HWPFDocument(inputStream))
         {
+            if (SupplierBusinessScope.supplier())
+            {
+                var fields = java.util.regex.Pattern.compile("\\u0013([^\\u0014\\u0015]*)").matcher(document.getRange().text());
+                while (fields.find()) com.liangyu.system.utils.SupplierNuclearWordSource.validateFields(fields.group(1));
+            }
             Range range = document.getRange();
             TableIterator iterator = new TableIterator(range);
             while (iterator.hasNext())
@@ -3416,10 +3547,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
         {
             data.put("internalFileNo", planNo);
-            clearCoverOperator(data, COVER_DRAFTED_BY);
-            clearCoverOperator(data, COVER_CHECKED_BY);
-            clearCoverOperator(data, COVER_REVIEWED_BY);
-            clearCoverOperator(data, COVER_APPROVED_BY);
+            if (!Integer.valueOf(1).equals(old.getPlanScope()))
+            {
+                clearCoverOperator(data, COVER_DRAFTED_BY); clearCoverOperator(data, COVER_CHECKED_BY);
+                clearCoverOperator(data, COVER_REVIEWED_BY); clearCoverOperator(data, COVER_APPROVED_BY);
+            }
         }
         else
         {
@@ -3464,10 +3596,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             data.put("qualityPlanRev", revision);
             data.put("coverRev", revision);
             if (resetCoverDate) data.remove("coverDate");
-            clearCoverOperator(data, COVER_DRAFTED_BY);
-            clearCoverOperator(data, COVER_CHECKED_BY);
-            clearCoverOperator(data, COVER_REVIEWED_BY);
-            clearCoverOperator(data, COVER_APPROVED_BY);
+            if (!Integer.valueOf(1).equals(old.getPlanScope()))
+            {
+                clearCoverOperator(data, COVER_DRAFTED_BY); clearCoverOperator(data, COVER_CHECKED_BY);
+                clearCoverOperator(data, COVER_REVIEWED_BY); clearCoverOperator(data, COVER_APPROVED_BY);
+            }
             if (StringUtils.isBlank(row.getString("scope")))
                 row.put("scope", preparing ? "" : "升版原因：" + reason + "；更改人：" + operator);
             row.putIfAbsent("section", "");
@@ -3584,6 +3717,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("质量计划不存在");
         }
+        assertScope(plan);
         return NuclearQualityPlanRevision.apply(plan);
     }
 
@@ -3598,6 +3732,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("核电质量计划不存在");
         }
+        assertScope(plan);
         return NuclearQualityPlanRevision.apply(plan);
     }
 
@@ -3730,6 +3865,29 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 || Integer.valueOf(STATUS_CLOSED).equals(plan.getStatus())
                 || Integer.valueOf(STATUS_TERMINATED).equals(plan.getStatus())
                 || (plan.getWorkflowInstanceId() == null && plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
+    }
+
+
+    private void assertScope(SfNuclearQualityPlan plan)
+    {
+        int scope = plan.getPlanScope() == null ? 0 : plan.getPlanScope();
+        if (scope != SupplierBusinessScope.scope()) throw new ServiceException("质量计划不属于当前业务范围");
+    }
+
+    private void validateSupplierRegistration(SfNuclearQualityPlan plan)
+    {
+        validateProjectAndPlanNo(plan);
+        if (StringUtils.isBlank(plan.getProductType())) throw new ServiceException("请填写产品类型");
+        if (StringUtils.isBlank(plan.getRevision())) throw new ServiceException("请填写版本号");
+        JSONObject form = readForm(plan.getFormJson());
+        JSONArray rows = form.getJSONArray(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()) ? "processRows" : "qualityRows");
+        if (rows == null || rows.isEmpty() || rows.stream().allMatch(value -> "section".equals(((JSONObject) value).getString("rowType"))))
+            throw new ServiceException("请至少填写一条工序/质量控制点");
+        JSONObject data = formData(form);
+        String count = data.getString("participantCount");
+        if (count != null && !List.of("2", "3", "4").contains(count)) throw new ServiceException("参与方数量必须为2至4方");
+        for (String key : List.of("participant1", "participant2", "participant3", "participant4", "participantA", "participantB", "participantC", "participantD", "draftedBy", "checkedBy", "reviewedBy", "approvedBy"))
+            if (data.getString(key) != null && data.getString(key).length() > 500) throw new ServiceException("参与方及签字信息不能超过500个字符");
     }
 
     private void checkBody(SfNuclearQualityPlan plan)

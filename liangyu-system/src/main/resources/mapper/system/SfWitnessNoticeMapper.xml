@@ -176,6 +176,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             n.del_flag = '0'
+            <if test="categoryType != null">and n.category_type = #{categoryType}</if>
             <if test="params.supplementViewerId != null">
                 and exists (
                     select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
@@ -450,17 +451,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 供方计划没有产品类型快照；只有工号和项目唯一命中有效监造协议时才允许生成通知快照。 -->
     <select id="selectSupplierSourceProductType" parameterType="Long" resultType="String">
-        select max(nullif(trim(a.product_type), '')) as source_product_type
-        from sf_supplier_witness_plan p
-        inner join sf_supervision_agreement a
-                on a.factory_job_no_capacity = p.job_no
-               and a.project_name = p.project_name
-               and a.del_flag = '0'
-               and nullif(trim(a.product_type), '') is not null
-        where p.plan_id = #{planId}
-          and p.del_flag = '0'
-        group by p.plan_id
-        having count(*) = 1
+        select product_type from sf_supplier_witness_plan where plan_id = #{planId} and del_flag = '0'
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
@@ -772,5 +763,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
     <select id="nextRevisionNo" resultType="int">
         select coalesce(max(revision_no), 0) + 1 from sf_witness_notice where revision_root_id = #{rootId}
+    </select>
+    <select id="selectSupplierNoticeIds" resultType="Long">
+        select notice_id from sf_witness_notice where (supplier_plan_id is not null or category_type = 1) and notice_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 </mapper>

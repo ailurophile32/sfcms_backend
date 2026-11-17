@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfNuclearQualityPlan" id="SfNuclearQualityPlanResult">
         <id     property="planId"              column="plan_id"              />
+        <result property="planScope" column="plan_scope" />
         <result property="templateType"        column="template_type"        />
         <result property="productType"         column="product_type"         />
         <result property="projectName"         column="project_name"         />
@@ -99,7 +100,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectNuclearQualityPlanVo">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
+        select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
@@ -113,7 +114,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectNuclearQualityPlanVoExport">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
+        select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
@@ -137,12 +138,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </otherwise>
         </choose>
         <where>
-            p.del_flag = '0' AND p.next_plan_id is null
+            p.del_flag = '0' AND p.plan_scope = coalesce(#{planScope}, 0)
             AND (p.status != '0' OR
                 <choose>
                     <when test="params.currentUserId != null">p.create_user_id = #{params.currentUserId}</when>
                     <otherwise>p.create_by = #{params.currentUsername}</otherwise>
                 </choose>)
+            <choose>
+                <!-- 供方仍沿用物理链尾；仅厂内台账按当前账号选择最新可见版本。 -->
+                <when test="planScope == 1">AND p.next_plan_id is null</when>
+                <otherwise>
+                    <!-- 先选版本再筛选/分页：他人的升版草稿不能遮蔽旧版，筛选也不能翻出更老版本。 -->
+                    AND NOT EXISTS (
+                        select 1 from sf_nuclear_quality_plan newer
+                        where newer.plan_scope = p.plan_scope and newer.del_flag = '0'
+                          and newer.version_root_id = coalesce(p.version_root_id, p.plan_id)
+                          and newer.plan_id > p.plan_id
+                          and (newer.status != '0' OR
+                              <choose>
+                                  <when test="params.currentUserId != null">newer.create_user_id = #{params.currentUserId}</when>
+                                  <otherwise>newer.create_by = #{params.currentUsername}</otherwise>
+                              </choose>)
+                    )
+                </otherwise>
+            </choose>
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
             <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>
@@ -295,7 +314,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectNuclearQualityPlanByUniqueKey" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
         <include refid="selectNuclearQualityPlanVo"/>
-        where p.project_name = #{projectName}
+        where p.plan_scope = coalesce(#{planScope}, 0) and p.project_name = #{projectName}
           and p.plan_no = #{planNo}
           and <include refid="effectiveRevisionExpression"/> = #{revision}
           and p.del_flag = '0'
@@ -304,7 +323,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 流程办理时锁定业务单，防止旧阶段页面覆盖已推进状态。 -->
     <select id="selectNuclearQualityPlanByIdForUpdate" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
+        select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, p.stage, p.workflow_instance_id,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_user_id, p.create_time,
@@ -314,12 +333,38 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
-    <select id="selectVersionHistory" resultMap="SfNuclearQualityPlanResult">
-        <include refid="selectNuclearQualityPlanVoExport"/>
+    <sql id="versionHistoryWhere">
         where p.version_root_id = (select coalesce(version_root_id, plan_id)
             from sf_nuclear_quality_plan where plan_id = #{planId} and del_flag = '0')
           and p.next_plan_id is not null and p.del_flag = '0'
+    </sql>
+
+    <select id="selectVersionHistory" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVoExport"/>
+        <include refid="versionHistoryWhere"/>
         order by p.plan_id desc NULLS LAST
+    </select>
+
+    <!-- 历史 COUNT 不投影 JSON 正文版次，避免 PageHelper 的通用 SQL 解析器长时间占用 CPU。 -->
+    <select id="selectVersionHistoryPage_COUNT" resultType="long">
+        select count(*) from sf_nuclear_quality_plan p
+        <include refid="versionHistoryWhere"/>
+    </select>
+
+    <select id="selectVersionHistoryPage" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVoExport"/>
+        <include refid="versionHistoryWhere"/>
+        <choose>
+            <when test="params.historyOrderBy == 'revision asc NULLS FIRST'">order by revision asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'revision desc NULLS LAST'">order by revision desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'plan_title asc NULLS FIRST'">order by p.plan_title asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'plan_title desc NULLS LAST'">order by p.plan_title desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_by asc NULLS FIRST'">order by p.create_by asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_by desc NULLS LAST'">order by p.create_by desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_time asc NULLS FIRST'">order by p.create_time asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_time desc NULLS LAST'">order by p.create_time desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <otherwise>order by p.plan_id desc NULLS LAST</otherwise>
+        </choose>
     </select>
 
     <select id="countVersionRevision" resultType="int">
@@ -337,13 +382,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_nuclear_quality_plan(
-            version_root_id, previous_plan_id,
+            version_root_id, previous_plan_id, plan_scope,
             template_type, product_type, project_name, plan_title, plan_no, subject, revision, status, stage,
             workflow_instance_id, form_json, attachment_json,
             del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
-        ) values (#{versionRootId}, #{previousPlanId},
+        ) values (#{versionRootId}, #{previousPlanId}, #{planScope},
             #{templateType}, #{productType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
             #{workflowInstanceId}, #{formJson}, #{attachmentJson},
             #{delFlag}, #{remark},
@@ -382,4 +427,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+    <select id="countSupplierPlanReferences" resultType="int">
+        select count(*) from sf_supplier_witness_plan where source_plan_id = #{planId} and del_flag = '0'
+    </select>
+    <select id="selectSupplierNuclearOptions" resultMap="SfNuclearQualityPlanResult">
+        select p.plan_id, p.plan_scope, p.plan_no, p.plan_title, p.project_name, p.product_type, p.revision, p.template_type
+        from sf_nuclear_quality_plan p
+        where p.plan_scope = 1 and p.del_flag = '0' and p.status = 3 and p.next_plan_id is null
+        <if test="projectName != null and projectName != ''">and p.project_name = #{projectName}</if>
+        <if test="keyword != null and keyword != ''">and (p.plan_no COLLATE "C" ilike ('%' || #{keyword} || '%') or p.plan_title COLLATE "C" ilike ('%' || #{keyword} || '%') or p.project_name COLLATE "C" ilike ('%' || #{keyword} || '%'))</if>
+        order by p.plan_id desc limit #{limit} offset #{offset}
+    </select>
+    <select id="selectSupplierJobOptions" resultType="map">
+        select job_no as label, job_no as value from (
+            select job_no COLLATE "C" as job_no from sf_supplier_witness_plan where del_flag = '0'
+            union select factory_job_no_capacity COLLATE "C" from sf_supervision_agreement where del_flag = '0'
+        ) jobs where nullif(trim(job_no), '') is not null
+        <if test="keyword != null and keyword != ''">and job_no ilike ('%' || #{keyword} || '%')</if>
+        order by job_no limit #{limit} offset #{offset}
+    </select>
 </mapper>

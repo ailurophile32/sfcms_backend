@@ -42,6 +42,48 @@ public class SfSupplierWitnessPlanController extends BaseController
     private ISfSupplierWitnessPlanService supplierWitnessPlanService;
 
     @Autowired
+    private com.liangyu.system.service.SupplierNuclearPlanSelectionService nuclearSelection;
+
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:createFromNuclear')")
+    @GetMapping("/nuclear-plans")
+    public AjaxResult nuclearPlans(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String projectName, @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(nuclearSelection.options(keyword, projectName, pageNum, pageSize));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:createFromNuclear')")
+    @GetMapping("/nuclear-job-options")
+    public AjaxResult nuclearJobOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize)
+    {
+        return success(nuclearSelection.jobOptions(keyword, pageNum, pageSize));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:createFromNuclear')")
+    @GetMapping("/nuclear-points")
+    public AjaxResult nuclearPoints(@RequestParam Long sourcePlanId)
+    {
+        return success(nuclearSelection.points(sourcePlanId));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:createFromNuclear')")
+    @PostMapping("/from-nuclear-plan/preview")
+    public AjaxResult nuclearPreview(@RequestBody com.liangyu.system.service.SupplierNuclearPlanSelectionService.Request request)
+    {
+        return success(nuclearSelection.preview(request));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:createFromNuclear') and @ss.hasPermi('planManagement:supplierWitnessPlan:add')")
+    @PostMapping("/from-nuclear-plan")
+    public AjaxResult createFromNuclear(@RequestBody com.liangyu.system.service.SupplierNuclearPlanSelectionService.Request request)
+    {
+        return success(nuclearSelection.create(request, getUsername(), getUserId()));
+    }
+
+
+    @Autowired
     private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:list')")
@@ -84,6 +126,7 @@ public class SfSupplierWitnessPlanController extends BaseController
     public AjaxResult add(@Validated @RequestBody SfSupplierWitnessPlan plan,
             @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
+        plan.setSourcePlanId(null); plan.setSourceRowKey(null); plan.setSourceSnapshotJson(null);
         return toAjax(supplierWitnessPlanService.insert(plan, getUsername(), SecurityUtils.getUserId(),
                 confirmDuplicate));
     }
@@ -93,6 +136,7 @@ public class SfSupplierWitnessPlanController extends BaseController
     @PostMapping("/copy")
     public AjaxResult copy(@Validated @RequestBody SfSupplierWitnessPlan plan)
     {
+        plan.setSourcePlanId(null); plan.setSourceRowKey(null); plan.setSourceSnapshotJson(null);
         return toAjax(supplierWitnessPlanService.copy(plan, getUsername(), SecurityUtils.getUserId()));
     }
 

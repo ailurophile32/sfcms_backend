@@ -41,8 +41,10 @@ public class SfWitnessMaterialService
         if (file == null || file.isEmpty()) throw new ServiceException(supplement ? "请选择补充附件文件" : "请选择现场资料文件");
         try
         {
-            var uploaded = FileUploadUtils.uploadOriginalNameWithPreview(uploadDirectory(),
-                    file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+            // 现场照片可能连续使用 image.jpg；唯一存储名由服务端生成，补充资料仍保留旧命名。
+            var uploaded = SITE_SECTION.equals(section)
+                    ? FileUploadUtils.uploadUuidNameWithPreview(uploadDirectory(), file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION)
+                    : FileUploadUtils.uploadOriginalNameWithPreview(uploadDirectory(), file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
             JSONObject value = new JSONObject();
             value.put("name", file.getOriginalFilename());
             value.put("originalFilename", file.getOriginalFilename());

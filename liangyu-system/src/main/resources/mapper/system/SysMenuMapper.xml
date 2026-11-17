@@ -245,4 +245,7 @@
 	    update sys_menu set del_flag = CAST(menu_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where menu_id = #{menuId} and del_flag = '0'
 	</delete>
 
+    <select id="selectMenuIdByPermission" resultType="Long">
+        select menu_id from sys_menu where perms = #{permission} and menu_type = 'C' and del_flag = '0'
+    </select>
 </mapper>

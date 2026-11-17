@@ -87,6 +87,18 @@ public class SfWitnessNoticeClassificationMapperTest
     }
 
     @Test
+    void factoryAndSupplierListScopesUseFirstRowClassification()
+    {
+        SfWitnessNotice query = new SfWitnessNotice();
+        query.setCategoryType(0);
+        assertEquals(java.util.Set.of(10L, 11L), mapper.selectWitnessNoticeList(query).stream()
+                .map(SfWitnessNotice::getNoticeId).collect(java.util.stream.Collectors.toSet()));
+        query.setCategoryType(1);
+        assertEquals(java.util.Set.of(12L, 13L), mapper.selectWitnessNoticeList(query).stream()
+                .map(SfWitnessNotice::getNoticeId).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
     void listDetailAndExportIgnoreOppositeHistoricalFlags()
     {
         SfWitnessNotice query = new SfWitnessNotice();

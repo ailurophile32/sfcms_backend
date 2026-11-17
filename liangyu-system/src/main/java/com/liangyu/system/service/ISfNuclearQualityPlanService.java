@@ -65,8 +65,12 @@ public interface ISfNuclearQualityPlanService
     SfNuclearQualityPlan upgradeNuclearQualityPlan(Long planId, SfNuclearQualityPlanUpgradeRequest request,
             String operName, String operatorDisplayName, Long userId);
 
-    /** 查询系列历史摘要并批量计算当前用户的原流程办理资格；分页由控制器开启。 */
+    /** 查询系列历史摘要并批量计算当前用户的原流程办理资格。 */
     List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId);
+
+    /** 校验来源后才开启历史分页，避免前置详情查询消费分页或触发复杂 SQL 解析。 */
+    List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId,
+            com.liangyu.common.core.page.PageDomain page);
 
     /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
     SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId);
