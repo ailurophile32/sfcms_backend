@@ -243,7 +243,7 @@ public interface ISysWorkflowInstanceService
     /** Batch marks workflow communication notices as read. */
     int markWorkflowMessageNoticesRead(Long[] recipientIds, Long userId);
 
-    /** 标记当前用户自己的全部待办为已读。 */
+    /** 标记当前用户的普通流程通知为已读，不处理流程及协作待办。 */
     int markAllWorkflowTasksRead(Long userId);
 
     /** 查询统一流程日志中心列表。 */

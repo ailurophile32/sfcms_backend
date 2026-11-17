@@ -201,6 +201,7 @@
 - 业务 `workflowHistory` 响应必须同时返回 `logs` 与 `messages`。留言记录对具备当前业务/流程查看权限的用户可见；接收人只决定 `@` 和顶部未读通知，不是留言可见性的唯一边界。
 - `workflowHistory.messages` 和通用留言查询默认按 `create_time desc, message_id desc` 返回，最近留言在上；前端只做防御排序，不改变后端事实顺序。
 - 顶部通知和通知待办页返回行必须携带 `noticeSource` 与 `noticeId`：原任务/抄送通知为 `workflowTask`，沟通留言通知为 `workflowMessage`，并使用 `messageRecipientId` 标记沟通通知。沟通通知内容使用中文展示“发送人发给接收人：消息内容”，不得返回英文拼接文案。标已读、标未读、批量已读、全部已读必须只更新当前用户自己的通知状态。
+- 铃铛角标使用 `todoTotal + unreadTotal`：流程待办、RCA 协填、附件协作及沟通待回复不因阅读而减少，按实际办理状态退出待办后才扣减。`/system/workflow-task/notices/read-all` 只处理本人已激活的普通流程通知和业务通知，排除上述待办；通知页与铃铛共用这一边界。
 
 ## 测试和命令
 

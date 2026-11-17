@@ -169,7 +169,7 @@ public class SysWorkflowTaskController extends BaseController
         return toAjax(workflowInstanceService.markWorkflowMessageNoticesRead(recipientIds, SecurityUtils.getUserId()));
     }
 
-    /** 标记当前用户自己的全部待办通知为已读。 */
+    /** 一键已读仅处理本人普通流程通知和业务通知，不处理待办及沟通待回复。 */
     @PutMapping("/notices/read-all")
     public AjaxResult readAllNotices()
     {

@@ -1019,6 +1019,12 @@
         update sys_workflow_task
         set read_status = #{readStatus}, read_time = (date_trunc('second',clock_timestamp())::timestamp), update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
+          and record_type = #{ccNoticeRecordType}
+          and coalesce(notify_status, 1) = 1 and notice_enabled = 1
+          and read_status != #{readStatus}
+          <!-- RCA 协填和附件协作虽然存为通知型记录，仍须实际办理，不能被一键已读覆盖。 -->
+          and not ((coalesce(form_key, -1) = #{rcaFormKey} or coalesce(action_code, '') = 'attachmentUpload')
+              and coalesce(action_code, '') in ('analysisFill', 'measureFill', 'attachmentUpload'))
     </update>
 
     <update id="cancelPendingWorkflowTasks">
