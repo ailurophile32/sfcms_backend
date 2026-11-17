@@ -1428,10 +1428,11 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         if (release.getRemark() != null && release.getRemark().length() > 500)
             throw new ServiceException("备注长度不能超过500个字符");
         release.setReleaseNo(trimToNull(release.getReleaseNo()));
-        release.setProjectName(trimToNull(release.getProjectName()));
-        release.setContractNo(trimToNull(release.getContractNo()));
-        release.setPurchasePackageNo(trimToNull(release.getPurchasePackageNo()));
-        release.setBoxNo(trimToNull(release.getBoxNo()));
+        // 草稿允许未填必填项，以空字符串兼容非空列；提交时仍由 validateBasicFields 校验。
+        release.setProjectName(trim(release.getProjectName()));
+        release.setContractNo(trim(release.getContractNo()));
+        release.setPurchasePackageNo(trim(release.getPurchasePackageNo()));
+        release.setBoxNo(trim(release.getBoxNo()));
         // 首节点已移除这两个字段，空值使用空字符串兼容旧表的非空约束，已有值继续保留。
         release.setSupplier(trim(release.getSupplier()));
         release.setManufacturer(trim(release.getManufacturer()));

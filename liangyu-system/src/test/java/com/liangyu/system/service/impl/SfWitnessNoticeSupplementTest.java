@@ -129,6 +129,24 @@ class SfWitnessNoticeSupplementTest
     }
 
     @Test
+    void siteUploadRequiresCurrentExecutionNodeAndItsActualHandler()
+    {
+        var file = new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{1});
+        assertThrows(ServiceException.class, () -> api.uploadSiteMaterial(1L, 8L, "handler", file));
+        var instance = instances.get(101L);
+        instance.setConfigSnapshot("{\"nodes\":[{\"nodeCode\":\"EXEC\",\"sectionKeys\":[\"exec_entry\"],\"assignees\":[8]}]}");
+        instance.setCurrentNodeIndex(0);
+        instance.setCurrentNodeCode("EXEC");
+        assertThrows(ServiceException.class, () -> api.uploadSiteMaterial(1L, 9L, "outsider", file));
+        verify(materials, never()).upload(anyLong(), anyLong(), anyString(), any());
+        when(materials.upload(1L, 8L, "handler", file)).thenReturn(new JSONObject());
+        assertNotNull(api.uploadSiteMaterial(1L, 8L, "handler", file));
+        verify(materials).upload(1L, 8L, "handler", file);
+        assertEquals(3, read(1L).getVersion());
+        assertEquals(0, jdbc.queryForObject("select count(*) from audit", Integer.class));
+    }
+
+    @Test
     void configuredPersonSavesOnlyOpinionAndDoesNotAdvanceWorkflow()
     {
         api.saveProjectManagerSupplement(1L, body("可按计划见证"), "manager", 7L);

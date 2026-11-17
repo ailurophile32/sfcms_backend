@@ -92,6 +92,36 @@ class FileUploadAtomicSecurityTest
         { assertThrows(IOException.class, input::readAllBytes); }
     }
 
+    @Test void uuidNamesKeepSameNameFilesDistinctAndPdfOriginalUnchanged() throws Exception
+    {
+        var first = FileUploadUtils.uploadUuidNameWithPreview(upload,
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{1}), new String[]{"jpg"});
+        var second = FileUploadUtils.uploadUuidNameWithPreview(upload,
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{2}), new String[]{"jpg"});
+        assertNotEquals(first.getFileName(), second.getFileName());
+        assertTrue(first.getFileName().matches(".*/[0-9a-f]{32}\\.jpg"));
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(resource(first.getFileName())));
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(resource(second.getFileName())));
+        byte[] original;
+        try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream())
+        { pdf.addPage(new PDPage()); pdf.save(bytes); original = bytes.toByteArray(); }
+        var result = FileUploadUtils.uploadUuidNameWithPreview(upload,
+                new MockMultipartFile("file", "检测记录.pdf", "application/pdf", original), new String[]{"pdf"});
+        assertArrayEquals(original, Files.readAllBytes(resource(result.getFileName())));
+        try (var preview = PDDocument.load(resource(result.getPreviewFileName()).toFile()))
+        { assertEquals("检测记录.pdf", preview.getDocumentInformation().getTitle()); }
+        long count;
+        try (var files = Files.walk(Path.of(upload))) { count = files.filter(Files::isRegularFile).count(); }
+        assertThrows(IOException.class, () -> FileUploadUtils.uploadUuidNameWithPreview(upload,
+                new MockMultipartFile("file", "损坏.pdf", "application/pdf", new byte[]{1}), new String[]{"pdf"}));
+        try (var files = Files.walk(Path.of(upload))) { assertEquals(count, files.filter(Files::isRegularFile).count()); }
+    }
+
+    private Path resource(String name)
+    {
+        return root.resolve(name.substring("/profile/".length()));
+    }
+
     @Test void streamLimitSkipRespectsEofAndRejectsOversizedStream() throws Exception
     {
         try (var input = LimitedStreams.limit(new ByteArrayInputStream(new byte[]{1,2,3,4}), 4))
