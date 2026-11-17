@@ -201,10 +201,8 @@ public class SfNuclearQualityPlanController extends BaseController
     public TableDataInfo versions(@PathVariable Long planId)
     {
         planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
-        PageDomain pageDomain = TableSupport.buildPageRequest();
-        PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(
-                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
-        return getDataTable(planService.selectVersionHistory(planId, SecurityUtils.getUserId()));
+        return getDataTable(planService.selectVersionHistory(planId, SecurityUtils.getUserId(),
+                TableSupport.buildPageRequest()));
     }
 
     /** 保存本阶段内容并发起或推进流程。 */

@@ -333,12 +333,38 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
-    <select id="selectVersionHistory" resultMap="SfNuclearQualityPlanResult">
-        <include refid="selectNuclearQualityPlanVoExport"/>
+    <sql id="versionHistoryWhere">
         where p.version_root_id = (select coalesce(version_root_id, plan_id)
             from sf_nuclear_quality_plan where plan_id = #{planId} and del_flag = '0')
           and p.next_plan_id is not null and p.del_flag = '0'
+    </sql>
+
+    <select id="selectVersionHistory" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVoExport"/>
+        <include refid="versionHistoryWhere"/>
         order by p.plan_id desc NULLS LAST
+    </select>
+
+    <!-- 历史 COUNT 不投影 JSON 正文版次，避免 PageHelper 的通用 SQL 解析器长时间占用 CPU。 -->
+    <select id="selectVersionHistoryPage_COUNT" resultType="long">
+        select count(*) from sf_nuclear_quality_plan p
+        <include refid="versionHistoryWhere"/>
+    </select>
+
+    <select id="selectVersionHistoryPage" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVoExport"/>
+        <include refid="versionHistoryWhere"/>
+        <choose>
+            <when test="params.historyOrderBy == 'revision asc NULLS FIRST'">order by revision asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'revision desc NULLS LAST'">order by revision desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'plan_title asc NULLS FIRST'">order by p.plan_title asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'plan_title desc NULLS LAST'">order by p.plan_title desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_by asc NULLS FIRST'">order by p.create_by asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_by desc NULLS LAST'">order by p.create_by desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_time asc NULLS FIRST'">order by p.create_time asc NULLS FIRST, p.plan_id desc NULLS LAST</when>
+            <when test="params.historyOrderBy == 'create_time desc NULLS LAST'">order by p.create_time desc NULLS LAST, p.plan_id desc NULLS LAST</when>
+            <otherwise>order by p.plan_id desc NULLS LAST</otherwise>
+        </choose>
     </select>
 
     <select id="countVersionRevision" resultType="int">

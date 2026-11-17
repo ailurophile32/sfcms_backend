@@ -1078,8 +1078,31 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     public List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId)
     {
+        return selectVersionHistory(planId, userId, null);
+    }
+
+    @Override
+    public List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId,
+            com.liangyu.common.core.page.PageDomain page)
+    {
+        // 校验必须先于 startPage，否则详情查询会抢走分页并卡在 JSON SQL 的 COUNT 解析中。
         requireExisting(planId);
-        List<SfNuclearQualityPlan> rows = planMapper.selectVersionHistory(planId);
+        List<SfNuclearQualityPlan> rows;
+        if (page == null)
+        {
+            rows = planMapper.selectVersionHistory(planId);
+        }
+        else
+        {
+            SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+            query.setPlanId(planId);
+            query.getParams().put("historyOrderBy", com.liangyu.system.utils.SfNuclearQualityPlanOrderBy
+                    .resolveVersionOrderBy(page.getOrderByColumn(), page.getIsAsc()));
+            // 排序交给 Mapper 固定分支，PageHelper 仅追加 LIMIT/OFFSET，不解析正文版次表达式。
+            com.github.pagehelper.PageHelper.startPage(page.getPageNum(), page.getPageSize())
+                    .setReasonable(page.getReasonable());
+            rows = planMapper.selectVersionHistoryPage(query);
+        }
         fillListPermissions(rows, userId);
         return rows;
     }

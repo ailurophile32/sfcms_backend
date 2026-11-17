@@ -39,6 +39,9 @@ public interface SfNuclearQualityPlanMapper
     /** 返回同系列历史摘要，不携带正文和附件。 */
     List<SfNuclearQualityPlan> selectVersionHistory(Long planId);
 
+    /** 历史分页使用原生 COUNT 和白名单排序，查询参数不接受客户端 SQL。 */
+    List<SfNuclearQualityPlan> selectVersionHistoryPage(SfNuclearQualityPlan query);
+
     /** 检查同系列版本号；由持有最新版行锁的升版事务调用。 */
     int countVersionRevision(SfNuclearQualityPlan plan);
 

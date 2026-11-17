@@ -333,6 +333,60 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
         assertEquals("核电质量计划ID 10 不存在或不可导出", stale.getMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void historyValidatesBeforePagingAndUsesNativeCountAndOrder(int templateType) throws Exception
+    {
+        insertVersionChain(templateType);
+        execute("update sf_nuclear_quality_plan set status=3,next_plan_id=12 where plan_id=11");
+        execute("insert into sf_nuclear_quality_plan(plan_id,plan_scope,version_root_id,previous_plan_id,"
+                + "template_type,revision,status,stage,del_flag,create_by,create_user_id) values "
+                + "(12,0,10,11," + templateType + ",'C',0,1,'0','Alice',1)");
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", mock(ISysWorkflowInstanceService.class));
+        var page = new com.liangyu.common.core.page.PageDomain();
+        page.setPageNum(2);
+        page.setPageSize(1);
+        page.setOrderByColumn("revision");
+        page.setIsAsc("ascending");
+
+        // 来源 12 必须先非分页读取；若被页码 2 消费，历史会整批返回而非只返回 B。
+        var rows = service.selectVersionHistory(12L, 1L, page);
+        assertEquals(List.of(11L), rows.stream().map(SfNuclearQualityPlan::getPlanId).toList());
+        assertTrue(rows instanceof com.github.pagehelper.Page<?>);
+        assertEquals(2L, ((com.github.pagehelper.Page<?>) rows).getTotal());
+        assertEquals("B", rows.getFirst().getRevision());
+        assertEquals(null, PageHelper.getLocalPage());
+        page.setIsAsc("descending");
+        assertEquals(List.of(10L), service.selectVersionHistory(12L, 1L, page).stream()
+                .map(SfNuclearQualityPlan::getPlanId).toList());
+
+        String namespace = "com.liangyu.system.mapper.SfNuclearQualityPlanMapper.";
+        SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        query.setPlanId(12L);
+        String countSql = session.getConfiguration().getMappedStatement(namespace + "selectVersionHistoryPage_COUNT")
+                .getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
+        assertTrue(countSql.startsWith("select count(*) from sf_nuclear_quality_plan p"));
+        assertFalse(countSql.contains("NUCLEAR_BODY_REVISION"));
+        for (String column : List.of("revision", "planTitle", "createBy", "createTime"))
+        {
+            String order = com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(column, "desc");
+            query.getParams().put("historyOrderBy", order);
+            String sql = session.getConfiguration().getMappedStatement(namespace + "selectVersionHistoryPage")
+                    .getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
+            assertTrue(sql.contains("order by " + (column.equals("revision") ? "" : "p.") + order));
+        }
+        // 非法排序落到固定主键顺序；不接受客户端 SQL 拼接。
+        query.getParams().put("historyOrderBy", "plan_id; drop table sf_nuclear_quality_plan");
+        String sql = session.getConfiguration().getMappedStatement(namespace + "selectVersionHistoryPage")
+                .getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
+        assertTrue(sql.endsWith("order by p.plan_id desc NULLS LAST"));
+        assertFalse(sql.contains("drop table"));
+        assertThrows(ServiceException.class, () -> service.selectVersionHistory(999L, 1L, page));
+        assertEquals(null, PageHelper.getLocalPage());
+    }
+
     private void insertVersionChain(int templateType) throws Exception
     {
         execute("insert into sf_nuclear_quality_plan(plan_id,plan_scope,version_root_id,previous_plan_id,next_plan_id,"

@@ -54,3 +54,23 @@
 历史版本弹窗为空已独立记录，浏览器下载未获得完成事件，首节点回退因现有 UI/流程动作不可用未执行；不将这些项目计为浏览器通过。测试 B 版 421 保留待工艺编制，原 A 版 419 正文和完成状态保留。未新增服务或手工修改业务数据库。
 
 完整场景、截图及遗留项以[前端主任务的浏览器验收记录](../../../../sfjzcms_ui/.scratch/nuclear-plan-draft-version-visibility/UI-ACCEPTANCE.md)为唯一来源。本轮没有追加业务代码修改，前述 49 项自动化结果保持有效。
+
+## 追加历史分页修复（2026-11-17）
+
+已按用户后续要求修复历史弹窗持续加载。Controller 保留读取权限校验，将分页参数交给 Service；Service 先完成来源检查，再开启分页。Mapper 增加专用 COUNT、固定排序分支及共享历史范围片段，保留非分页兼容方法。无数据库、外部 API 或前端业务代码变更。
+
+执行命令（后端根目录）：
+
+```powershell
+& 'D:\developeTools\apache-maven-3.9.9\bin\mvn.cmd' -pl liangyu-admin -am '-Dtest=SfNuclearQualityPlanDraftVisibilityMapperTest,SfNuclearQualityPlanDraftVisibilityServiceTest,SfNuclearQualityPlanCurrentViewExportServiceTest,SupplierNuclearQualityPlanServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false' test '-Dstyle.color=never'
+```
+
+2026-11-17 12:39:38 完成，`BUILD SUCCESS`，退出码 0。Mapper 9、草稿 Service 8、当前视图 Excel 导出 29、供方 4，合计 **50 项通过、0 失败、0 错误、0 跳过**；reactor 编译成功。本轮未重跑下游来源测试，其上一轮 1 项通过记录保持有效，不重复计入 50 项。
+
+新增正式测试在既有 `SfNuclearQualityPlanDraftVisibilityMapperTest` 中，针对广核和中核执行真实 Service + Mapper + PageHelper：历史两条时第二页只返回一条且总数为 2；版次双向排序正确；四类排序映射和非法排序回退正确；来源不存在在分页前失败且不遗留 PageHelper 上下文。COUNT 不包含 JSON 版次投影。
+
+浏览器修复和首节点回退、回退后 T1/T2 的 B/A 隔离、重新提交后 T2 回到 B 均实测通过；导出点击及 Excel Blob 响应确认，但未取得插件实际下载文件，仍未完成该项浏览器验收。详细业务结论与证据仍以[前端主验收记录](../../../../sfjzcms_ui/.scratch/nuclear-plan-draft-version-visibility/UI-ACCEPTANCE.md)为唯一来源。
+
+原开发 PID 24640 的 4 个旧请求无法通过热重载清除，核实项目/端口后只替换该服务为隐藏 PID 38244；保持开发服务运行，前端 PID 30156 未动。线程复查 SQL 解析器及核电 Controller 活跃请求均为 0；无本任务 Maven/Surefire 残留。详见 [process.json](runtime-history/process.json)，停止替代服务：`Stop-Process -Id 38244`。
+
+建议后端 commit message：`修复核电历史版本分页阻塞并补齐回归`；前端只有验收及问题记录。未提交或推送。
