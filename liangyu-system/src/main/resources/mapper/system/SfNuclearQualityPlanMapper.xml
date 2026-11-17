@@ -138,12 +138,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </otherwise>
         </choose>
         <where>
-            p.del_flag = '0' AND p.next_plan_id is null AND p.plan_scope = coalesce(#{planScope}, 0)
+            p.del_flag = '0' AND p.plan_scope = coalesce(#{planScope}, 0)
             AND (p.status != '0' OR
                 <choose>
                     <when test="params.currentUserId != null">p.create_user_id = #{params.currentUserId}</when>
                     <otherwise>p.create_by = #{params.currentUsername}</otherwise>
                 </choose>)
+            <choose>
+                <!-- 供方仍沿用物理链尾；仅厂内台账按当前账号选择最新可见版本。 -->
+                <when test="planScope == 1">AND p.next_plan_id is null</when>
+                <otherwise>
+                    <!-- 先选版本再筛选/分页：他人的升版草稿不能遮蔽旧版，筛选也不能翻出更老版本。 -->
+                    AND NOT EXISTS (
+                        select 1 from sf_nuclear_quality_plan newer
+                        where newer.plan_scope = p.plan_scope and newer.del_flag = '0'
+                          and newer.version_root_id = coalesce(p.version_root_id, p.plan_id)
+                          and newer.plan_id > p.plan_id
+                          and (newer.status != '0' OR
+                              <choose>
+                                  <when test="params.currentUserId != null">newer.create_user_id = #{params.currentUserId}</when>
+                                  <otherwise>newer.create_by = #{params.currentUsername}</otherwise>
+                              </choose>)
+                    )
+                </otherwise>
+            </choose>
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
             <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>
