@@ -43,6 +43,12 @@ class SfWitnessPointTemplateMapperUniqueKeyTest
                        (2, 'product-a', 0, 'area-a', 'component-a', 'point-b', 'process-a', '0'),
                        (3, 'product-a', 1, 'area-a', 'component-a', 'point-a', 'process-a', '0')
                 """);
+            statement.execute("update sf_witness_point_template set witness_point_name='检查' where template_id=3");
+            statement.execute("""
+                insert into sf_witness_point_template (template_id, product_type, is_nuclear, witness_point_name, del_flag)
+                values (4, 'product-b', 1, '检查', '0'), (5, 'product-b', 0, '检查', '0'),
+                       (6, 'product-b', 1, '检查', '1'), (7, 'product-b', 1, '其它工序', '0')
+                """);
         }
         Configuration configuration = new Configuration(
             new Environment("test", new JdbcTransactionFactory(), dataSource));
@@ -69,6 +75,12 @@ class SfWitnessPointTemplateMapperUniqueKeyTest
             assertEquals(3L, mapper.selectWitnessPointTemplateByMatchKey(key).getTemplateId());
             key.setWitnessPointValue("point-c");
             assertNull(mapper.selectWitnessPointTemplateByMatchKey(key));
+            // 空产品条件可跨产品匹配，仍必须是有效核电模板且见证点名称与来源工序一致。
+            assertEquals(java.util.List.of(3L), mapper.selectNuclearTemplatesByProductTypeAndProcess("product-a", "检查")
+                    .stream().map(SfWitnessPointTemplate::getTemplateId).toList());
+            for (String product : new String[] { null, "", "   " })
+                assertEquals(java.util.Set.of(3L, 4L), mapper.selectNuclearTemplatesByProductTypeAndProcess(product, "检查")
+                        .stream().map(SfWitnessPointTemplate::getTemplateId).collect(java.util.stream.Collectors.toSet()));
         }
     }
 }

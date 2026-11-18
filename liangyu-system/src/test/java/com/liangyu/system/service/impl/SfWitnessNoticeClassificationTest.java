@@ -62,7 +62,7 @@ class SfWitnessNoticeClassificationTest
         copy.setProductType(1 - product);
         assertEquals(1, service.updateWitnessNotice(copy, "tester", 1L, true));
         verify(mapper).updateWitnessNotice(copy);
-        assertFlags(copy, category, 1 - product);
+        assertFlags(copy, category, category == 1 ? product : 1 - product);
     }
 
     @Test

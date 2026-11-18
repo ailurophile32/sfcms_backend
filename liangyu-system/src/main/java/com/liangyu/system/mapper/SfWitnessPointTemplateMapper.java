@@ -41,7 +41,7 @@ public interface SfWitnessPointTemplateMapper
     /** 查询有效模板中的产品类型原始值，供监造协议候选按业务文本归一化后定位模板。 */
     List<String> selectActiveTemplateProductTypes();
 
-    /** 按产品类型查询全部有效核电模板，核电“工序”文本仅匹配模板见证点名称，不按部件过滤。 */
+    /** 来源工序仅匹配有效核电模板的见证点名称；产品类型非空时精确过滤，空值时不加该条件。 */
     List<SfWitnessPointTemplate> selectNuclearTemplatesByProductTypeAndProcess(
             @Param("productType") String productType, @Param("process") String process);
 

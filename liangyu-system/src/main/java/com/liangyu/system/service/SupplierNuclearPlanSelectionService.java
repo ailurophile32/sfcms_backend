@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
@@ -77,6 +79,7 @@ public class SupplierNuclearPlanSelectionService
         Map<String, String> witnesses = dictionary("customer_witness_point");
         List<JSONObject> result = new ArrayList<>();
         Map<String, List<com.liangyu.system.domain.SfWitnessPointTemplate>> templateCache = new LinkedHashMap<>();
+        String productType = StringUtils.trimToNull(source.getProductType());
         if (rows == null) return result;
         for (int i = 0; i < rows.size(); i++)
         {
@@ -86,9 +89,9 @@ public class SupplierNuclearPlanSelectionService
             LinkedHashSet<String> types = new LinkedHashSet<>();
             for (char type : text.toUpperCase(java.util.Locale.ROOT).toCharArray())
                 if (type == 'W' || type == 'H') types.add(String.valueOf(type));
-            String procedure = row.getString(cgn ? "desc" : "procedure");
+            String procedure = StringUtils.trimToEmpty(row.getString(cgn ? "desc" : "procedure"));
             List<com.liangyu.system.domain.SfWitnessPointTemplate> matches = procedure == null || procedure.isBlank() ? List.of()
-                    : templateCache.computeIfAbsent(procedure, value -> templates.selectNuclearTemplatesByProductTypeAndProcess(source.getProductType(), value));
+                    : templateCache.computeIfAbsent(procedure, value -> templates.selectNuclearTemplatesByProductTypeAndProcess(productType, value));
             List<com.liangyu.system.domain.SfWitnessPointTemplate> candidates = matches == null || matches.isEmpty()
                     ? java.util.Collections.singletonList(null) : matches;
             for (String type : types) for (var template : candidates)
@@ -98,10 +101,18 @@ public class SupplierNuclearPlanSelectionService
                         + ":" + (template == null ? "unmatched" : template.getTemplateId()));
                 point.put("sourcePointType", type);
                 point.put("sourcePointName", cgn ? "II" : "B");
+                point.put("nuclearPlanRevision", source.getRevision());
                 point.put("procedure", procedure);
-                point.put("planProcess", match(processes, template == null ? procedure : template.getPlanProcessName()));
-                point.put("witnessPoint", match(witnesses, template == null ? procedure : template.getWitnessPointName()));
-                point.put("componentName", template == null ? source.getSubject() : template.getComponentName());
+                String process = template == null ? null : match(processes, template.getPlanProcessName());
+                String witness = template == null ? procedure : match(witnesses, template.getWitnessPointName());
+                point.put("planProcess", process);
+                point.put("planProcessLabel", process == null ? null : processes.get(process));
+                point.put("witnessPoint", witness);
+                point.put("witnessPointLabel", template == null ? procedure : witness == null ? null : witnesses.get(witness));
+                // 仅未匹配模板的来源点允许原文；已匹配但字典失效不能退回原文绕过校验。
+                if (template == null) point.put("witnessPointOrigin", "quality-plan-text");
+                point.put("componentName", template == null ? source.getSubject()
+                        : StringUtils.defaultIfBlank(template.getComponentName(), source.getSubject()));
                 point.put("templateId", template == null ? null : template.getTemplateId());
                 point.put("matchStatus", template == null ? "unmatched" : "matched");
                 point.put("sourceRow", row);
@@ -121,7 +132,8 @@ public class SupplierNuclearPlanSelectionService
         if (menuId == null) throw new ServiceException("供方见证计划菜单未配置");
         Map<String, String> result = new LinkedHashMap<>();
         for (SfDictData item : dictionaries.selectDictDataByType(menuId, type))
-            result.put(item.getDictValue(), item.getDictLabel());
+            if (StringUtils.isNotBlank(item.getDictValue()) && StringUtils.isNotBlank(item.getDictLabel()))
+                result.put(item.getDictValue(), item.getDictLabel());
         return result;
     }
 
@@ -159,6 +171,15 @@ public class SupplierNuclearPlanSelectionService
         {
             JSONObject point = points.get(key);
             if (point == null) throw new ServiceException("来源见证点已变化，请刷新后重新选择");
+            if (point.getLong("templateId") != null)
+            {
+                List<String> invalid = new ArrayList<>();
+                if (StringUtils.isBlank(point.getString("planProcess"))) invalid.add("供方工序字典");
+                if (StringUtils.isBlank(point.getString("witnessPoint"))) invalid.add("供方见证点字典");
+                if (!invalid.isEmpty()) throw new ServiceException("质量计划工序「" + point.getString("procedure")
+                        + "」已匹配见证点模板（ID：" + point.getLong("templateId") + "），但"
+                        + String.join("、", invalid) + "无有效映射，请维护模板或对应供方字典后刷新");
+            }
             for (String job : jobs)
             {
                 SfSupplierWitnessPlan plan = new SfSupplierWitnessPlan();
@@ -166,11 +187,15 @@ public class SupplierNuclearPlanSelectionService
                 plan.setJobNo(job); plan.setProjectName(source.getProjectName()); plan.setProductType(source.getProductType());
                 plan.setIsNuclear(1); plan.setComponentName(point.getString("componentName"));
                 plan.setPlanProcess(point.getString("planProcess")); plan.setWitnessPoint(point.getString("witnessPoint"));
+                plan.setPlanProcessLabel(point.getString("planProcessLabel")); plan.setWitnessPointLabel(point.getString("witnessPointLabel"));
                 plan.setNoticeDays(0); plan.setRemark(point.getString("remark"));
                 JSONObject snapshot = new JSONObject(point);
                 snapshot.put("planId", source.getPlanId()); snapshot.put("planNo", source.getPlanNo());
                 snapshot.put("revision", source.getRevision()); snapshot.put("productType", source.getProductType());
                 plan.setSourceSnapshotJson(snapshot.toJSONString());
+                // 与实际插入使用相同文本规范化，预览显示即最终保存值；原始来源仍保留在快照中。
+                BusinessTextNormalizer.normalizeBean(plan);
+                if ("quality-plan-text".equals(point.getString("witnessPointOrigin"))) plan.setWitnessPointLabel(plan.getWitnessPoint());
                 result.add(plan);
                 if (result.size() > 1000) throw new ServiceException("一次最多生成1000条供方见证计划");
             }
@@ -183,18 +208,18 @@ public class SupplierNuclearPlanSelectionService
     {
         SfNuclearQualityPlan source = source(requireRequest(request), true);
         List<SfSupplierWitnessPlan> candidates = preview(request, source);
-        if (request.getItems() == null || request.getItems().isEmpty()) throw new ServiceException("请选择预览记录并补齐必填字段");
+        if (request.getItems() == null || request.getItems().isEmpty()) throw new ServiceException("请勾选要创建的供方见证计划");
         Map<String, SfSupplierWitnessPlan> expected = new LinkedHashMap<>();
         candidates.forEach(plan -> expected.put(plan.getJobNo() + "\u001f" + plan.getSourceRowKey(), plan));
         int count = 0;
         for (SfSupplierWitnessPlan input : request.getItems())
         {
+            if (input == null) throw new ServiceException("创建预览记录无效，请重新预览");
             SfSupplierWitnessPlan plan = expected.remove(input.getJobNo() + "\u001f" + input.getSourceRowKey());
             if (plan == null) throw new ServiceException("预览记录重复或与当前来源不一致，请重新预览");
-            plan.setComponentName(input.getComponentName()); plan.setPlanProcess(input.getPlanProcess());
-            plan.setWitnessPoint(input.getWitnessPoint()); plan.setPlannedWitnessDate(input.getPlannedWitnessDate());
-            plan.setNoticeDays(input.getNoticeDays() == null ? 0 : input.getNoticeDays());
-            plan.setSupplierName(input.getSupplierName()); plan.setRemark(input.getRemark());
+            if (StringUtils.isBlank(plan.getComponentName()) || StringUtils.isBlank(plan.getWitnessPoint()))
+                throw new ServiceException("来源质量计划缺少部件名称或工序，请完善后重新预览");
+            // items仅选择工号和来源行；只读字段全部使用服务端重建值，不能被客户端覆盖。
             count += plans.insert(plan, operator, userId, request.isConfirmDuplicate());
         }
         return count;
