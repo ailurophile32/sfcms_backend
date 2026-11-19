@@ -95,7 +95,7 @@ class SfWitnessNoticeSupplementTest
         instance.setCurrentNodeIndex(1);
         instance.setCurrentNodeRound(2);
         instance.setCurrentNodeCode("CUSTOMER");
-        instance.setConfigSnapshot("{\"nodes\":[{\"sectionKeys\":[\"notice_entry\"]},{\"nodeCode\":\"CUSTOMER\",\"sectionKeys\":[\"cust_attend\"],\"supplementUserIds\":[7]},{\"sectionKeys\":[\"int_attend\"]}]}");
+        instance.setConfigSnapshot("{\"witnessProjectManager\":{\"userId\":7,\"userName\":\"项目经理\"},\"nodes\":[{\"sectionKeys\":[\"notice_entry\"]},{\"nodeCode\":\"CUSTOMER\",\"sectionKeys\":[\"cust_attend\"]},{\"sectionKeys\":[\"int_attend\"]}]}");
         instances.put(instance.getInstanceId(), instance);
         return notice;
     }

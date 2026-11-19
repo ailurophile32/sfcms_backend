@@ -18,6 +18,10 @@ import java.util.function.Predicate;
 /** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
 {
+    /** 节点1提交时记录补充人员；与后续流转同事务，不改变冻结节点配置。 */
+    void rememberWitnessProjectManager(Long instanceId, Long managerUserId, String managerUserName,
+            Long operatorUserId, String updateBy);
+
     /** 见证执行不合格由当前办理人结束，不借用管理员终止权限。 */
     SysWorkflowInstance finishUnqualifiedWitnessNotice(Long instanceId, Long userId, String operator);
     /** 台账保存/删除/覆盖导入后同步新放行实例，按台账和业务ID排序锁定。 */

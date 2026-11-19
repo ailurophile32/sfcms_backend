@@ -185,7 +185,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private void requireSupplementPermission(SfWitnessNotice notice, Long userId)
     {
         if (!canEditSupplement(notice, userId))
-            throw new ServiceException("仅当前客户出席节点办理人或配置的意见及附件填写人可修改补充内容");
+            throw new ServiceException("仅当前客户出席节点办理人或节点1选择的项目经理可修改补充内容");
     }
 
     private void requireSupplementView(SfWitnessNotice notice, Long userId)
@@ -842,7 +842,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             JSONObject form = parseJsonObject(stored.getFormJson(), "见证通知表单");
             JSONObject patch = parseJsonObject(common.getFormJson(), "见证通知表单");
             for (String key : List.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
-                    "witnessEndDate", "noticeOffsetDays"))
+                    "witnessEndDate", "noticeOffsetDays", "projectManagerUserId", "projectManagerUserName"))
                 if (patch.containsKey(key)) form.put(key, patch.get(key));
             result.setFormJson(form.toJSONString());
         }
@@ -2091,7 +2091,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             notice.setWorkArea(incoming.getWorkArea());
             JSONObject form = parseJsonObject(incoming.getFormJson(), "见证通知表单");
             form.keySet().retainAll(Set.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
-                    "witnessEndDate", "noticeOffsetDays"));
+                    "witnessEndDate", "noticeOffsetDays", "projectManagerUserId", "projectManagerUserName"));
             notice.setFormJson(form.toJSONString());
             JSONArray attachments = JSON.parseArray(notice.getAttachmentJson());
             attachments.removeIf(value -> value instanceof JSONObject item && "notice_entry".equals(item.getString("sectionKey")));
@@ -2522,6 +2522,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             if (startWorkflow)
             {
                 instance = workflowInstanceService.startWorkflowInstance(formKey(), current.getNoticeId(), current.getNoticeNo(), operName);
+                rememberProjectManager(current, instance, userId, operName);
                 instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, primaryAction(instance),
                         userId, operName, opinion, operName, additionalTargetAssigneeIds);
                 // 首次提交只进入预览确认的下一节点，后续节点必须由对应待办人办理。
@@ -2536,6 +2537,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             {
                 SysWorkflowInstance active = requireWorkflowInstance(current);
                 int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+                rememberProjectManager(current, active, userId, operName);
                 instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, primaryAction(active),
                         userId, operName, opinion, operName, additionalTargetAssigneeIds);
             }
@@ -3091,6 +3093,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         if (incoming == null)
         {
+            // 提交接口允许空请求体，仍须复验草稿中已选择的人员，不能绕过停用校验。
+            JSONObject form = parseJsonObject(current.getFormJson(), "见证通知表单");
+            normalizeProjectManager(current, form);
+            current.setFormJson(form.toJSONString());
             return current;
         }
         JSONObject before = current.getWorkflowInstanceId() == null ? null : WorkflowBusinessFormAudit.capture(current);
@@ -3693,6 +3699,17 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return instance;
     }
 
+    /** 仅节点1正向提交更新运行指派；反向动作保留原轮次日志，不提前创建补充待办。 */
+    private void rememberProjectManager(SfWitnessNotice notice, SysWorkflowInstance instance, Long userId, String operator)
+    {
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (!containsText(nodes.getJSONObject(index).getJSONArray("sectionKeys"), "notice_entry")) return;
+        JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
+        workflowInstanceService.rememberWitnessProjectManager(instance.getInstanceId(),
+                form.getLong("projectManagerUserId"), form.getString("projectManagerUserName"), userId, operator);
+    }
+
     private void mergeStableFields(SfWitnessNotice target, SfWitnessNotice old)
     {
         // 审核字段仅归当前审核关闭节点；整单保存和反向流转均不能伪造其它节点字段。
@@ -3724,6 +3741,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         // 兼容未携带新字段的旧客户端；显式空字符串仍表示清空号码。
         JSONObject form = parseJsonObject(target.getFormJson(), "见证通知表单");
         JSONObject oldForm = parseJsonObject(old.getFormJson(), "见证通知表单");
+        // 项目经理只能在节点1修改；遗漏字段保留，显式 null 才清空。
+        for (String key : List.of("projectManagerUserId", "projectManagerUserName"))
+        {
+            if (old.getStage() != null && old.getStage() != STAGE_ENTRY
+                    && form.containsKey(key) && !Objects.equals(form.get(key), oldForm.get(key)))
+                throw new ServiceException("只有节点1可修改项目经理");
+            if (!form.containsKey(key) && oldForm.containsKey(key)) form.put(key, oldForm.get(key));
+        }
         // 执行等后续节点只能保存实际执行日期，不能回写首节点范围和提前通知口径。
         if (old.getStage() != null && old.getStage() != STAGE_ENTRY)
         {
@@ -3811,6 +3836,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setAuditJson(normalizeJsonObject(notice.getAuditJson(), "审核信息"));
         JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
         validateContactPhone(form.get("contactPhone"), "联系方式");
+        normalizeProjectManager(notice, form);
         normalizeNoticeDates(notice, form);
         notice.setFormJson(form.toJSONString());
         notice.setAttachmentJson(normalizeJsonArray(notice.getAttachmentJson(), "附件信息"));
@@ -3818,6 +3844,31 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             notice.setVersion(0);
         }
+    }
+
+    /** 候选取全部启用用户，拒绝名称冒充ID或由客户端伪造姓名快照。 */
+    private void normalizeProjectManager(SfWitnessNotice notice, JSONObject form)
+    {
+        if (notice.getStage() != null && notice.getStage() != STAGE_ENTRY) return;
+        Object raw = form.get("projectManagerUserId");
+        if (raw == null)
+        {
+            form.put("projectManagerUserName", "");
+            return;
+        }
+        Long id;
+        try
+        {
+            if (!(raw instanceof Number)) throw new NumberFormatException();
+            id = new BigDecimal(raw.toString()).longValueExact();
+            if (id <= 0) throw new NumberFormatException();
+        }
+        catch (ArithmeticException | NumberFormatException error)
+        { throw new ServiceException("项目经理必须选择有效的系统用户"); }
+        SysUser manager = activeUserById(id);
+        if (manager == null) throw new ServiceException("项目经理不存在或已停用，请重新选择或清空");
+        form.put("projectManagerUserId", id);
+        form.put("projectManagerUserName", StringUtils.isEmpty(manager.getNickName()) ? manager.getUserName() : manager.getNickName());
     }
 
     /** 暂存可缺起止日期；已填写值必须有效，派生通知日期始终由服务端重算。 */

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
@@ -48,13 +49,13 @@ class SysWorkflowWitnessSupplementTaskTest
         instance.setInstanceStatus(0); instance.setCurrentNodeIndex(1); instance.setCurrentNodeRound(2);
         instance.setCurrentNodeCode("CUSTOMER"); instance.setCurrentNodeName("客户出席人员安排");
         instance.setConfigSnapshot("""
-                {"nodes":[
+                {"witnessProjectManager":{"userId":7,"userName":"经理"},"nodes":[
                  {"nodeCode":"ENTRY","name":"录入","type":0,"operatorStrategy":1,"signMode":0,
                   "sectionKeys":["notice_entry"],"actions":["submit"],"assignees":[{"userId":8}]},
                  {"nodeCode":"CUSTOMER","name":"客户出席人员安排","type":0,"operatorStrategy":1,"signMode":0,
                   "sectionKeys":["cust_attend"],"actions":["submit","reject","rollback","withdraw"],
                   "rollbackRule":{"enabled":true,"targetNodeCodes":["ENTRY"],"resubmitMode":"sequential"},
-                  "supplementUserIds":[7,7],"assignees":[{"userId":8}]},
+                  "assignees":[{"userId":8}]},
                  {"nodeCode":"INTERNAL","name":"内部出席人员安排","type":0,"operatorStrategy":1,"signMode":0,
                   "sectionKeys":["int_attend"],"actions":["submit"],"assignees":[{"userId":8}]}]}
                 """);
@@ -158,11 +159,38 @@ class SysWorkflowWitnessSupplementTaskTest
     }
 
     @Test
+    void nodeOneReselectionChangesSupplementButPreservesFrozenNodesAndRejectsOtherNodes()
+    {
+        assertThrows(ServiceException.class, () -> service.rememberWitnessProjectManager(10L, 9L, "新经理", 8L, "handler"));
+        instance.setCurrentNodeIndex(0); instance.setCurrentNodeCode("ENTRY");
+        SysWorkflowTask entry = tasks.get(0); entry.setNodeIndex(0); entry.setNodeCode("ENTRY");
+        JSONArray frozen = JSON.parseObject(instance.getConfigSnapshot()).getJSONArray("nodes");
+        assertThrows(ServiceException.class, () -> service.rememberWitnessProjectManager(10L, 9L, "新经理", 99L, "outsider"));
+        service.rememberWitnessProjectManager(10L, 9L, "新经理", 8L, "handler");
+        assertEquals(9L, WitnessNoticeSupplementSupport.projectManagerUserId(instance));
+        assertEquals(frozen, JSON.parseObject(instance.getConfigSnapshot()).getJSONArray("nodes"));
+        service.advanceWorkflowInstance(10L, 0, "submit", 8L, "handler", "", "handler");
+        assertEquals(9L, supplement().getAssigneeUserId());
+        assertFalse(WitnessNoticeSupplementSupport.containsUser(instance, 7L));
+    }
+
+    @Test
+    void explicitClearDoesNotRestoreOldManagerAndCreatesNoSupplementTodo()
+    {
+        instance.setCurrentNodeIndex(0); instance.setCurrentNodeCode("ENTRY");
+        tasks.get(0).setNodeIndex(0); tasks.get(0).setNodeCode("ENTRY");
+        service.rememberWitnessProjectManager(10L, null, "", 8L, "handler");
+        assertNull(WitnessNoticeSupplementSupport.projectManagerUserId(instance));
+        service.advanceWorkflowInstance(10L, 0, "submit", 8L, "handler", "", "handler");
+        assertTrue(tasks.stream().noneMatch(t -> t.getRecordType() == 2));
+    }
+
+    @Test
     void emptyListAndOtherBusinessDoNotCreateSupplementTasks()
     {
-        instance.setConfigSnapshot(instance.getConfigSnapshot().replace("[7,7]", "[]")); enter();
+        instance.setConfigSnapshot(instance.getConfigSnapshot().replace("\"userId\":7,", "\"userId\":null,")); enter();
         assertEquals(1, tasks.size());
-        instance.setConfigSnapshot(instance.getConfigSnapshot().replace("\"supplementUserIds\":[]", "\"supplementUserIds\":[7]"));
+        instance.setConfigSnapshot(instance.getConfigSnapshot().replace("\"userId\":null,", "\"userId\":7,"));
         instance.setFormKey(6); enter(); assertEquals(1, tasks.size());
     }
 }

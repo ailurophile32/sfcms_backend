@@ -7,7 +7,7 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import java.util.Objects;
 
-/** 补充名单只赋予字段权限，不作为工作流办理人。 */
+/** 项目经理只赋予补充字段权限，不作为工作流办理人。 */
 public final class WitnessNoticeSupplementSupport
 {
     public static final String SECTION = "cust_attend_pm";
@@ -18,26 +18,18 @@ public final class WitnessNoticeSupplementSupport
 
     private WitnessNoticeSupplementSupport() { }
 
-    public static boolean containsUser(JSONArray nodes, Long userId)
+    /** 只读取节点1提交的运行人员，不读取流程配置中的历史补充名单。 */
+    public static Long projectManagerUserId(SysWorkflowInstance instance)
     {
-        if (nodes == null || userId == null) return false;
-        for (int i = 0; i < nodes.size(); i++)
-        {
-            JSONObject node = nodes.getJSONObject(i);
-            if (node != null && node.getJSONArray("sectionKeys") != null
-                    && node.getJSONArray("sectionKeys").contains("cust_attend"))
-            {
-                JSONArray ids = node.getJSONArray("supplementUserIds");
-                if (ids != null && ids.stream().anyMatch(id -> Objects.equals(String.valueOf(userId), String.valueOf(id))))
-                    return true;
-            }
-        }
-        return false;
+        if (instance == null) return null;
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        JSONObject manager = snapshot == null ? null : snapshot.getJSONObject("witnessProjectManager");
+        return manager == null ? null : manager.getLong("userId");
     }
 
     public static boolean containsUser(SysWorkflowInstance instance, Long userId)
     {
-        return instance != null && containsUser(nodes(instance), userId);
+        return userId != null && Objects.equals(projectManagerUserId(instance), userId);
     }
 
     public static boolean isActive(SysWorkflowInstance instance)

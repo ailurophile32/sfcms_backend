@@ -42,4 +42,16 @@ class WorkflowWitnessNoticeClassificationAuditTest
         after.put("categoryType", 0);
         assertTrue(WorkflowBusinessFormAudit.diff(BusinessFormKey.WITNESS_NOTICE, before, after).isEmpty());
     }
+    @Test
+    void sameNameProjectManagerReselectionStillRecordsStableUserIdChange()
+    {
+        for (var form : new BusinessFormKey[]{BusinessFormKey.WITNESS_NOTICE, BusinessFormKey.SUPPLIER_WITNESS_NOTICE})
+        {
+            var before = JSON.parseObject("{\"form\":{\"projectManagerUserId\":7,\"projectManagerUserName\":\"同名经理\"}}");
+            var after = JSON.parseObject("{\"form\":{\"projectManagerUserId\":8,\"projectManagerUserName\":\"同名经理\"}}");
+            var changes = WorkflowBusinessFormAudit.diff(form, before, after);
+            assertTrue(changes.stream().anyMatch(change -> "form.projectManagerUserId".equals(change.getField())));
+        }
+    }
+
 }

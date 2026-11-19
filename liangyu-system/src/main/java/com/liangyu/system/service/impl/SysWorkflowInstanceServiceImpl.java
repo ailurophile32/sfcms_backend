@@ -1258,6 +1258,37 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return instance;
     }
 
+    /** 与节点1保存及推进共用实例行锁和批量写上下文，显式空选择覆盖旧人选。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void rememberWitnessProjectManager(Long instanceId, Long managerUserId, String managerUserName,
+            Long operatorUserId, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        JSONObject current = nodes.getJSONObject(index);
+        if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                || current.getJSONArray("sectionKeys") == null
+                || !current.getJSONArray("sectionKeys").contains("notice_entry"))
+            throw new ServiceException("只有见证通知节点1可指定项目经理");
+        if (isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT))
+        {
+            if (isAllNode(current) && !isFirstNodeStarter(instance.getFormKey(), current, operatorUserId))
+                throw new ServiceException(startDisabledReason(current));
+        }
+        else requirePendingTask(instance, operatorUserId);
+        JSONObject manager = new JSONObject();
+        manager.put("userId", managerUserId);
+        manager.put("userName", managerUserName);
+        snapshot.put("witnessProjectManager", manager);
+        instance.setConfigSnapshot(snapshot.toJSONString());
+        instance.setUpdateBy(updateBy);
+        persistWorkflowInstance(instance);
+    }
+
     @Override
     @Transactional
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
@@ -4728,7 +4759,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             Integer nodeRound, WorkflowCcTiming timing)
     {
         // 独立协作待办不受抄送开关控制，所有进入路径（含退回重办）共用此入口。
-        if (timing == WorkflowCcTiming.NODE_ENTERED) createWitnessSupplementTasks(instance, node);
+        if (timing == WorkflowCcTiming.NODE_ENTERED) createWitnessSupplementTasks(instance);
         WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
         if ((nodeType != WorkflowNodeType.FILL && nodeType != WorkflowNodeType.APPROVAL)
                 || !isEnabled(node.get("ccEnabled")))
@@ -4799,19 +4830,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             insertWorkflowTasks(tasks);
         }
     }
-    private void createWitnessSupplementTasks(SysWorkflowInstance instance, JSONObject node)
+    private void createWitnessSupplementTasks(SysWorkflowInstance instance)
     {
         if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
                 || !WitnessNoticeSupplementSupport.isActive(instance)) return;
-        JSONArray ids = node.getJSONArray("supplementUserIds");
-        if (ids == null || ids.isEmpty()) return;
-        Set<Long> requested = normalizePositiveIds(ids.toJavaList(Long.class));
+        Long managerUserId = WitnessNoticeSupplementSupport.projectManagerUserId(instance);
+        if (managerUserId == null) return;
+        Set<Long> requested = new LinkedHashSet<>(List.of(managerUserId));
         for (SysWorkflowTask old : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
             if (WitnessNoticeSupplementSupport.TASK_ACTION.equals(old.getActionCode()))
                 requested.remove(old.getAssigneeUserId());
         if (requested.isEmpty()) return;
         List<SysWorkflowTask> tasks = new ArrayList<>();
-        // 补充人员后来停用时不阻断主流程；只为当前有效的冻结名单成员创建待办。
+        // 项目经理后来停用时不阻断主流程；只为当前有效的指派人员创建待办。
         for (SysUser user : selectWorkflowAssigneeUsers(new ArrayList<>(requested)))
         {
             SysWorkflowTask task = new SysWorkflowTask();

@@ -22,7 +22,6 @@ import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
-import com.liangyu.system.utils.WitnessNoticeSupplementSupport;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -438,8 +437,6 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                 return;
             }
             JSONArray nodes = readConfigNodes(config.getConfigJson());
-            if (BusinessFormKey.isWitnessNotice(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
-                snapshot.viewFormKeys.add(formKey);
             if (containsConfiguredAssignee(nodes, userId))
             {
                 snapshot.viewFormKeys.add(formKey);
@@ -478,8 +475,6 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             return false;
         }
         JSONArray nodes = readConfigNodes(publishedSnapshot.getConfigSnapshot());
-        if (BusinessFormKey.isWitnessNotice(formKey) && WitnessNoticeSupplementSupport.containsUser(nodes, userId))
-            snapshot.viewFormKeys.add(formKey);
         if (containsPublishedAssignee(nodes, userId))
         {
             snapshot.viewFormKeys.add(formKey);

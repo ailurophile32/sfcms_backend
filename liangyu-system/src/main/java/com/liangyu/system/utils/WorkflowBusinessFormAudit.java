@@ -187,7 +187,8 @@ public final class WorkflowBusinessFormAudit
                 "supplierPhone:供方联系电话", "customerAttendDate:客户出席计划日期", "witnessResult:见证结论", "witnessStatus:见证状态", "isOverPoint:是否越点", "remark:备注",
                 "form:通知信息", "customerAttend:客户出席安排", "internalAttend:内部出席安排", "execution:见证执行", "audit:审核关闭");
         labels(rules, "form.", "witnessLocation:见证地点", "onsiteContacts:现场联系人", "mqcpNo:MQCP序号", "contactPhone:手机号",
-                "witnessEndDate:见证结束日期", "noticeOffsetDays:修正天数");
+                "witnessEndDate:见证结束日期", "noticeOffsetDays:修正天数", "projectManagerUserName:项目经理");
+        rules.label("form.projectManagerUserId", "项目经理用户ID");
         for (String prefix : List.of("customerAttend.", "internalAttend."))
         {
             labels(rules, prefix, "participate:见证参与选择", "waiverReason:放弃依据", "attendees:出席人员",

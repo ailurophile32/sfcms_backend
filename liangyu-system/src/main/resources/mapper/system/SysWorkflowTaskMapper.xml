@@ -5,11 +5,7 @@
         select exists (
             select 1 from sys_workflow_instance i
             where i.form_key = #{formKey} and i.del_flag = '0'
-              and exists (
-                select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
-                where node-&gt;'sectionKeys' @&gt; '["cust_attend"]'::jsonb
-                  and node-&gt;'supplementUserIds' @&gt; jsonb_build_array(cast(#{userId} as bigint))
-              )
+              and cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text)
         )
     </select>
     <resultMap type="com.liangyu.system.domain.SysWorkflowTask" id="SysWorkflowTaskResult">
@@ -1132,9 +1128,7 @@
                 or exists (select 1 from sys_workflow_config c where c.form_key = 4 and c.status = 0
                     and c.manager_user_id = #{userId} and c.del_flag = '0')
                 <if test="includeSupplement">
-                or exists (select 1 from jsonb_array_elements(coalesce(cast(i.config_snapshot as jsonb)-&gt;'nodes', '[]'::jsonb)) node
-                    where node-&gt;'sectionKeys' @&gt; '["cust_attend"]'::jsonb
-                        and node-&gt;'supplementUserIds' @&gt; jsonb_build_array(cast(#{userId} as bigint)))
+                or cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text)
                 </if>
             )
         )

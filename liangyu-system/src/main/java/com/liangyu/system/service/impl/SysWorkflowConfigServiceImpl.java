@@ -882,19 +882,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 upgradeLegacyPostConfigs(JSONArray.of(node));
                 normalizeNodeType(node, i + 1);
                 normalizeNodeIdentity(node, i);
-                if (node.containsKey("supplementUserIds"))
-                {
-                    try
-                    {
-                        JSONArray ids = node.getJSONArray("supplementUserIds");
-                        if (ids == null) throw new IllegalArgumentException();
-                        node.put("supplementUserIds", new JSONArray(ids.toJavaList(Long.class)));
-                    }
-                    catch (RuntimeException exception)
-                    {
-                        throw new ServiceException("意见及附件填写人必须为有效的人员ID列表");
-                    }
-                }
+                node.remove("supplementUserIds");
                 normalizeSubmitButtonText(node);
                 boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
                 normalizeNodeActions(node, firstNonEndNode, businessForm);
@@ -1390,22 +1378,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void validateSupplementUsers(JSONObject node, Integer formKey)
-    {
-        if (!node.containsKey("supplementUserIds")) return;
-        if (!BusinessFormKey.isWitnessNotice(formKey)
-                || node.getJSONArray("sectionKeys") == null
-                || !node.getJSONArray("sectionKeys").contains("cust_attend"))
-            throw new ServiceException("意见及附件填写人只能配置在见证通知客户出席节点");
-        JSONArray users = node.getJSONArray("supplementUserIds");
-        if (users == null) throw new ServiceException("意见及附件填写人必须为人员列表");
-        List<Long> ids = users.toJavaList(Long.class);
-        if (ids.stream().anyMatch(id -> id == null || id <= 0) || new LinkedHashSet<>(ids).size() != ids.size())
-            throw new ServiceException("意见及附件填写人ID无效或重复");
-        validateUserIds(ids, "意见及附件填写人不存在或已停用，请重新选择");
-        node.put("supplementUserIds", new JSONArray(ids));
-    }
-
     private void validateNode(JSONObject node, int index, boolean firstNonEndNode, Integer formKey)
     {
         // 结束节点禁止人工办理配置；普通节点必须具备动作和明确用户ID。
@@ -1420,7 +1392,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点类型不能为空");
         }
         validateDeadlineDays(node, index);
-        validateSupplementUsers(node, formKey);
         if (isEndNode(type))
         {
             JSONArray actions = node.getJSONArray("actions");
@@ -2456,7 +2427,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (String key : List.of("nodeCode", "name", "type", "signMode", "role", "roleId",
                     "operatorStrategy", "operatorConfigs", "operatorUserIds", "operatorRules", "sectionKeys",
                     "actions", "rollbackRule", "allowReject", "submitButtonText", "deadlineDays", "ccEnabled",
-                    "ccTiming", "ccTargetIds", "ccPostKeys", "ccPostIds", "optional", "parallelRoles", "witnessAlternateUserIds", "supplementUserIds"))
+                    "ccTiming", "ccTargetIds", "ccPostKeys", "ccPostIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
             {
                 if (source.containsKey(key))
                 {
