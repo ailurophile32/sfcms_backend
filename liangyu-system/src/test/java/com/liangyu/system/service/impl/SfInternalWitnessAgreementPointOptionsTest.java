@@ -908,6 +908,127 @@ class SfInternalWitnessAgreementPointOptionsTest
     }
 
     @Test
+    void batchIssueAllowsDifferentManagementFieldsAndOnlyWritesWorkflowState()
+    {
+        List<SfInternalWitnessPlan> plans = batchIssuePlans();
+        plans.get(1).setOwnerUserId(88L);
+        plans.get(1).setLinkedWorkOrderNo("WORK-SECOND");
+        plans.get(1).setAttachmentJson("[{\"fileName\":\"second.pdf\"}]");
+        plans.get(1).setRemark("第二条备注");
+
+        assertEquals(2, service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+
+        verify(notificationService).syncInternalWitnessPlans(List.of(30L, 31L));
+        ArgumentCaptor<SfInternalWitnessPlan> writes = ArgumentCaptor.forClass(SfInternalWitnessPlan.class);
+        verify(internalWitnessPlanMapper, times(2)).updateWorkflowState(writes.capture());
+        for (SfInternalWitnessPlan write : writes.getAllValues())
+        {
+            assertEquals(SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), write.getPlanStatus());
+            assertNull(write.getAttachmentJson());
+            assertNull(write.getLinkedWorkOrderNo());
+            assertNull(write.getRemark());
+        }
+        assertEquals("WORK-SECOND", plans.get(1).getLinkedWorkOrderNo());
+        assertEquals("第二条备注", plans.get(1).getRemark());
+    }
+
+    @Test
+    void batchIssueRejectsCoreDifferenceBeforeAssigningBatch()
+    {
+        batchIssuePlans().get(1).setJobNo("OTHER");
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+        assertTrue(error.getMessage().contains("项目工号"));
+        verify(internalWitnessPlanMapper, never()).assignBatch(anyLong(), anyString());
+        verify(internalWitnessPlanMapper, never()).updateWorkflowState(any());
+    }
+
+    @Test
+    void batchIssueStillRejectsChangedStatus()
+    {
+        batchIssuePlans().get(1).setPlanStatus(SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+        assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+        verify(internalWitnessPlanMapper, never()).assignBatch(anyLong(), anyString());
+    }
+
+    @Test
+    void batchIssueStillRejectsAddingNewPlanToExistingBatch()
+    {
+        batchIssuePlans().get(1).setBatchId("existing-batch");
+        assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+        verify(internalWitnessPlanMapper, never()).assignBatch(anyLong(), anyString());
+    }
+
+    @Test
+    void batchIssueStillRequiresCompleteExistingBatch()
+    {
+        List<SfInternalWitnessPlan> plans = batchIssuePlans();
+        plans.forEach(plan -> plan.setBatchId("existing-batch"));
+        SfInternalWitnessPlan third = new SfInternalWitnessPlan();
+        third.setPlanId(32L);
+        when(internalWitnessPlanMapper.selectBatchPlans("existing-batch"))
+                .thenReturn(List.of(plans.get(0), plans.get(1), third));
+        assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+        verify(internalWitnessPlanMapper, never()).updateWorkflowState(any());
+    }
+
+    @Test
+    void batchIssueStillChecksPermissionBeforeStartingWorkflow()
+    {
+        batchIssuePlans();
+        assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, false));
+        verify(workflowInstanceService, never()).startWorkflowInstance(org.mockito.ArgumentMatchers.eq(5), anyLong(), anyString(), anyString());
+        verify(internalWitnessPlanMapper, never()).updateWorkflowState(any());
+    }
+
+    @Test
+    void batchIssueStopsAndDoesNotNotifyWhenMemberFails()
+    {
+        batchIssuePlans();
+        when(workflowInstanceService.advanceWorkflowInstance(310L, 0, "submit", 7L, "issuer", null, "issuer"))
+                .thenThrow(new ServiceException("当前用户不是该节点办理人"));
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlanByIds(new Long[] {30L, 31L}, null, "issuer", 7L, true));
+        assertTrue(error.getMessage().contains("厂内计划【31】"));
+        verify(notificationService, never()).syncInternalWitnessPlans(any());
+    }
+
+    private List<SfInternalWitnessPlan> batchIssuePlans()
+    {
+        String snapshot = "{\"nodes\":[{\"nodeCode\":\"SUBMIT\",\"sectionKeys\":[\"plan_basic\"]},"
+                + "{\"nodeCode\":\"NOTICE_READY\",\"sectionKeys\":[\"notice_ready\"]}]}";
+        List<SfInternalWitnessPlan> plans = new ArrayList<>();
+        when(internalWitnessPlanMapper.assignBatch(anyLong(), anyString())).thenReturn(1);
+        when(internalWitnessPlanMapper.updateWorkflowState(any())).thenReturn(1);
+        for (long id : new long[] {30L, 31L})
+        {
+            SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+            plan.setPlanId(id);
+            plan.setJobNo("J-BATCH");
+            plan.setPlanStatus(SfInternalWitnessPlanStatus.TO_ISSUE.getCode());
+            plans.add(plan);
+            when(internalWitnessPlanMapper.selectInternalWitnessPlanById(id)).thenReturn(plan);
+            when(internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(id)).thenReturn(plan);
+            SysWorkflowInstance initial = workflowInstance(id * 10, 0, "SUBMIT", "提交", snapshot);
+            SysWorkflowInstance ready = workflowInstance(id * 10, 1, "NOTICE_READY", "待发通知单", snapshot);
+            when(workflowInstanceService.startWorkflowInstance(5, id, "J-BATCH", "issuer")).thenReturn(initial);
+            when(workflowInstanceService.advanceWorkflowInstance(id * 10, 0, "submit", 7L, "issuer", null, "issuer"))
+                    .thenReturn(ready);
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setNodeRound(1);
+            task.setRecordType(0);
+            task.setTaskStatus(0);
+            task.setAssigneeUserId(8L);
+            when(workflowInstanceService.selectWorkflowTaskHistory(id * 10)).thenReturn(List.of(task));
+        }
+        return plans;
+    }
+
+    @Test
     void batchIssueDeclaresRollbackForAnyFailure() throws Exception
     {
         Transactional transaction = SfInternalWitnessPlanServiceImpl.class.getMethod(

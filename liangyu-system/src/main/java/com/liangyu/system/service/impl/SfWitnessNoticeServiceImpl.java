@@ -33,7 +33,6 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessResult;
-import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStage;
@@ -1200,8 +1199,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final Integer SOURCE_EXECUTING = SfInternalWitnessPlanStatus.EXECUTING.getCode();
     private static final Integer SOURCE_NOTICE_COMPLETED = SfInternalWitnessPlanStatus.NOTICE_COMPLETED.getCode();
     private static final Integer SOURCE_MANUALLY_CLOSED = SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode();
-    /** 签订情况“核电MQCP”编码（监造协议 agreement_status / 计划 plan_basis 同源）。 */
-    private static final int NUCLEAR_PLAN_BASIS = 4;
     private static final int STATUS_DRAFT = SfWitnessNoticeStatus.DRAFT.getCode();
     private static final int STATUS_PROCESSING = SfWitnessNoticeStatus.PROCESSING.getCode();
     private static final int STATUS_CLOSED = SfWitnessNoticeStatus.CLOSED.getCode();
@@ -3012,7 +3009,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice notice = new SfWitnessNotice();
         notice.setCategoryType(0);
         // 统计看板按通知产品分类区分常规/核电；原先固定写常规会让核电来源的点被算成常规，发起人仍可在通知页修改。
-        boolean nuclear = isNuclearSource(source);
+        boolean nuclear = WitnessNoticeBatchRules.isNuclearSource(source);
         notice.setProductType(nuclear ? SfWitnessProductClass.NUCLEAR.getCode() : SfWitnessProductClass.REGULAR.getCode());
         applySource(notice, source);
         notice.setCustomerWitness(defaultCustomerWitness());
@@ -3023,20 +3020,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setDelFlag("0");
         normalize(notice);
         return notice;
-    }
-
-    /**
-     * 以厂内计划上的“是否核电”为准（用户可在计划上手工修改）；
-     * 升级前未回填的空值仍按核电计划来源或签订情况为核电MQCP兜底。
-     */
-    private static boolean isNuclearSource(SfInternalWitnessPlan source)
-    {
-        if (source.getIsNuclear() != null)
-        {
-            return Objects.equals(source.getIsNuclear(), BusinessYesNo.YES.getCode());
-        }
-        return Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
-                || Objects.equals(source.getPlanBasis(), NUCLEAR_PLAN_BASIS);
     }
 
     /** 将供方计划当前版本复制成通知草稿快照；通知表后续编辑不反向覆盖计划内容。 */
