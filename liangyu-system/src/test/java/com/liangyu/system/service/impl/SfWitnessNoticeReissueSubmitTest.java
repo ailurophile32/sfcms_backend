@@ -103,7 +103,7 @@ class SfWitnessNoticeReissueSubmitTest
         doReturn(submitted).when(service).submitWitnessNotice(eq(NEW_ID), any(), eq("tester"), eq(USER_ID), eq(true));
         SfWitnessNotice incoming = new SfWitnessNotice();
         incoming.setCategoryType(0);
-        incoming.setProductType(1);
+        incoming.setProductType(0);
         incoming.setSupplierWitness(1);
         incoming.setIsNuclear(0);
         incoming.setWitnessPoint("水压试验");

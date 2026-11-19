@@ -254,7 +254,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessPointTemplateVo"/>
         where del_flag = '0'
           and is_nuclear = '1'
-          and product_type = #{productType}
+          <if test="productType != null and productType.trim() != ''">
+              and product_type = #{productType}
+          </if>
           and witness_point_name = #{process}
         order by component_name asc NULLS FIRST, witness_point_name asc NULLS FIRST, template_id asc NULLS FIRST
     </select>

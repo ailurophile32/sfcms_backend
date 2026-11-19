@@ -1,0 +1,114 @@
+package com.liangyu.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.security.BusinessIntegrity;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfSupplierWitnessPlan;
+import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SfSupplierWitnessPlanMapper;
+import com.liangyu.system.mapper.SysMenuMapper;
+import com.liangyu.system.service.ISfDictDataService;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** 来源原文只在计划保存时按服务端快照保留，不放宽普通录入和通知下发字典校验。 */
+class SupplierNuclearSourceTextTest
+{
+    private final SfSupplierWitnessPlanServiceImpl service = new SfSupplierWitnessPlanServiceImpl();
+    private final SfSupplierWitnessPlanMapper plans = mock(SfSupplierWitnessPlanMapper.class);
+    private MockedStatic<BusinessIntegrity> integrity;
+
+    @BeforeEach void setup()
+    {
+        integrity = mockStatic(BusinessIntegrity.class);
+        integrity.when(() -> BusinessIntegrity.planKey(anyString(), any(String[].class))).thenReturn("test-plan-key");
+        var menu = new SysMenu(); menu.setMenuId(20L); menu.setMenuType("C");
+        menu.setPerms("planManagement:supplierWitnessPlan:list");
+        var menus = mock(SysMenuMapper.class);
+        when(menus.selectMenuList(any())).thenReturn(List.of(menu));
+        var dictionaries = mock(ISfDictDataService.class);
+        when(dictionaries.selectDictDataByType(anyLong(), anyString())).thenReturn(List.of());
+        ReflectionTestUtils.setField(service, "menuMapper", menus);
+        ReflectionTestUtils.setField(service, "dictDataService", dictionaries);
+        ReflectionTestUtils.setField(service, "supplierWitnessPlanMapper", plans);
+        ReflectionTestUtils.setField(service, "supervisionAgreementMapper", mock(SfSupervisionAgreementMapper.class));
+    }
+
+    @AfterEach void cleanup() { integrity.close(); }
+
+    @Test void sourceTextCanBeSavedAndDisplayedAfterNormalization()
+    {
+        var plan = sourcePlan(); plan.setWitnessPoint("　检查（原文）　");
+        var snapshot = JSONObject.parseObject(plan.getSourceSnapshotJson());
+        snapshot.put("procedure", " 检查（原文） "); plan.setSourceSnapshotJson(snapshot.toJSONString());
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+        ReflectionTestUtils.invokeMethod(service, "fillLabels", plan);
+        assertEquals("检查(原文)", plan.getWitnessPoint());
+        assertEquals("检查(原文)", plan.getWitnessPointLabel());
+        assertEquals("", plan.getPlanProcess());
+    }
+
+    @Test void normalInputAndChangedOrMismatchedSnapshotCannotBypassDictionary()
+    {
+        var plain = sourcePlan(); plain.setSourcePlanId(null); plain.setSourceSnapshotJson(null);
+        assertRejected(plain);
+        var changed = sourcePlan(); changed.setWitnessPoint("任意原文"); assertRejected(changed);
+        var otherRow = sourcePlan(); otherRow.setSourceRowKey("other-row"); assertRejected(otherRow);
+        var otherPlan = sourcePlan(); otherPlan.setSourcePlanId(99L); assertRejected(otherPlan);
+        var malformed = sourcePlan(); malformed.setSourceSnapshotJson("invalid-json"); assertRejected(malformed);
+        var noMarker = sourcePlan(); noMarker.setSourceSnapshotJson("{}"); assertRejected(noMarker);
+        var matched = sourcePlan();
+        var snapshot = JSONObject.parseObject(matched.getSourceSnapshotJson()); snapshot.put("templateId", 9L);
+        matched.setSourceSnapshotJson(snapshot.toJSONString()); assertRejected(matched);
+        var matchedStatus = sourcePlan();
+        snapshot = JSONObject.parseObject(matchedStatus.getSourceSnapshotJson()); snapshot.put("matchStatus", "matched");
+        matchedStatus.setSourceSnapshotJson(snapshot.toJSONString()); assertRejected(matchedStatus);
+    }
+
+    @Test void sourceTextDoesNotBypassNoticeDictionaryValidation()
+    {
+        var plan = sourcePlan(); plan.setPlanId(1L); plan.setPlanStatus(2); plan.setPlannedWitnessDate(new java.util.Date());
+        when(plans.selectSupplierWitnessPlanByIdForUpdate(1L)).thenReturn(plan);
+        ServiceException failure = assertThrows(ServiceException.class, () -> service.requireNoticeReadyForCreate(1L));
+        assertTrue(failure.getMessage().contains("字典"));
+    }
+
+    @Test void validDictionarySelectionCanReplaceSourceText()
+    {
+        var dictionaries = mock(ISfDictDataService.class);
+        var point = new SfDictData(); point.setDictValue("W1"); point.setDictLabel("检查");
+        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of(point));
+        when(dictionaries.selectDictDataByType(20L, "customer_witness_process")).thenReturn(List.of());
+        ReflectionTestUtils.setField(service, "dictDataService", dictionaries);
+        var plan = sourcePlan(); plan.setWitnessPoint("W1");
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+        ReflectionTestUtils.invokeMethod(service, "fillLabels", plan);
+        assertEquals("检查", plan.getWitnessPointLabel());
+    }
+
+    private void assertRejected(SfSupplierWitnessPlan plan)
+    {
+        assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+    }
+
+    private SfSupplierWitnessPlan sourcePlan()
+    {
+        var plan = new SfSupplierWitnessPlan(); plan.setJobNo("外部工号"); plan.setComponentName("来源部件");
+        plan.setWitnessPoint("检查"); plan.setSourcePlanId(10L); plan.setSourceRowKey("qualityRows:0:B:W:unmatched");
+        var snapshot = new JSONObject(); snapshot.put("planId", 10L); snapshot.put("sourceRowKey", plan.getSourceRowKey());
+        snapshot.put("procedure", "检查"); snapshot.put("witnessPointOrigin", "quality-plan-text");
+        snapshot.put("matchStatus", "unmatched");
+        plan.setSourceSnapshotJson(snapshot.toJSONString());
+        return plan;
+    }
+}

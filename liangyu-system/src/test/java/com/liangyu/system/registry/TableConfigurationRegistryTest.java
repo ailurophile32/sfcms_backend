@@ -22,6 +22,24 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
+    void supplierNuclearPickerTablesHaveIndependentBusinessColumns()
+    {
+        var candidates = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-candidates");
+        var preview = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-preview");
+        assertEquals(List.of("componentName", "procedure", "sourcePointName", "sourcePointType", "nuclearPlanRevision", "remark"),
+                List.copyOf(candidates.listColumnKeys()));
+        assertEquals(List.of("jobNo", "componentName", "planProcess", "witnessPoint"),
+                List.copyOf(preview.listColumnKeys()));
+        for (var table : List.of(candidates, preview))
+        {
+            assertFalse(table.listColumnKeys().contains("action"));
+            assertFalse(table.listColumnKeys().contains("select"));
+            assertFalse(table.listColumnKeys().contains("__sfj_table_filler__"));
+            assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        }
+    }
+
+    @Test
     void supplierQualityHasNoWorkflowOrChangeOrderColumns()
     {
         var keys = TableConfigurationRegistry.requireDefinition("plan-supplier-nuclear-quality-plan").listColumnKeys();
@@ -311,6 +329,8 @@ class TableConfigurationRegistryTest
                 "overlay-rca-duty-measures",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
+                "overlay-supplier-nuclear-witness-candidates",
+                "overlay-supplier-nuclear-witness-preview",
                 "overlay-agreement-witness-candidates",
                 "overlay-witness-notice-versions",
                 "overlay-nuclear-quality-versions",

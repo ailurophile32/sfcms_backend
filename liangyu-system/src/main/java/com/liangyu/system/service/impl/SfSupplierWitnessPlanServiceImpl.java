@@ -1,5 +1,6 @@
 package com.liangyu.system.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.liangyu.system.mapper.SysUserMapper;
 
 import com.liangyu.common.constant.HttpStatus;
@@ -844,7 +845,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
         validatePhone(plan.getSupplierPhone(), "供方联系电话");
         validatePhone(plan.getSupervisionPhone(), "监理联系电话");
-        validateSupplierDictionaries(plan);
+        validateSupplierDictionaries(plan, true);
         Integer agreementStatus = supervisionAgreementMapper.selectAgreementStatusByJobNo(plan.getJobNo());
         // 是否核电取协议台账上用户维护的值，与厂内见证计划同一口径，不再由签订情况推断。
         if (plan.getIsNuclear() == null) plan.setIsNuclear(BusinessYesNo.defaultNo(
@@ -861,12 +862,17 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     }
 
     /**
-     * 供方计划不再依赖见证点模板组合，保存和通知下发统一校验菜单授权的供方业务字典。
+     * 通知下发仍要求供方业务字典值；来源原文只在计划保存阶段按快照保留。
      */
     private void validateSupplierDictionaries(SfSupplierWitnessPlan plan)
     {
+        validateSupplierDictionaries(plan, false);
+    }
+
+    private void validateSupplierDictionaries(SfSupplierWitnessPlan plan, boolean allowSourceText)
+    {
         Map<String, String> witnessPoints = dictLabelMap(WITNESS_POINT_DICT);
-        if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())))
+        if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())) && !(allowSourceText && isSourceTextWitnessPoint(plan)))
         {
             throw new ServiceException("见证点不在供方见证点字典中，请先维护数据字典");
         }
@@ -874,6 +880,27 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 && !dictLabelMap(PROCESS_DICT).containsKey(trim(plan.getPlanProcess())))
         {
             throw new ServiceException("工序不在供方见证工序字典中，请先维护数据字典");
+        }
+    }
+
+    /** 源快照由选点创建服务生成，普通新增/复制清空来源，编辑仅保留数据库中的原快照。 */
+    private boolean isSourceTextWitnessPoint(SfSupplierWitnessPlan plan)
+    {
+        if (plan.getSourcePlanId() == null || StringUtils.isBlank(plan.getSourceRowKey())
+                || StringUtils.isBlank(plan.getWitnessPoint()) || StringUtils.isBlank(plan.getSourceSnapshotJson())) return false;
+        try
+        {
+            var snapshot = JSON.parseObject(plan.getSourceSnapshotJson());
+            return snapshot != null && "quality-plan-text".equals(snapshot.getString("witnessPointOrigin"))
+                    && snapshot.get("templateId") == null && "unmatched".equals(snapshot.getString("matchStatus"))
+                    && Objects.equals(plan.getSourcePlanId(), snapshot.getLong("planId"))
+                    && Objects.equals(plan.getSourceRowKey(), snapshot.getString("sourceRowKey"))
+                    && Objects.equals(BusinessTextNormalizer.normalize(plan.getWitnessPoint(), BusinessTextNormalizer.resolveMode("witnessPoint")),
+                            BusinessTextNormalizer.normalize(snapshot.getString("procedure"), BusinessTextNormalizer.resolveMode("witnessPoint")));
+        }
+        catch (RuntimeException ignored)
+        {
+            return false;
         }
     }
 
@@ -1033,7 +1060,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             Map<String, String> witnessPointLabels)
     {
         plan.setPlanProcessLabel(dictLabel(processLabels, plan.getPlanProcess()));
-        plan.setWitnessPointLabel(dictLabel(witnessPointLabels, plan.getWitnessPoint()));
+        plan.setWitnessPointLabel(isSourceTextWitnessPoint(plan) ? plan.getWitnessPoint() : dictLabel(witnessPointLabels, plan.getWitnessPoint()));
         plan.setPlanStatusLabel(statusLabel(plan.getPlanStatus()));
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         plan.setWitnessResultLabel(result == null ? "未知" : result.getLabel());

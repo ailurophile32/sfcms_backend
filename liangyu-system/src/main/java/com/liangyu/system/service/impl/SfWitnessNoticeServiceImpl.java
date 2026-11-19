@@ -145,7 +145,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (editable && containsText(sections, "notice_entry"))
         {
             notice.setCategoryType(SupplierBusinessScope.scope());
-            notice.setProductType(incoming.getProductType());
+            // 文档预览与保存使用相同分类；供方已有通知保留原值，新重发草稿已固定核电。
+            if (!Integer.valueOf(1).equals(notice.getCategoryType())) notice.setProductType(incoming.getProductType());
             notice.setJobNo(incoming.getJobNo());
             notice.setComponentName(incoming.getComponentName());
             notice.setSupplierName(incoming.getSupplierName());
@@ -2274,7 +2275,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice next = prepareReissue(noticeId, userId);
         // 只接收通知录入字段，不能携带旧执行结论或客户端流程身份。
         next.setCategoryType(old.getCategoryType());
-        next.setProductType(incoming.getProductType());
+        next.setProductType(supplier != null ? SfWitnessProductClass.NUCLEAR.getCode() : incoming.getProductType());
         next.setComponentName(incoming.getComponentName());
         next.setSupplierName(incoming.getSupplierName());
         next.setWitnessPoint(incoming.getWitnessPoint());
@@ -2387,6 +2388,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
         SfWitnessNotice copy = new SfWitnessNotice();
         copyEditableFields(copy, old);
+        if (Integer.valueOf(1).equals(copy.getCategoryType())) copy.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
         copy.setNoticeNo(formCodeService.nextCode(formKey(), operName));
         copy.setInternalPlanId(null);
         copy.setSupplierPlanId(null);
@@ -3042,8 +3044,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         SfWitnessNotice notice = new SfWitnessNotice();
         notice.setCategoryType(1);
-        // 产品类型沿用通知单现有必填口径，由发起人在通知页补充。
-        notice.setProductType(Integer.valueOf(1).equals(source.getIsNuclear()) ? 1 : 0);
+        // 新供方通知固定核电，不受来源计划的是否核电标识影响。
+        notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
         notice.setSourceProductType(source.getProductType());
         notice.setJobNo(source.getJobNo());
         notice.setProjectName(source.getProjectName());
@@ -3715,6 +3717,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (!canEditClose || target.getWitnessStatus() == null) target.setWitnessStatus(old.getWitnessStatus());
         if (!canEditClose || target.getIsOverPoint() == null) target.setIsOverPoint(old.getIsOverPoint());
         target.setCategoryType(old.getCategoryType());
+        // 供方分类创建后固定；历史常规或空值原样保留，不借保存动作迁移历史数据。
+        if (Integer.valueOf(1).equals(old.getCategoryType())) target.setProductType(old.getProductType());
         target.setNoticeId(old.getNoticeId());
         target.setRevisionRootId(old.getRevisionRootId());
         target.setPreviousNoticeId(old.getPreviousNoticeId());
