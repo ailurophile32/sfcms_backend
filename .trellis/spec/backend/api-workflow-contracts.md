@@ -26,6 +26,8 @@
 
 ## 契约规则
 
+- 厂内核电质量计划DDP说明页复用 `sf_nuclear_quality_plan.form_json`，新增对象 `ddpExplanation`，不改表。中核为7项文本（`basis/purpose/scope/management/implementation/witness/revision`），广核为4个对象数组（`inspectionPoints/executionNotes/references/processCards`，条目含 `description`，检查点另含 `name`）及选填 `supplement`。新建、复制与升版的厂内版本由服务端固定 `ddpExplanationRequired=true`；更新请求不得改变此标记，历史缺失标记的计划不强制补录。节点1提交进入节点2前及后续开放正文编辑节点提交时，中核校验依据与目的，广核校验4个列表；暂存允许未完成。说明页随正文授权，历史版本及无正文编辑权节点保留原快照，省略说明页的部分正文/导入请求不得清空它；说明页计入草稿内容和业务修改快照。供方入口不启用本次必填策略，工序图只由原明细派生。
+
 - 流程配置中的流程涉及到的菜单，如果需要给流程办理人动态菜单/按钮权限，必须经 `BusinessFormMenuService` 统一关联 `sys_menu`：历史表单保留 `BusinessFormKey.legacyMenuId()`，新增供方见证通知表单按稳定菜单权限标识解析实际菜单ID，不硬编码迁移时动态分配的ID。该关联是唯一菜单来源：`/api/getRouters` 先合并命中的 `SysMenu` 再统一走 `menuService.buildMenus(...)`，`/api/getInfo.permissions` 从菜单本身和启用的 `F` 子菜单读取权限点；不得在登录接口或业务 Controller 中手写 `RouterVo`、前端 `path/component/title` 或按钮权限字符串清单。以后新增流程关联业务菜单时，只维护 `BusinessFormKey`、`sys_menu` 和流程配置。
 - 除非用户要求改契约，否则保留现有接口路径、参数名、响应结构和用户可见文案。
 - 页面中的选项、数据源、可配置参数、权限边界等业务含义必须由后端接口或后端配置提供；前端只负责展示、编辑和交互，不硬编码业务数据源或参数集合。

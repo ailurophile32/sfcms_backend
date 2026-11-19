@@ -25,6 +25,7 @@ import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
 import com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper;
 import com.liangyu.system.utils.SfNuclearQualityPlanSnapshot;
+import com.liangyu.system.utils.NuclearQualityPlanDdp;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
@@ -936,6 +937,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         checkBody(plan);
         plan.setPlanScope(SupplierBusinessScope.scope());
+        NuclearQualityPlanDdp.initialize(plan);
         // 系统模板、自动编号及签字不算用户内容，避免空白暂存占用编号和生成空记录。
         if (!hasDraftContent(plan)) throw new ServiceException("暂无可暂存的内容");
         // 版本身份只允许由独立升版事务创建，不能由普通新增请求伪造。
@@ -1005,6 +1007,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan draft = buildUpgradeDraft(old);
         // 固定技术标识只用于编辑中的本次记录，保存时替换为服务端正式记录。
         draft.setFormJson(upgradeFormJson(old, old.getRevision(), "", "", true, true));
+        NuclearQualityPlanDdp.initialize(draft);
         return draft;
     }
 
@@ -1063,6 +1066,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (request.getDraft() != null) normalize(next);
         next.setPlanScope(old.getPlanScope());
         if (SupplierBusinessScope.supplier()) validateSupplierRegistration(next);
+        NuclearQualityPlanDdp.initialize(next);
         next.setStatus(SupplierBusinessScope.supplier() ? STATUS_COMPLETED : STATUS_DRAFT);
         next.setStage(SupplierBusinessScope.supplier() ? 6 : STAGE_IMPORT_DISTRIBUTION);
         next.setDelFlag("0");
@@ -1121,6 +1125,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         copy.setSubject(old.getSubject());
         copy.setRevision(old.getRevision());
         copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
+        copy.setPlanScope(old.getPlanScope());
+        NuclearQualityPlanDdp.initialize(copy);
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
         return copy;
@@ -1797,6 +1803,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             target.setPlanNo(old.getPlanNo());
         }
+        if (NuclearQualityPlanDdp.factory(old)) NuclearQualityPlanDdp.preserve(target, old, canEditDdp(old));
+    }
+
+    /** 与正文填报节点、开放正文编辑的审批节点保持一致；历史说明页只读。 */
+    private boolean canEditDdp(SfNuclearQualityPlan plan)
+    {
+        if (plan.getHistorical()) return false;
+        if (plan.getWorkflowInstanceId() == null) return true;
+        if (isBodyEditApproval(plan)) return true;
+        SysWorkflowInstance instance = requireWorkflowInstance(plan);
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (index < 0 || index >= nodes.size()) return false;
+        return WorkflowNodeType.FILL == WorkflowNodeType.fromValue(nodes.getJSONObject(index).get("type"))
+                || "PROCESS_PREPARATION".equalsIgnoreCase(instance.getCurrentNodeCode())
+                || "工艺编制".equals(instance.getCurrentNodeName());
     }
 
     /** 只为本次开放的审批节点追加内容留痕；调用者已完成当前待办鉴权并持有业务行锁。 */
@@ -2024,6 +2046,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void validateCurrentStageSubmission(SfNuclearQualityPlan current, SfNuclearQualityPlan candidate)
     {
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
+        // 节点1提交到节点2前必须完整；历史版本与旧计划仍由受控标记决定是否豁免。
+        if (NuclearQualityPlanDdp.factory(current) && (stage == STAGE_IMPORT_DISTRIBUTION || canEditDdp(current)))
+            NuclearQualityPlanDdp.validateSubmission(candidate);
         JSONObject form = readForm(candidate.getFormJson());
         if (Integer.valueOf(TEMPLATE_CGN).equals(candidate.getTemplateType())
                 && (form.getJSONObject("data") == null
@@ -2167,6 +2192,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             JSONObject form = JSON.parseObject(formJson);
             if (form == null) throw new IllegalArgumentException();
+            NuclearQualityPlanDdp.validateStructure(form);
             // 正文只接受对象和对象数组，格式损坏须显式报错，不能作为空内容或在后续回填时丢弃。
             if (form.get("data") != null && !(form.get("data") instanceof JSONObject)) throw new IllegalArgumentException();
             if (form.get("review") != null && !(form.get("review") instanceof JSONObject)) throw new IllegalArgumentException();
@@ -2204,6 +2230,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 if (!signature && hasDraftValue(entry.getValue())) return true;
             }
         }
+        if (NuclearQualityPlanDdp.factory(plan) && hasDraftValue(form.get(NuclearQualityPlanDdp.CONTENT))) return true;
         for (String key : List.of("modRows", "processRows", "revisionRows", "qualityRows"))
         {
             if (hasDraftValue(form.getJSONArray(key))) return true;

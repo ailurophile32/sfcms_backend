@@ -34,6 +34,7 @@ public final class SfNuclearQualityPlanSnapshot
             }
             JSONObject result = new JSONObject();
             result.put("data", clean(data));
+            if (NuclearQualityPlanDdp.factory(plan)) result.put(NuclearQualityPlanDdp.CONTENT, clean(form.get(NuclearQualityPlanDdp.CONTENT)));
             for (String key : List.of("modRows", "processRows", "revisionRows", "qualityRows"))
             {
                 JSONArray rows = form.getJSONArray(key) == null ? new JSONArray() : form.getJSONArray(key);
