@@ -32,6 +32,7 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysNotificationMapper;
@@ -948,6 +949,8 @@ class SysWorkflowCommunicateRuntimeActionTest
         when(messageMapper.markWorkflowMessageRecipientRead(77L, 400L)).thenReturn(1);
         service.markWorkflowMessageNoticeRead(77L, 400L);
         service.markAllWorkflowTasksRead(400L);
+        verify(taskMapper).markAllWorkflowTasksRead(400L, 0, 1,
+                WorkflowTaskRecordType.CC_NOTICE.getCode(), BusinessFormKey.RCA.code());
         service.communicateWorkflowInstance(1004L, 1, null, List.of(500L), "新沟通", "[]", 400L, "user400", "user400");
         verify(messageMapper, never()).completeRecipientReply(anyLong(), anyLong(), anyLong());
         verify(messageMapper, never()).markAllWorkflowMessageRecipientsRead(anyLong());

@@ -3810,7 +3810,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
         return workflowTaskMapper.markAllWorkflowTasksRead(userId, WorkflowTaskStatus.PENDING.getCode(),
-                READ_STATUS_READ);
+                READ_STATUS_READ, WorkflowTaskRecordType.CC_NOTICE.getCode(), BusinessFormKey.RCA.code());
     }
 
     @Override

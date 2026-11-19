@@ -200,9 +200,10 @@ public interface SysWorkflowTaskMapper
     int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("readStatus") Integer readStatus);
 
-    /** 将当前用户全部待办通知标记为已读。 */
+    /** 仅标记当前用户的普通通知为已读，排除流程及协作待办。 */
     int markAllWorkflowTasksRead(@Param("userId") Long userId, @Param("pendingStatus") Integer pendingStatus,
-            @Param("readStatus") Integer readStatus);
+            @Param("readStatus") Integer readStatus, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rcaFormKey") Integer rcaFormKey);
 
     /** 或签完成或退回时取消同轮其他待办并保留历史。 */
     int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,

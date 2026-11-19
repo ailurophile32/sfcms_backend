@@ -56,12 +56,12 @@ public interface ISfDqtUploadRecordService
 
     /**
      * 查询来源项目名称候选。
-     * 输入：当前用户、处理权限、可选上传记录ID、搜索词和分页参数。
+     * 输入：当前用户ID与显示姓名、处理权限、可选上传记录ID、搜索词和分页参数。
      * 输出：监理在监造协议台账中关联的项目名称及工号。
      * 约束：仅处理专员编辑他人记录时按原上传人取候选；候选仅作输入提示，来源项目名称仍允许自由填写。
      */
-    List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, boolean handler, Long uploadId,
-            String keyword, Integer pageNum, Integer pageSize);
+    List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, String currentDisplayName,
+            boolean handler, Long uploadId, String keyword, Integer pageNum, Integer pageSize);
 
     /** 将待处理上传记录关联到既有工作联系单，不复制字段且不推进流程。 */
     void linkExistingContact(Long uploadId, Integer expectedRevision,

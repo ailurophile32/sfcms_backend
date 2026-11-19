@@ -69,7 +69,8 @@ public interface SfDqtUploadRecordMapper
     /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
     int countPendingUploadRecords(@Param("pendingStatus") Integer pendingStatus);
 
-    /** 查询指定监理用户关联的监造协议项目名称候选；同名项目合并，输出 projectName 和 jobNos。 */
+    /** 按监理用户ID或显示姓名查询关联项目候选；同名项目合并，输出 projectName 和 jobNos。 */
     List<Map<String, Object>> selectSupervisorProjectOptions(@Param("supervisorUserId") Long supervisorUserId,
-            @Param("keyword") String keyword, @Param("offset") long offset, @Param("pageSize") int pageSize);
+            @Param("supervisorName") String supervisorName, @Param("keyword") String keyword,
+            @Param("offset") long offset, @Param("pageSize") int pageSize);
 }
