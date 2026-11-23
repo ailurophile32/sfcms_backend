@@ -25,6 +25,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictRef;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
@@ -411,7 +412,12 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     @Transactional
     public int updateDictType(SfDictType dictType)
     {
-        SfDictType existing = selectDictTypeById(dictType.getDictId());
+        SfDictType existing = dictTypeMapper.selectDictTypeByIdForUpdate(dictType.getDictId());
+        if (existing == null)
+        {
+            throw new ServiceException("字典不存在");
+        }
+        fillRefs(existing);
         assertDictTypeEditable(existing, dictType);
         List<SfDictRef> refs = normalizeRefs(dictType);
         validateRefs(dictType, refs);
@@ -877,9 +883,14 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
 
     private void assertDictTypeEditable(SfDictType oldDictType, SfDictType newDictType)
     {
-        if (oldDictType == null || newDictType == null || oldDictType.getDictId() == null)
+        List<Long> existingMenus = normalizeRefs(oldDictType).stream().map(SfDictRef::getMenuId).toList();
+        List<Long> requestedMenus = normalizeRefs(newDictType).stream().map(SfDictRef::getMenuId).toList();
+        boolean protectedFieldsChanged = !Objects.equals(oldDictType.getDictName(), newDictType.getDictName())
+                || !Objects.equals(oldDictType.getDictType(), newDictType.getDictType())
+                || !existingMenus.equals(requestedMenus);
+        if (protectedFieldsChanged && !SecurityUtils.isAdmin())
         {
-            return;
+            throw new ServiceException("仅管理员可修改字典名称、字典类型和引用页面");
         }
         if (StringUtils.isNotEmpty(newDictType.getDictType())
                 && !StringUtils.equals(oldDictType.getDictType(), newDictType.getDictType()))

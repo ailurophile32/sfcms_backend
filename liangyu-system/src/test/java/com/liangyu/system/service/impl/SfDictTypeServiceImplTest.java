@@ -17,6 +17,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import com.liangyu.common.core.domain.model.LoginUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.exception.ServiceException;
@@ -314,6 +318,7 @@ class SfDictTypeServiceImplTest
     @Test
     void pagedBatchSavesDictionaryMetadataAndRejectsMismatchedId()
     {
+        login(1L);
         when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
         when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of());
         SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
@@ -328,6 +333,48 @@ class SfDictTypeServiceImplTest
         dict.setDictId(8L);
         assertThrows(ServiceException.class, () -> service.saveDictDataBatch(request, "tester"));
         verify(mapper, times(1)).updateDictType(any());
+    }
+
+    private void login(long userId)
+    {
+        LoginUser login = new LoginUser(userId, null, null, java.util.Set.of());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(login, null, List.of()));
+    }
+
+    @AfterEach
+    void clearLogin()
+    {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void ordinaryEditorCanSaveRemarkButCannotChangeNameTypeOrMenu()
+    {
+        login(2L);
+        SfDictType original = dictType(7L, "test");
+        original.setDictName("原名称");
+        original.setMenuId(10L);
+        when(mapper.selectDictTypeByIdForUpdate(7L)).thenReturn(original);
+        SfDictType edit = dictType(7L, "test");
+        edit.setDictName("原名称");
+        edit.setMenuId(10L);
+        edit.setRemark("新备注");
+        service.updateDictType(edit);
+        edit.setDictName("新名称");
+        assertThrows(ServiceException.class, () -> service.updateDictType(edit));
+        edit.setDictName("原名称");
+        edit.setDictType("new_type");
+        assertThrows(ServiceException.class, () -> service.updateDictType(edit));
+        edit.setDictType("test");
+        edit.setRefs(null);
+        edit.setMenuId(11L);
+        assertThrows(ServiceException.class, () -> service.updateDictType(edit));
+        verify(mapper, times(1)).updateDictType(any());
+        login(1L);
+        edit.setDictName("新名称");
+        edit.setDictType("new_type");
+        service.updateDictType(edit);
+        verify(mapper, times(2)).updateDictType(any());
     }
 
     /** 100项可保存，101项以及增删合计超限均在数据库访问前拒绝。 */
