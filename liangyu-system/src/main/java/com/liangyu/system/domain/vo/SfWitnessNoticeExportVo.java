@@ -10,9 +10,6 @@ public class SfWitnessNoticeExportVo
     @Excel(name = "通知单编号")
     private String noticeNo;
 
-    @Excel(name = "大分类")
-    private String categoryTypeLabel;
-
     @Excel(name = "产品类型")
     private String productTypeLabel;
 
@@ -24,9 +21,6 @@ public class SfWitnessNoticeExportVo
 
     @Excel(name = "客户见证")
     private String customerWitnessLabel;
-
-    @Excel(name = "是否核电")
-    private String isNuclearLabel;
 
     @Excel(name = "见证日期", dateFormat = "yyyy-MM-dd")
     private Date witnessDate;

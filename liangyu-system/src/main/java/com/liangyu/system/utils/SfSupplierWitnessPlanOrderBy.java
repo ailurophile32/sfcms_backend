@@ -10,6 +10,7 @@ public final class SfSupplierWitnessPlanOrderBy
             Map.entry("jobNo", "p.job_no"), Map.entry("projectName", "p.project_name"),
             Map.entry("planBasis", "p.plan_basis"), Map.entry("componentName", "p.component_name"),
             Map.entry("planProcess", "p.plan_process"), Map.entry("witnessPoint", "p.witness_point"),
+            Map.entry("serialNo", "p.serial_no"),
             Map.entry("plannedWitnessDate", "p.planned_witness_date"),
             Map.entry("noticeDays", "p.notice_work_days"), Map.entry("noticeDate", "p.notice_date"),
             Map.entry("ownerName", "p.owner_name"), Map.entry("supplierName", "p.supplier_name"),

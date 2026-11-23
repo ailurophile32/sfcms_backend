@@ -50,8 +50,6 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         "work_area", "工区",
         "witness_point", "见证点",
         "plan_process", "作业计划工序",
-        "customer_witness_point", "供方见证点",
-        "customer_witness_process", "供方见证工序",
         "external_company", "外部公司",
         "external_dept", "外部部门");
     @Autowired

@@ -34,6 +34,9 @@ public interface SfInternalWitnessPlanMapper
             @Param("workAreaType") String workAreaType, @Param("planProcessType") String planProcessType,
             @Param("witnessPointType") String witnessPointType);
 
+    /** 同工号、同来源版本的有效计划，供下达完整前序校验；不依赖列表权限或分页。 */
+    List<SfInternalWitnessPlan> selectNuclearSequencePlans(@Param("sourcePlanId") Long sourcePlanId, @Param("jobNo") String jobNo);
+
     SfInternalWitnessPlan selectInternalWitnessPlanByIdForUpdate(Long planId);
 
     SfInternalWitnessPlan selectInternalWitnessPlanByActiveKey(String activeKey);

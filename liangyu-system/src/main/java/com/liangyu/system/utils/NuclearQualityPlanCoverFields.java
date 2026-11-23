@@ -21,6 +21,20 @@ public final class NuclearQualityPlanCoverFields
         for (List<List<String>> table : tables)
         {
             String text = table.stream().flatMap(List::stream).reduce("", (left, right) -> left + right);
+            if (!cnnc && text.contains("DOC.NO"))
+            {
+                for (int i = 0; i < table.size(); i++)
+                {
+                    List<String> row = table.get(i);
+                    String line = String.join("", row);
+                    if (line.contains("DOC.NO")) put(data, "engineeringFileCode", line.substring(line.indexOf("DOC.NO") + 6).strip());
+                    if (line.contains("Drafted") && line.contains("Approved") && i + 1 < table.size())
+                        put(data, "projectName", String.join("\n", table.get(i + 1)).strip());
+                    if (line.contains("参考文件编码") && i > 0) put(data, "planTitle", String.join("", table.get(i - 1)));
+                    Matcher internal = Pattern.compile("内部编码[：:]\\s*(.*?)\\s+Rev[.．]?\\s*(.*)").matcher(line);
+                    if (internal.find()) put(data, "internalFileNo", internal.group(1));
+                }
+            }
             if (cnnc && text.contains("供应商") && text.contains("质量计划编号"))
             {
                 Map<String, String> fields = Map.ofEntries(

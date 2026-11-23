@@ -99,6 +99,22 @@ public class SfWitnessNoticeClassificationMapperTest
     }
 
     @Test
+    void supplierSearchFieldsAreOnlyUsedBySupplierList() throws Exception
+    {
+        try (var statement = session.getConnection().createStatement())
+        {
+            statement.execute("update sf_witness_notice set supplier_name = 'HIDDEN_FACTORY_ONLY' where notice_id = 10");
+            statement.execute("update sf_witness_notice set supplier_name = 'SHOWN_SUPPLIER' where notice_id = 13");
+        }
+        var query = new SfWitnessNotice(); query.setCategoryType(0); query.setFilter("HIDDEN_FACTORY_ONLY");
+        assertTrue(mapper.selectWitnessNoticeList(query).isEmpty());
+        query.setFilter(null); query.setSupplierName("MISSING_SUPPLIER");
+        assertEquals(2, mapper.selectWitnessNoticeList(query).size());
+        query.setCategoryType(1); query.setSupplierName("SHOWN_SUPPLIER");
+        assertEquals(List.of(13L), mapper.selectWitnessNoticeList(query).stream().map(SfWitnessNotice::getNoticeId).toList());
+    }
+
+    @Test
     void listDetailAndExportIgnoreOppositeHistoricalFlags()
     {
         SfWitnessNotice query = new SfWitnessNotice();
@@ -115,19 +131,19 @@ public class SfWitnessNoticeClassificationMapperTest
     void filtersAndBothSortPathsUseClassificationBeforePagination() throws Exception
     {
         SfWitnessNotice query = new SfWitnessNotice();
-        query.setIsNuclear(1);
+        query.setProductType(1);
         assertEquals(List.of(13L, 11L), mapper.selectWitnessNoticeList(query).stream().map(SfWitnessNotice::getNoticeId).toList());
-        query.setIsNuclear(0);
+        query.setProductType(0);
         assertEquals(List.of(12L, 10L), mapper.selectWitnessNoticeList(query).stream().map(SfWitnessNotice::getNoticeId).toList());
 
-        for (String key : List.of("isNuclear", "supplierWitness"))
+        for (String key : List.of("productType"))
         {
-            query.setIsNuclear(null);
+            query.setProductType(null);
             query.getParams().put("exportOrderByColumn", key);
             query.getParams().put("exportOrderDirection", "asc");
             List<SfWitnessNotice> rows = mapper.selectWitnessNoticeList(query);
             assertEquals(List.of(0, 0, 1, 1), rows.stream().map(row ->
-                    key.equals("isNuclear") ? row.getIsNuclear() : row.getSupplierWitness()).toList());
+                    row.getProductType()).toList());
             try (var statement = session.getConnection().createStatement();
                     var result = statement.executeQuery("select n.notice_id from sf_witness_notice n order by "
                             + SfWitnessNoticeOrderBy.resolveListOrderBy(key, "ascending")))
@@ -136,7 +152,7 @@ public class SfWitnessNoticeClassificationMapperTest
                 {
                     assertTrue(result.next());
                     SfWitnessNotice row = mapper.selectWitnessNoticeById(result.getLong(1));
-                    assertEquals(expected, key.equals("isNuclear") ? row.getIsNuclear() : row.getSupplierWitness());
+                    assertEquals(expected, row.getProductType());
                 }
             }
         }
@@ -172,6 +188,38 @@ public class SfWitnessNoticeClassificationMapperTest
         assertTrue(sql.contains("supplier_witness = coalesce(cast(p.value->>'categoryType' as smallint), 0)"));
         assertFalse(sql.contains("p.value->>'isNuclear'"));
         assertFalse(sql.contains("p.value->>'supplierWitness'"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void candidateQueryOnlyRequiresCurrentScopeTable(boolean supplier) throws Exception
+    {
+        try (var statement = session.getConnection().createStatement())
+        {
+            String table = supplier ? "sf_supplier_witness_plan" : "sf_internal_witness_plan";
+            statement.execute("create table " + table + " (plan_id bigint, batch_id varchar(36), job_no varchar(100), project_name varchar(100), component_name varchar(100), plan_process_name varchar(100), plan_process_value varchar(100), witness_point_name varchar(100), witness_point_value varchar(100), plan_process varchar(100), witness_point varchar(100), planned_witness_date date, owner_name varchar(100), del_flag varchar(20), plan_status int, current_notice_id bigint, serial_no varchar(100))");
+            statement.execute("insert into " + table + " (plan_id, job_no, del_flag, plan_status, planned_witness_date) values (1, 'J-001', '0', 4, DATE '2026-11-22')");
+            if (supplier)
+            {
+                statement.execute("create table sf_dict_data (dict_id bigint, dict_label varchar(100), dict_value varchar(100), status varchar(1), del_flag varchar(20))");
+                statement.execute("create table sf_dict_type (dict_id bigint, dict_type varchar(100), status varchar(1), del_flag varchar(20))");
+                // 共用与旧供方字典故意使用相同编码，候选必须解析为共用字典标签。
+                statement.execute("insert into sf_dict_type values (1,'plan_process','0','0'),(2,'witness_point','0','0'),(3,'customer_witness_process','0','0'),(4,'customer_witness_point','0','0')");
+                statement.execute("insert into sf_dict_data values (1,'共用工序','P1','0','0'),(2,'共用见证点','W1','0','0'),(3,'旧供方工序','P1','0','0'),(4,'旧供方见证点','W1','0','0')");
+                statement.execute("update sf_supplier_witness_plan set plan_process='P1',witness_point='W1' where plan_id=1");
+            }
+        }
+        var query = new com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan();
+        query.getParams().put("supplierScope", supplier); query.getParams().put("candidatePlanStatus", 4);
+        query.setJobNo("J-001");
+        var rows = mapper.selectCandidateWitnessPlanList(query);
+        assertEquals(List.of(1L), rows.stream().map(com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan::getPlanId).toList());
+        assertEquals("J-001", rows.get(0).getJobNo());
+        if (supplier)
+        {
+            assertEquals("共用工序", rows.get(0).getPlanProcessName());
+            assertEquals("共用见证点", rows.get(0).getWitnessPointName());
+        }
     }
 
     /** 仅为内存库补齐 PostgreSQL 时钟函数，不连接业务库。 */

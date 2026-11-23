@@ -16,7 +16,8 @@ public final class SfNuclearQualityPlanSnapshot
     /** 服务端自动写入的封面签字不参与业务内容比较，也不允许客户端覆盖。 */
     public static final List<String> COVER_SIGNATURES = List.of(
             "draftedBy", "draftedById", "checkedBy", "checkedById",
-            "reviewedBy", "reviewedById", "approvedBy", "approvedById");
+            "reviewedBy", "reviewedById", "approvedBy", "approvedById",
+            "draftedDate", "checkedDate", "reviewedDate", "approvedDate", "coverDate", "workflowSignatures");
 
     /** 返回可按结构比较的完整业务快照；非法 JSON 阻止保存而非静默丢失历史。 */
     public static JSONObject capture(SfNuclearQualityPlan plan)
@@ -35,6 +36,14 @@ public final class SfNuclearQualityPlanSnapshot
             JSONObject result = new JSONObject();
             result.put("data", clean(data));
             if (NuclearQualityPlanDdp.factory(plan)) result.put(NuclearQualityPlanDdp.CONTENT, clean(form.get(NuclearQualityPlanDdp.CONTENT)));
+            JSONObject flowImage = form.getJSONObject(NuclearQualityPlanFlowImage.FIELD);
+            if (flowImage != null)
+            {
+                JSONObject file = new JSONObject();
+                for (String key : List.of("name", "originalFilename", "fileName", "size"))
+                    if (flowImage.containsKey(key)) file.put(key, flowImage.get(key));
+                result.put(NuclearQualityPlanFlowImage.FIELD, clean(file));
+            }
             for (String key : List.of("modRows", "processRows", "revisionRows", "qualityRows"))
             {
                 JSONArray rows = form.getJSONArray(key) == null ? new JSONArray() : form.getJSONArray(key);

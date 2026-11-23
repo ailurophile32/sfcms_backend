@@ -64,6 +64,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="SfInternalWitnessNuclearPlanOptionResult" extends="SfInternalWitnessPlanResult">
+        <result property="planTitle"          column="plan_title"         />
         <result property="sourceFormJson"     column="source_form_json"    />
     </resultMap>
 
@@ -525,7 +526,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
-        select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name, p.plan_title,
                p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision,
                p.form_json as source_form_json
         from sf_nuclear_quality_plan p
@@ -548,6 +549,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision
         from sf_nuclear_quality_plan p
         where p.plan_scope = 0 and p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+    </select>
+
+    <!-- 来源行由事务预先锁定，读取该来源全部前序，不受列表筛选、分页影响。 -->
+    <select id="selectNuclearSequencePlans" resultMap="SfInternalWitnessPlanResult">
+        select p.plan_id, p.source_plan_id, p.source_row_key, p.job_no, p.serial_no,
+               case when p.plan_status = 7 and not exists (
+                   select 1 from sf_witness_notice n where n.internal_plan_id=p.plan_id and n.del_flag='0'
+               ) then 0 else p.plan_status end as plan_status
+        from sf_internal_witness_plan p
+        where p.source_type = 0 and p.source_plan_id = #{sourcePlanId} and p.job_no = #{jobNo} and p.del_flag = '0'
+        order by p.plan_id
     </select>
 
     <select id="selectNuclearPlanFormJson" resultType="String">

@@ -41,7 +41,7 @@ class SupplierNuclearPlanSelectionServiceTest
         when(dictionaries.selectDictDataByType(anyLong(), anyString())).thenReturn(List.of());
         source.setPlanId(10L); source.setPlanScope(1); source.setStatus(3); source.setTemplateType(0);
         source.setPlanNo("SUP-001"); source.setProductType("供方产品"); source.setSubject("部件");
-        source.setFormJson("{\"data\":{\"coverRev\":\"A\"},\"processRows\":[{\"desc\":\"检查\",\"notificationPoint2\":\"W/H/R\"},{\"desc\":\"复核\",\"notificationPoint1\":\"W\",\"notificationPoint2\":\"R\"}]}");
+        source.setFormJson("{\"data\":{\"coverRev\":\"A\"},\"processRows\":[{\"no\":\"1.10.2\",\"desc\":\"检查\",\"notificationPoint2\":\"W/H/R\"},{\"desc\":\"复核\",\"notificationPoint1\":\"W\",\"notificationPoint2\":\"R\"}]}");
         when(mapper.selectNuclearQualityPlanById(10L)).thenReturn(source);
         when(mapper.selectNuclearQualityPlanByIdForUpdate(10L)).thenReturn(source);
     }
@@ -62,8 +62,8 @@ class SupplierNuclearPlanSelectionServiceTest
         template.setTemplateId(9L); template.setComponentName("供方部件");
         template.setPlanProcessName("检验工序"); template.setWitnessPointName("尺寸检验");
         when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), eq("检查"))).thenReturn(List.of(template));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_process")).thenReturn(List.of(dict("P1", "检验工序")));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of(dict("W1", "尺寸检验")));
+        when(dictionaries.selectDictDataByType(20L, "plan_process")).thenReturn(List.of(dict("P1", "检验工序")));
+        when(dictionaries.selectDictDataByType(20L, "witness_point")).thenReturn(List.of(dict("W1", "尺寸检验")));
         var request = request(service.points(10L).get(0).getString("sourceRowKey"));
         var result = service.preview(request).get(0);
         assertEquals("外部工号-未录协议", result.getJobNo());
@@ -102,6 +102,7 @@ class SupplierNuclearPlanSelectionServiceTest
         assertEquals(1, service.create(request, "operator", 1L));
         var saved = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.SfSupplierWitnessPlan.class);
         verify(plans).insert(saved.capture(), eq("operator"), eq(1L), eq(false));
+        assertEquals("1.10.2", saved.getValue().getSerialNo());
         assertEquals("J2", saved.getValue().getJobNo());
         assertEquals("部件", saved.getValue().getComponentName());
         assertEquals("检查", saved.getValue().getWitnessPoint());
@@ -131,6 +132,7 @@ class SupplierNuclearPlanSelectionServiceTest
         var input = service.preview(request).get(0);
         input.setComponentName("伪造部件"); input.setWitnessPoint("伪造见证点"); input.setPlanProcess("伪造工序");
         input.setSupplierName("伪造供方"); input.setPlannedWitnessDate(new java.util.Date());
+        input.setSerialNo("999");
         input.setSourceSnapshotJson("{}");
         request.setItems(List.of(input));
         service.create(request, "operator", 1L);
@@ -168,13 +170,13 @@ class SupplierNuclearPlanSelectionServiceTest
 
     @Test void unmatchedAlwaysKeepsOriginalPointEvenWhenDictionaryHasSameName()
     {
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_process")).thenReturn(List.of(dict("P16", "检查")));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of(dict("W16", "检查")));
+        when(dictionaries.selectDictDataByType(20L, "plan_process")).thenReturn(List.of(dict("P16", "检查")));
+        when(dictionaries.selectDictDataByType(20L, "witness_point")).thenReturn(List.of(dict("W16", "检查")));
         when(plans.insert(any(), anyString(), anyLong(), anyBoolean())).thenReturn(1);
         for (int type : new int[] { 0, 1 })
         {
             source.setTemplateType(type);
-            source.setFormJson(type == 0 ? "{\"processRows\":[{\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}"
+            source.setFormJson(type == 0 ? "{\"processRows\":[{\"no\":\"1.10.2\",\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}"
                     : "{\"qualityRows\":[{\"procedure\":\"检查\",\"pointB\":\"W\"}]}");
             var request = request(service.points(10L).get(0).getString("sourceRowKey"));
             var plan = service.preview(request).get(0);
@@ -191,17 +193,17 @@ class SupplierNuclearPlanSelectionServiceTest
         when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), eq("检查"))).thenReturn(List.of(template));
         for (var valid : List.of(new boolean[] { false, false }, new boolean[] { true, false }, new boolean[] { false, true }))
         {
-            when(dictionaries.selectDictDataByType(20L, "customer_witness_process"))
+            when(dictionaries.selectDictDataByType(20L, "plan_process"))
                     .thenReturn(valid[0] ? List.of(dict("P1", "检验工序")) : List.of(dict("", "检验工序")));
-            when(dictionaries.selectDictDataByType(20L, "customer_witness_point"))
+            when(dictionaries.selectDictDataByType(20L, "witness_point"))
                     .thenReturn(valid[1] ? List.of(dict("W1", "检查")) : List.of());
             var point = service.points(10L).get(0);
             assertFalse(point.containsKey("witnessPointOrigin"));
             var request = request(point.getString("sourceRowKey"));
             ServiceException failure = assertThrows(ServiceException.class, () -> service.preview(request));
             assertTrue(failure.getMessage().contains("检查")); assertTrue(failure.getMessage().contains("ID：9"));
-            assertEquals(!valid[0], failure.getMessage().contains("供方工序字典"));
-            assertEquals(!valid[1], failure.getMessage().contains("供方见证点字典"));
+            assertEquals(!valid[0], failure.getMessage().contains("作业计划工序字典"));
+            assertEquals(!valid[1], failure.getMessage().contains("见证点字典"));
             assertThrows(ServiceException.class, () -> service.create(request, "operator", 1L));
         }
         verifyNoInteractions(plans);
@@ -210,8 +212,8 @@ class SupplierNuclearPlanSelectionServiceTest
     @Test void matchedValidDictionaryValuesCreateButInvalidationAfterPreviewRejectsWholeRequest()
     {
         when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), eq("检查"))).thenReturn(List.of(matchedTemplate()));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_process")).thenReturn(List.of(dict("P1", "检验工序")));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of(dict("W1", "检查")));
+        when(dictionaries.selectDictDataByType(20L, "plan_process")).thenReturn(List.of(dict("P1", "检验工序")));
+        when(dictionaries.selectDictDataByType(20L, "witness_point")).thenReturn(List.of(dict("W1", "检查")));
         var request = request(service.points(10L).get(0).getString("sourceRowKey"));
         var plan = service.preview(request).get(0);
         assertEquals("P1", plan.getPlanProcess()); assertEquals("W1", plan.getWitnessPoint());
@@ -220,19 +222,19 @@ class SupplierNuclearPlanSelectionServiceTest
         service.create(request, "operator", 1L);
         verify(plans).insert(argThat(value -> "P1".equals(value.getPlanProcess()) && "W1".equals(value.getWitnessPoint())), eq("operator"), eq(1L), eq(false));
         clearInvocations(plans);
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of());
+        when(dictionaries.selectDictDataByType(20L, "witness_point")).thenReturn(List.of());
         ServiceException failure = assertThrows(ServiceException.class, () -> service.create(request, "operator", 1L));
-        assertTrue(failure.getMessage().contains("供方见证点字典"));
+        assertTrue(failure.getMessage().contains("见证点字典"));
         verifyNoInteractions(plans);
     }
 
     @Test void invalidDictionaryOnUnselectedTemplateDoesNotBlockUnmatchedSelection()
     {
-        source.setFormJson("{\"processRows\":[{\"desc\":\"来源原文\",\"notificationPoint2\":\"W\"},{\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}");
+        source.setFormJson("{\"processRows\":[{\"desc\":\"来源原文\",\"notificationPoint2\":\"W\"},{\"no\":\"1.10.2\",\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}");
         when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), eq("检查"))).thenReturn(List.of(matchedTemplate()));
         var points = service.points(10L);
         assertEquals(2, points.size());
-        var request = request(points.get(0).getString("sourceRowKey"));
+        var request = request(points.stream().filter(point -> "来源原文".equals(point.getString("procedure"))).findFirst().orElseThrow().getString("sourceRowKey"));
         var preview = service.preview(request);
         assertEquals(1, preview.size());
         assertNull(preview.get(0).getPlanProcess()); assertEquals("来源原文", preview.get(0).getWitnessPoint());

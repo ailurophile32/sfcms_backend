@@ -8,6 +8,55 @@ import org.junit.jupiter.api.Test;
 
 class SupplierNuclearWordRowsTest
 {
+    @Test void cgnOwnSignatureDatesSurviveExportedTwoLineCoverImport()
+    {
+        JSONObject data=SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("C","2026-11-20","CFC","2026-11-17","2026-11-18","2026-11-18\n2026-11-19","2026-11-20","首次出版"),
+                List.of("","","","编写甲","校核乙","会签甲\n会签乙","批准丙",""),
+                List.of("版本Rev","日期Date","状态Status","编写Drafted by","校核Checked by","审核Reviewed by","批准Approved by","修改说明Modification"))),false).getJSONObject("data");
+        var facts=data.getJSONObject(NuclearQualityPlanWorkflowSignatures.RECORDS);
+        assertEquals("2026-11-17",facts.getJSONArray(NuclearQualityPlanWorkflowSignatures.PREPARATION).getJSONObject(0).getString("handledDate"));
+        assertEquals("2026-11-18",facts.getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).getJSONObject(0).getString("handledDate"));
+        assertEquals("2026-11-19",facts.getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).getJSONObject(1).getString("handledDate"));
+    }
+    @Test void newCgnCoverReadsNamesFromSecondLineAndJoinsDocNumberCells()
+    {
+        JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("C", "2026-11-20", "CFC", "（签名）", "（签名）", "（签名）", "（签名）", "首次出版"),
+                List.of("", "", "", "编写人", "校核人", "会签人", "批准人", ""),
+                List.of("版本Rev", "日期Date", "状态Status", "编写Drafted by", "校核Checked by", "审核Reviewed by", "批准Approved by", "修改说明Modification"),
+                List.of("工程名称"), List.of("DOC.NO", "A", "B", "C", ""))), false).getJSONObject("data");
+        assertEquals("C", data.getString("coverRev")); assertEquals("ABC", data.getString("engineeringFileCode"));
+        assertEquals("会签人", data.getJSONObject("workflowSignatures").getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).getJSONObject(0).getString("userName"));
+        assertEquals("2026-11-20", data.getString("coverDate"));
+    }
+
+    @Test void cnncCountersignersKeepSeparateDepartmentsNamesAndDates()
+    {
+        JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("部门Department", "签字Sign", "日期Date", "部门Department", "签字Sign", "日期Date"),
+                List.of("一部", "甲", "2026/11/19", "二部", "乙", "2026/11/20"),
+                List.of("*流水号：说明"))), true).getJSONObject("data");
+        var rows = data.getJSONObject("workflowSignatures").getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN);
+        assertEquals(2, rows.size()); assertEquals("二部", rows.getJSONObject(1).getString("deptName"));
+        assertEquals("2026-11-20", rows.getJSONObject(1).getString("handledDate"));
+    }
+
+    @Test void cgnImportedRevisionRowsKeepNewestFirstAndPreserveOlderSignatureFacts()
+    {
+        JSONObject data = SupplierNuclearWordRows.read(List.of(List.of(
+                List.of("B", "2026-11-20", "CFC", "签名", "签名", "签名", "签名", "本版说明"),
+                List.of("", "", "", "编写乙", "校核乙", "会签甲\n会签乙", "批准乙", ""),
+                List.of("A", "2026-10-20", "PRE", "签名", "签名", "签名", "签名", "旧版说明"),
+                List.of("", "", "", "编写甲", "校核甲", "会签甲", "批准甲", ""),
+                List.of("版本Rev", "日期Date", "状态Status", "编写Drafted by", "校核Checked by", "审核Reviewed by", "批准Approved by", "修改说明Modification"))), false).getJSONObject("data");
+        assertEquals("B", data.getString("coverRev"));
+        assertEquals("本版说明", data.getString("modificationObservation"));
+        assertEquals(2, data.getJSONArray("externalSignatureRows").size());
+        assertEquals(2, data.getJSONObject("workflowSignatures").getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).size());
+        assertEquals("批准甲", data.getJSONArray("externalSignatureRows").getJSONObject(1).getJSONObject("workflowSignatures")
+                .getJSONArray(NuclearQualityPlanWorkflowSignatures.APPROVAL).getJSONObject(0).getString("userName"));
+    }
     @Test void rejectsActiveFieldsAndBinaryMacros() throws Exception
     {
         assertThrows(com.liangyu.common.exception.ServiceException.class, () -> SupplierNuclearWordSource.validateFields("DDEAUTO external"));

@@ -143,7 +143,9 @@ public class SupplierNuclearPlanImportService
                     attachment.put("uid", token); attachment.put("name", file.getOriginalFilename());
                     attachment.put("originalFilename", file.getOriginalFilename()); attachment.put("fileName", uploaded[0]);
                     attachment.put("url", uploaded[0]); attachment.put("size", safeBytes.length);
-                    attachment.put("kind", "attachment");
+                    attachment.put("kind", "import");
+                    attachment.put("templateType", plan.getTemplateType());
+                    attachment.put("importedRows", parsed.getJSONArray(cnnc ? "qualityRows" : "processRows").size());
                     plan.setAttachmentJson(JSON.toJSONString(List.of(attachment)));
                     SfNuclearQualityPlan savedPlan = plans.insertNuclearQualityPlan(plan, userName, userId);
                     bodySaved[0] = true;

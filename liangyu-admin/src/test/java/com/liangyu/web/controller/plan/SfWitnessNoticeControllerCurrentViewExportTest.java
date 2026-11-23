@@ -52,12 +52,13 @@ class SfWitnessNoticeControllerCurrentViewExportTest
         mockMvc.perform(post("/planManagement/witnessNotice/export")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"scope":"ALL","status":1,"view":{"tableName":"plan-witness-notice","columns":[{"columnKey":"noticeNo","width":190}]}}
+                    {"scope":"ALL","status":1,"productType":1,"view":{"tableName":"plan-witness-notice","columns":[{"columnKey":"noticeNo","width":190}]}}
                     """))
             .andExpect(status().isOk());
 
-        verify(service).exportCurrentView(any(HttpServletResponse.class),
-            any(SfWitnessNoticeCurrentViewExportRequest.class));
+        var captured = org.mockito.ArgumentCaptor.forClass(SfWitnessNoticeCurrentViewExportRequest.class);
+        verify(service).exportCurrentView(any(HttpServletResponse.class), captured.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(1, captured.getValue().getProductType());
     }
 
     @Test

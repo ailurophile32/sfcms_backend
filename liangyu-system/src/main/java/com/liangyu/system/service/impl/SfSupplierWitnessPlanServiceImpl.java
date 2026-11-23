@@ -90,8 +90,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private static final String SHEET_NAME = "供方见证计划";
     private static final int MAX_NOTICE_DAYS = 365;
     private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
-    private static final String PROCESS_DICT = "customer_witness_process";
-    private static final String WITNESS_POINT_DICT = "customer_witness_point";
+    private static final String PROCESS_DICT = "plan_process";
+    private static final String WITNESS_POINT_DICT = "witness_point";
     private static final List<String> IMPORT_HEADERS = List.of("项目工号", "项目名称", "计划依据类型", "部件名称", "工序名称",
             "见证点", "计划见证日期", "提前通知天数", "提前通知日期", "负责人", "见证结果", "备注", "供方名称",
             "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库日期",
@@ -204,6 +204,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         {
             return;
         }
+        plan.setSourcePlanId(null);
+        plan.setSourceRowKey(null);
+        plan.setSourceSnapshotJson(null);
+        plan.setSerialNo(null);
         String jobNo = trim(plan.getJobNo());
         if (StringUtils.isNotEmpty(jobNo))
         {
@@ -215,6 +219,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             SfSupplierWitnessPlanAction action, boolean confirmDuplicate, boolean duplicateConfirmationSupported)
     {
         plan.setPlanId(null);
+        // 选点来源快照由服务端重建；普通新增和复制已由Controller清空来源。
+        var sourceSnapshot = plan.getSourcePlanId() == null || StringUtils.isBlank(plan.getSourceSnapshotJson())
+                ? null : JSON.parseObject(plan.getSourceSnapshotJson());
+        plan.setSerialNo(com.liangyu.system.utils.NuclearWitnessSequence.text(sourceSnapshot == null ? null : sourceSnapshot.getString("serialNo")));
         plan.setCurrentNoticeId(null);
         plan.setCurrentNoticeNo(null);
         plan.setActualWitnessDate(null);
@@ -862,7 +870,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     }
 
     /**
-     * 通知下发仍要求供方业务字典值；来源原文只在计划保存阶段按快照保留。
+     * 通知下发仍要求共用业务字典值；来源原文只在计划保存阶段按快照保留。
      */
     private void validateSupplierDictionaries(SfSupplierWitnessPlan plan)
     {
@@ -874,12 +882,12 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         Map<String, String> witnessPoints = dictLabelMap(WITNESS_POINT_DICT);
         if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())) && !(allowSourceText && isSourceTextWitnessPoint(plan)))
         {
-            throw new ServiceException("见证点不在供方见证点字典中，请先维护数据字典");
+            throw new ServiceException("见证点不在见证点字典中，请先维护数据字典");
         }
         if (StringUtils.isNotBlank(plan.getPlanProcess())
                 && !dictLabelMap(PROCESS_DICT).containsKey(trim(plan.getPlanProcess())))
         {
-            throw new ServiceException("工序不在供方见证工序字典中，请先维护数据字典");
+            throw new ServiceException("工序不在作业计划工序字典中，请先维护数据字典");
         }
     }
 

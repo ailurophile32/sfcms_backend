@@ -64,6 +64,37 @@ public class NuclearQualityPlanWorkflowSignaturesTest
         return value;
     }
 
+    @Test void persistsEachCountersignerAndDateAndClearsReversedFactsForBothTemplates()
+    {
+        var facts = NuclearQualityPlanWorkflowSignatures.resolve(instance(), List.of(), List.of(
+                log(2, NuclearQualityPlanWorkflowSignatures.PREPARATION, 1, 1),
+                log(4, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 1),
+                log(5, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 1),
+                log(6, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 1)));
+        var data = JSON.parseObject(NuclearQualityPlanWorkflowSignatures.persistForm("{}", facts, id -> {
+            var user = new com.liangyu.common.core.domain.entity.SysUser(); user.setDeptId(9L);
+            var dept = new com.liangyu.common.core.domain.entity.SysDept(); dept.setDeptName("质控部"); user.setDept(dept); return user;
+        })).getJSONObject("data");
+        var rows = data.getJSONObject("workflowSignatures").getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN);
+        assertEquals(2, rows.size()); assertEquals(5L, rows.getJSONObject(0).getLong("userId"));
+        assertEquals("质控部", rows.getJSONObject(1).getString("deptName"));
+        assertEquals("2026-11-12", rows.getJSONObject(1).getString("handledDate"));
+        assertEquals("人员5、人员6", data.getString("reviewedBy"));
+        var cleared = JSON.parseObject(NuclearQualityPlanWorkflowSignatures.persistForm(
+                "{\"data\":" + data + "}", java.util.Map.of(), id -> null)).getJSONObject("data");
+        assertTrue(cleared.getJSONObject("workflowSignatures").getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).isEmpty());
+        assertEquals("", cleared.getString("coverDate")); assertEquals("", cleared.getString("reviewedBy"));
+    }
+
+    @Test void supplierCnncReviewIsNodeThreeAndDoesNotBorrowOtherDates()
+    {
+        var records = NuclearQualityPlanWorkflowSignatures.supplierRecords(
+                JSON.parseObject("{\"reviewedBy\":\"外部审核\",\"reviewedDate\":\"2026-11-20\",\"draftedBy\":\"外部编制\"}"), true);
+        assertEquals("外部审核", records.getJSONArray(NuclearQualityPlanWorkflowSignatures.REVIEW).getJSONObject(0).getString("userName"));
+        assertTrue(records.getJSONArray(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN).isEmpty());
+        assertEquals("", records.getJSONArray(NuclearQualityPlanWorkflowSignatures.PREPARATION).getJSONObject(0).getString("handledDate"));
+    }
+
     public static SysWorkflowLog log(long id, String node, int index, int round)
     {
         SysWorkflowLog log = new SysWorkflowLog(); log.setLogId(id); log.setNodeCode(node); log.setNodeIndex(index);

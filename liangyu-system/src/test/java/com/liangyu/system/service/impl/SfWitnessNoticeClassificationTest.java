@@ -78,7 +78,7 @@ class SfWitnessNoticeClassificationTest
 
     @ParameterizedTest
     @CsvSource({"0,0", "0,1", "1,0", "1,1"})
-    void batchEntryOnlyAcceptsFirstRowClassification(int category, int product)
+    void batchEntryPreservesStoredScopeAndAcceptsProductType(int category, int product)
     {
         SfWitnessNotice stored = conflictingNotice(1 - category, 1 - product);
         stored.setWorkflowInstanceId(1L);
@@ -87,7 +87,7 @@ class SfWitnessNoticeClassificationTest
         SfWitnessNotice result = ReflectionTestUtils.invokeMethod(service, "batchPayload",
                 stored, common, common, stored, 1L);
         ReflectionTestUtils.invokeMethod(service, "normalize", result);
-        assertFlags(result, category, product);
+        assertFlags(result, 1 - category, product);
         assertFalse(result.getInternalPlanId() != null || result.getSupplierPlanId() != null);
     }
 

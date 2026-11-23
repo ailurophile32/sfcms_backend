@@ -26,8 +26,7 @@ public final class SfImportDictResolver
         "supervisor_party", "监理方",
         "plan_process", "工序名称",
         "work_area", "工区",
-        "customer_witness_process", "工序名称",
-        "customer_witness_point", "见证点");
+        "witness_point", "见证点");
 
     private SfImportDictResolver()
     {

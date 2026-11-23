@@ -69,6 +69,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         var login = new com.liangyu.common.core.domain.model.LoginUser(1L, 1L, user, Set.of());
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                 new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(login, null, List.of()));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "signatureUserMapper", mock(com.liangyu.system.mapper.SysUserMapper.class));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService",
                 mock(com.liangyu.system.service.ISysWorkflowInstanceService.class));
     }
@@ -979,7 +980,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             assertEquals("tester", saved.getCreateBy()); assertEquals(0, saved.getStatus()); assertEquals(1, saved.getStage());
             var savedForm = com.alibaba.fastjson2.JSON.parseObject(saved.getFormJson());
             assertTrue(savedForm.getJSONObject("review").isEmpty());
-            assertEquals("2026-11-09", savedForm.getJSONObject("data").getString("coverDate"));
+            org.junit.jupiter.api.Assertions.assertNull(savedForm.getJSONObject("data").getString("coverDate"));
             if (template == 0) assertFalse(savedForm.getJSONObject("data").containsKey("draftedBy"));
             assertEquals(2, savedForm.getJSONArray(rowsKey).size());
             var savedRecord = savedForm.getJSONArray(rowsKey).getJSONObject(1);
@@ -1082,7 +1083,21 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             if (template == 1) assertEquals("A", body.getJSONArray("revisionRows").getJSONObject(0).getString("rev"));
             when(draftWorkflow.advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any()))
                     .thenAnswer(invocation -> { instance.setCurrentNodeIndex(2); return instance; });
+            var factsFlushed = new java.util.concurrent.atomic.AtomicBoolean(false);
+            org.mockito.Mockito.doAnswer(invocation -> {
+                Object result = ((java.util.function.Supplier<?>) invocation.getArgument(3)).get();
+                factsFlushed.set(true);
+                return result;
+            }).when(draftWorkflow).withLockedWorkflowInstance(any(), any(), any(), any());
+            when(draftWorkflow.selectWorkflowLogsByInstanceId(90L)).thenAnswer(invocation -> {
+                assertTrue(factsFlushed.get(), "签批必须在批量流程上下文落库并退出读快照后刷新");
+                return List.of(com.liangyu.system.utils.NuclearQualityPlanWorkflowSignaturesTest.log(1,
+                        com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures.PREPARATION, 1, 1));
+            });
             var submitted = service.submitNuclearQualityPlan(7L, null, "tester", "测试员", 1L, false);
+            var savedSignatures = com.alibaba.fastjson2.JSON.parseObject(stored.get().getFormJson()).getJSONObject("data").getJSONObject("workflowSignatures");
+            assertEquals("人员1", savedSignatures.getJSONArray("PROCESS_PREPARATION").getJSONObject(0).getString("userName"));
+            assertEquals("2026-11-12", savedSignatures.getJSONArray("PROCESS_PREPARATION").getJSONObject(0).getString("handledDate"));
             assertEquals(90L, submitted.getWorkflowInstanceId());
             assertEquals(3, submitted.getStage());
             assertEquals("A", submitted.getRevision());
@@ -1226,7 +1241,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
     }
 
     @Test
-    void savedCgnBodyRevisionOverridesStaleAliasesAndKeepsDate()
+    void savedCgnBodyRevisionOverridesStaleAliasesAndRejectsForgedApprovalDate()
     {
         var stored = draftStore();
         SfNuclearQualityPlan old = completeDraft(0); stored.set(old);
@@ -1239,7 +1254,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         var data = com.alibaba.fastjson2.JSON.parseObject(stored.get().getFormJson()).getJSONObject("data");
         assertEquals("C", data.getString("coverRev"));
         assertEquals("C", data.getString("qualityPlanRev"));
-        assertEquals("2026-11-10", data.getString("coverDate"));
+        org.junit.jupiter.api.Assertions.assertNull(data.getString("coverDate"));
     }
 
     @Test
