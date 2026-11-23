@@ -8,6 +8,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
@@ -36,6 +37,7 @@ import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
@@ -103,6 +105,10 @@ class SfWitnessNoticeGenerationServiceTest
             assertEquals("2026-11-27", sheet.getRow(16).getCell(3).getStringCellValue());
             assertEquals("金工工区", sheet.getRow(17).getCell(3).getStringCellValue());
             assertEquals("供应商：W；CNPEC：W", sheet.getRow(18).getCell(3).getStringCellValue());
+            assertFixedCgnContacts(sheet);
+            for (int r = 26; r <= 28; r++) for (int c : new int[] { 1, 3 })
+                assertEquals(template.getSheet("NOTIFICATION").getRow(r).getCell(c).getStringCellValue(),
+                        sheet.getRow(r).getCell(c).getStringCellValue(), "固定资料与原模板一致");
 
             assertEquals(template.getNumberOfFontsAsInt(), exported.getNumberOfFontsAsInt());
             boolean templateHasRed = false;
@@ -136,6 +142,42 @@ class SfWitnessNoticeGenerationServiceTest
             assertExtendedTextColorsAndPreservedOtherProperties(template, exported);
         }
         try (var input = resource.getInputStream()) { assertArrayEquals(original, input.readAllBytes()); }
+    }
+
+    @ParameterizedTest(name = "广核固定联系资料不随通知联系人变化，供方={0}、有联系人={1}")
+    @CsvSource({ "false,false", "false,true", "true,false", "true,true" })
+    void retainsFixedCgnContactsForBothSourcesAndIndependentNoticeContacts(boolean supplier, boolean hasContact) throws Exception
+    {
+        SfWitnessNotice notice;
+        if (supplier)
+        {
+            notice = new SfWitnessNotice();
+            notice.setSupplierPlanId(8L);
+            notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
+            when(notices.selectSupplierWitnessPlanById(8L)).thenReturn(new SfSupplierWitnessPlan());
+        }
+        else notice = noticeWithCgnSource();
+        notice.setFormJson(hasContact ? "{\"onsiteContacts\":\"现场联系人\",\"contactPhone\":\"12345\"}" : "{}");
+        var result = service.generateDocument(notice, WitnessNoticeTemplateType.CGN.getCode());
+        try (var exported = new HSSFWorkbook(new ByteArrayInputStream(result.bytes())))
+        {
+            var sheet = exported.getSheet("NOTIFICATION");
+            assertFixedCgnContacts(sheet);
+            assertEquals("如有疑问，请联系：" + (hasContact ? "现场联系人 12345" : ""),
+                    sheet.getRow(21).getCell(1).getStringCellValue());
+        }
+    }
+
+    private void assertFixedCgnContacts(HSSFSheet sheet)
+    {
+        assertEquals("CNPEC", sheet.getRow(24).getCell(1).getStringCellValue());
+        assertEquals("CNPEC", sheet.getRow(24).getCell(3).getStringCellValue());
+        assertEquals("TG专业组专业经理\n石儒学", sheet.getRow(26).getCell(1).getStringCellValue());
+        assertEquals("监造人员\n顾庆同", sheet.getRow(26).getCell(3).getStringCellValue());
+        assertEquals("电子邮件：\nshiruxue@cgnpc.com.cn", sheet.getRow(27).getCell(1).getStringCellValue());
+        assertEquals("电子邮件：\nguqingtong@cgnpc.com.cn", sheet.getRow(27).getCell(3).getStringCellValue());
+        assertEquals("联系电话：\n18566284583", sheet.getRow(28).getCell(1).getStringCellValue());
+        assertEquals("联系电话：\n18566284198", sheet.getRow(28).getCell(3).getStringCellValue());
     }
 
     /** 同时核对 Excel/WPS 实际使用的扩展颜色及其余扩展属性，不能只检查 POI 字体表。 */
@@ -457,6 +499,7 @@ class SfWitnessNoticeGenerationServiceTest
                 assertEquals("场地展示别名", sheet.getRow(17).getCell(3).getStringCellValue());
                 assertEquals("供方展示别名", sheet.getRow(8).getCell(3).getStringCellValue());
                 assertEquals("如有疑问，请联系：联系人别名 电话别名", sheet.getRow(21).getCell(1).getStringCellValue());
+                assertFixedCgnContacts(sheet);
                 assertEquals("备注：仅导出备注", sheet.getRow(22).getCell(1).getStringCellValue());
                 assertEquals("测试项目", sheet.getRow(7).getCell(3).getStringCellValue(), "原工号仍解析到正确台账");
             }

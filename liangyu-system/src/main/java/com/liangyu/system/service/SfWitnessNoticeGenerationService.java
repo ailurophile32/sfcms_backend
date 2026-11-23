@@ -299,7 +299,7 @@ public class SfWitnessNoticeGenerationService
             cell(sheet, 15, 3, point);
             cell(sheet, 16, 3, date);
             if (!text(location).isEmpty()) cell(sheet, 17, 3, location);
-            // 原模板带样例控制点、姓名、邮箱及电话；没有对应事实时必须清空，不能混入生成结果。
+            // 控制点按真实来源填写；底部 CNPEC 联系资料是固定模板内容，保留原文。
             String supplierPoint = sourceCgn ? text(row.getString("notificationPoint1")) : "";
             String customerPoint = sourceCgn ? text(row.getString("notificationPoint2")) : "";
             List<String> points = new ArrayList<>();
@@ -309,12 +309,6 @@ public class SfWitnessNoticeGenerationService
             cell(sheet, 19, 3, "");
             cell(sheet, 21, 1, "如有疑问，请联系：" + contactText(object(notice.getFormJson(), "通知表单"), aliases));
             cell(sheet, 22, 1, "备注：" + alias(aliases, "cust_attend.remark", text(notice.getRemark())));
-            cell(sheet, 26, 1, "TG专业：专业经理\n");
-            cell(sheet, 26, 3, "监造人员\n");
-            cell(sheet, 27, 1, "电子邮件：\n");
-            cell(sheet, 27, 3, "电子邮件：\n");
-            cell(sheet, 28, 1, "联系电话：\n");
-            cell(sheet, 28, 3, "联系电话：\n");
             // 修改字体表可覆盖模板固定文字和富文本；HSSF 保留索引 4，第五条字体记录从索引 5 开始。
             for (int i = 0; i < workbook.getNumberOfFontsAsInt(); i++)
                 workbook.getFontAt(i < 4 ? i : i + 1).setColor(IndexedColors.BLACK.getIndex());
