@@ -158,6 +158,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         {
             throw new ServiceException("供方见证计划不存在或已删除");
         }
+        plan.setLinkedWorkContacts(supplierWitnessPlanMapper.selectLinkedWorkContacts(planId));
         fillLabels(plan);
         return plan;
     }

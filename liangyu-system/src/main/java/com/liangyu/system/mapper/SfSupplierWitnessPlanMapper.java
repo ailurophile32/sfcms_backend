@@ -11,6 +11,8 @@ public interface SfSupplierWitnessPlanMapper
 {
     List<SfSupplierWitnessPlan> selectSupplierWitnessPlanList(SfSupplierWitnessPlan plan);
 
+    List<Map<String, Object>> selectLinkedWorkContacts(@Param("planId") Long planId);
+
     SfSupplierWitnessPlan selectSupplierWitnessPlanById(Long planId);
 
     SfSupplierWitnessPlan selectSupplierWitnessPlanByIdForUpdate(Long planId);

@@ -254,6 +254,9 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 是否存在未删除的关联通知单。 */
     private Boolean hasNoticeHistory;
 
+    /** 当前计划是否关联未删除的工作联系单，供列表显示。 */
+    private Boolean hasLinkedWorkContact;
+
     /** 是否存在草稿或流程进行中的关联通知单。 */
     private Boolean hasOngoingNotice;
 
