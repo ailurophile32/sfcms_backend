@@ -1,5 +1,6 @@
 package com.liangyu.system.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -32,6 +33,10 @@ public class SfDqtUploadRecord extends BaseEntity
     @NotBlank(message = "来源项目名称不能为空")
     @Size(max = 200, message = "来源项目名称长度不能超过200个字符")
     private String sourceProjectName;
+
+    /** 本次保存同步后是否存在有效提醒，用于保存反馈。 */
+    @JsonIgnore
+    private boolean notificationAvailable;
 
     /** 来源问题说明。 */
     @NotBlank(message = "问题说明不能为空")

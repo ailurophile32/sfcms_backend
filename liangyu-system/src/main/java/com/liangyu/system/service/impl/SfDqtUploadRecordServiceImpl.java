@@ -140,7 +140,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         int rows = uploadRecordMapper.insertUploadRecord(record);
         if (rows > 0)
         {
-            notificationService.syncDqtUpload(record.getUploadId());
+            record.setNotificationAvailable(notificationService.syncDqtUpload(record.getUploadId()));
         }
         return rows;
     }
@@ -191,7 +191,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         int rows = uploadRecordMapper.updateUploadRecord(record);
         if (rows > 0)
         {
-            notificationService.syncDqtUpload(record.getUploadId());
+            record.setNotificationAvailable(notificationService.syncDqtUpload(record.getUploadId()));
         }
         return rows;
     }

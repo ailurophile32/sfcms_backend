@@ -54,6 +54,25 @@ class SysNotificationMapperXmlTest
         assertTrue(close.contains("c.owner_user_id = n.recipient_user_id"));
     }
 
+    @Test
+    void dqtCreateAndCloseUseSameProjectOwnersInsteadOfFixedRecipients() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        for (String statement : List.of("reconcileDqtUpload", "closeInvalidDqtUpload"))
+        {
+            Map<String, Object> params = statement.startsWith("close") ? closeParams() : reconcileParams();
+            params.put("businessId", 42L);
+            params.put("dqtPendingProcessStatus", 0);
+            String query = sql(configuration, statement, params);
+            assertTrue(query.contains("SELECT DISTINCT u.user_id, u.nick_name"));
+            assertTrue(query.contains("btrim(a.project_name) = nullif(btrim(d.source_project_name), '')"));
+            assertTrue(query.contains("split_part(a.owner_names, '/', 1)"));
+            assertTrue(query.contains("split_part(a.owner_names, '/', 2)"));
+            assertFalse(query.contains("split_part(a.owner_names, '/', 3)"));
+            assertFalse(query.contains("sys_notification_rule_recipient"));
+        }
+    }
+
     private Map<String, Object> reconcileParams()
     {
         Map<String, Object> params = baseParams();

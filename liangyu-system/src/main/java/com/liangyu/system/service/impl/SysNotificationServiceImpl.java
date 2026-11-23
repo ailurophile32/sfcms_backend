@@ -534,13 +534,15 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void syncDqtUpload(Long uploadId)
+    public boolean syncDqtUpload(Long uploadId)
     {
         Set<Long> affected = sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId);
         int changes = reconcileDqtUpload(uploadId)
                 + closeInvalidDqtUpload(uploadId);
-        affected.addAll(sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
+        Set<Long> recipients = sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId);
+        affected.addAll(recipients);
         touchSourceUsers(changes, affected, activeSourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
+        return !recipients.isEmpty();
     }
 
     @Override
