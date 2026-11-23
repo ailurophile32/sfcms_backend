@@ -1,4 +1,4 @@
--- 独立只读核验；开发库执行后应为六行，每个供方菜单两行，旧字典有效数量均为0。
+-- 独立只读核验，不限制数据库名；升级后应为六行，每个供方菜单两行，旧字典有效数量均为0。
 BEGIN READ ONLY;
 SET LOCAL search_path = public, pg_temp;
 SELECT current_database(), inet_server_addr(), inet_server_port(), current_schema();

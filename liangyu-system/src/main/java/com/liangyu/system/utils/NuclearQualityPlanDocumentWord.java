@@ -32,7 +32,7 @@ public final class NuclearQualityPlanDocumentWord
             {"tableInternalNo", "内部编号"}, {"state", "状态"}
         } : new String[][] {
             {"projectName", "项目名称"}, {"engineeringFileCode", "DOC.NO工程文件编码"}, {"planTitle", "计划名称"},
-            {"internalFileNo", "内部编号"}, {"coverRev", "当前版本"}, {"state", "状态"}, {"documentCategory", "文件种类"}
+            {"internalFileNo", "内部编号"}, {"coverRev", "当前版本"}, {"state", "状态"}
         };
         for (String[] field : required) if (value(data.get(field[0])).isBlank()) missing.add("基本信息 / " + field[1] + "：不能为空");
         if (cnnc && manual)
@@ -42,7 +42,8 @@ public final class NuclearQualityPlanDocumentWord
                 if (value(data.get(field[0])).isBlank()) missing.add("计划明细表 / " + field[1] + "：不能为空");
         if (!cnnc)
         {
-            if (!value(data.get("documentCategory")).matches("[ABC]")) missing.add("基本信息 / 文件种类：请选择A、B或C");
+            String category = value(data.get("documentCategory"));
+            if (!category.isBlank() && !category.matches("[ABC]")) missing.add("基本信息 / 文件种类：请选择A、B或C");
             if (value(data.get("engineeringFileCode")).length() > 19) missing.add("封面 / DOC.NO：超过19个字符格，不能截断");
             if (value(data.get("referenceDocumentCode")).length() > 21) missing.add("封面 / 参考文件编码：超过21个字符格，不能截断");
             if (manual && value(data.get("process")).isBlank()) missing.add("计划明细表 / 制造工序：不能为空");

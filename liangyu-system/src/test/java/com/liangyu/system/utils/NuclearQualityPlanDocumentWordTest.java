@@ -46,6 +46,27 @@ public class NuclearQualityPlanDocumentWordTest
         return form;
     }
 
+    @ParameterizedTest @ValueSource(booleans={true,false})
+    void cgnDocumentAllowsMissingCategoryAndLeavesAllCategoryMarksEmpty(boolean manual) throws Exception
+    {
+        JSONObject form = form(false);
+        form.getJSONObject("data").remove("documentCategory");
+        assertTrue(NuclearQualityPlanDocumentWord.missing(form,false,manual).isEmpty());
+        form.getJSONObject("data").put("documentCategory", "");
+        assertTrue(NuclearQualityPlanDocumentWord.missing(form,false,manual).isEmpty());
+        byte[] result = NuclearQualityPlanDocumentWord.generate(template(false),false,form,manual,List.of(),List.of());
+        try (var document = new XWPFDocument(new ByteArrayInputStream(result)))
+        {
+            var cover = document.getTables().get(0);
+            int reference = NuclearQualityPlanCoverWord.rowIndex(cover,"参考文件编码");
+            assertEquals("",cover.getRow(reference).getCell(24).getText());
+            assertEquals("",cover.getRow(reference+1).getCell(4).getText());
+            assertEquals("",cover.getRow(reference+2).getCell(4).getText());
+        }
+        form.getJSONObject("data").put("documentCategory", "D");
+        assertTrue(NuclearQualityPlanDocumentWord.missing(form,false,manual).stream().anyMatch(error -> error.contains("文件种类")));
+    }
+
     public static List<Revision> revisions() throws Exception
     {
         ByteArrayOutputStream image = new ByteArrayOutputStream();

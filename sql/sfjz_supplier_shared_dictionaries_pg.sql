@@ -1,4 +1,4 @@
--- 目标：47.120.64.188:15432 / sfjzcms_dev / public；用户已授权在开发库执行。
+-- 适用于任意数据库名的 PostgreSQL/public；执行前核对实际连接实例和数据库。
 -- 仅调整字典和菜单引用。所有业务字段保持原样，不转换历史编码、不补入供方独有项。
 -- 备份保留在 sfjz_supplier_dict_backup_20261123，供配套回滚使用，不是业务表。
 BEGIN;
@@ -7,8 +7,8 @@ SET LOCAL lock_timeout = '10s';
 SET LOCAL statement_timeout = '30s';
 DO $$
 BEGIN
-    IF current_database() <> 'sfjzcms_dev' OR current_schema() <> 'public' THEN
-        RAISE EXCEPTION '拒绝执行：目标必须为 sfjzcms_dev/public';
+    IF current_schema() <> 'public' THEN
+        RAISE EXCEPTION '拒绝执行：目标 schema 必须为 public';
     END IF;
 END $$;
 LOCK TABLE sf_dict_type, sf_dict_data, sf_dict_ref IN SHARE ROW EXCLUSIVE MODE;

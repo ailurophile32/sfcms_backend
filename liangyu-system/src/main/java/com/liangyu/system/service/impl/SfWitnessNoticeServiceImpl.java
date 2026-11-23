@@ -16,6 +16,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
@@ -31,6 +32,8 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.NuclearTemplateType;
+import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
@@ -48,6 +51,7 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.utils.SupplierBusinessScope;
@@ -165,6 +169,20 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     /** 仅覆盖当前事务已锁定的完整批次，保存中间值供原白名单和版本校验复用。 */
     private final ThreadLocal<Map<Long, SfWitnessNotice>> batchWriteNotices = new ThreadLocal<>();
+
+    @Autowired
+    private SfNuclearQualityPlanMapper nuclearQualityPlanMapper;
+
+    /** 只在一次整批准备/创建内复用原关联版本，退出（包括异常）即清理。 */
+    private final ThreadLocal<Map<Long, SfNuclearQualityPlan>> mqcpSources = new ThreadLocal<>();
+
+    private <T> T withMqcpSources(java.util.function.Supplier<T> work)
+    {
+        if (mqcpSources.get() != null) return work.get();
+        mqcpSources.set(new LinkedHashMap<>());
+        try { return work.get(); }
+        finally { mqcpSources.remove(); }
+    }
 
     /** 单张流程写入返回最终业务实体及同步后的流程事实，供集中写回和来源联动使用。 */
     private record NoticeWorkflowSubmission(SfWitnessNotice notice, SysWorkflowInstance instance, boolean firstSubmit) { }
@@ -494,6 +512,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Override
     public JSONObject prepareBatchNotices(Long planId, String operator, Long userId, boolean reopen)
     {
+        return withMqcpSources(() -> prepareBatchNoticesWithSources(planId, operator, userId, reopen));
+    }
+
+    private JSONObject prepareBatchNoticesWithSources(Long planId, String operator, Long userId, boolean reopen)
+    {
         if (!sourceIsBatch(planId)) return null;
         List<SfInternalWitnessPlan> plans = batchSourcePlans(planId, false);
         WitnessNoticeBatchRules.requireSamePlans(plans);
@@ -561,6 +584,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private SfWitnessNotice createBatchNotices(Long planId, SfWitnessNotice incoming, boolean submit,
             boolean reopen, String operator, Long userId)
     {
+        return withMqcpSources(() -> createBatchNoticesWithSources(planId, incoming, submit, reopen, operator, userId));
+    }
+
+    private SfWitnessNotice createBatchNoticesWithSources(Long planId, SfWitnessNotice incoming, boolean submit,
+            boolean reopen, String operator, Long userId)
+    {
         List<SfInternalWitnessPlan> plans = batchSourcePlans(planId, true);
         // 准备时生成本轮UUID作为幂等键；即使首次提交已直接办结，重试仍返回同一批通知。
         if (incoming != null && incoming.getBatchId() != null)
@@ -614,6 +643,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                     SfWitnessNotice row = requested.get(plan.getPlanId());
                     payload.setWitnessPoint(row.getWitnessPoint());
                     payload.setPlanProcess(row.getPlanProcess());
+                    payload.setFormJson(memberMqcpForm(payload.getFormJson(), row.getFormJson()));
                 }
                 SfWitnessNotice notice;
                 if (reopening)
@@ -841,10 +871,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             result.setPlanProcess(row.getPlanProcess());
             JSONObject form = parseJsonObject(stored.getFormJson(), "见证通知表单");
             JSONObject patch = parseJsonObject(common.getFormJson(), "见证通知表单");
-            for (String key : List.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
+            for (String key : List.of("witnessLocation", "onsiteContacts", "contactPhone",
                     "witnessEndDate", "noticeOffsetDays", "projectManagerUserId", "projectManagerUserName"))
                 if (patch.containsKey(key)) form.put(key, patch.get(key));
-            result.setFormJson(form.toJSONString());
+            result.setFormJson(memberMqcpForm(form.toJSONString(), preserveMqcpForm(row.getFormJson(), stored.getFormJson())));
         }
         if ("exec_entry".equals(section))
         {
@@ -2075,7 +2105,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             JSONObject form = parseJsonObject(incoming.getFormJson(), "见证通知表单");
             form.keySet().retainAll(Set.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
                     "witnessEndDate", "noticeOffsetDays", "projectManagerUserId", "projectManagerUserName"));
-            notice.setFormJson(form.toJSONString());
+            notice.setFormJson(preserveMqcpForm(form.toJSONString(), notice.getFormJson()));
             JSONArray attachments = JSON.parseArray(notice.getAttachmentJson());
             attachments.removeIf(value -> value instanceof JSONObject item && "notice_entry".equals(item.getString("sectionKey")));
             if (incoming.getAttachmentJson() != null)
@@ -2263,7 +2293,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         next.setWitnessDate(incoming.getWitnessDate());
         next.setNoticeDate(incoming.getNoticeDate());
         next.setWorkArea(incoming.getWorkArea());
-        next.setFormJson(incoming.getFormJson());
+        next.setFormJson(preserveMqcpForm(incoming.getFormJson(), next.getFormJson()));
         next.setAttachmentJson(incoming.getAttachmentJson());
         next.setRemark(incoming.getRemark());
         next.setNoticeNo(formCodeService.nextCode(formKey(next), operator));
@@ -2411,6 +2441,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         current.setSupplierPhone(source.getSupplierPhone()); current.setPlannedWitnessDate(source.getPlannedWitnessDate());
         current.setWitnessDate(source.getPlannedWitnessDate()); current.setNoticeDays(source.getNoticeDays());
         current.setNoticeDate(source.getNoticeDate()); current.setSerialNo(inherited.getSerialNo()); current.setSupplierPlanId(source.getPlanId());
+        current.setFormJson(memberMqcpForm(current.getFormJson(), inherited.getFormJson()));
         current.setSupplierPlanVersion(source.getVersion()); current.setActiveKey("SWP:" + source.getPlanId());
         current.setUpdateBy(operName); current.setVersion((current.getVersion() == null ? 0 : current.getVersion()) + 1);
         normalize(current); persistWitnessNotice(current);
@@ -3044,6 +3075,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setVersion(0);
         notice.setDelFlag("0");
         notice.setRemark(source.getRemark());
+        inheritMqcp(notice, source.getSourcePlanId(), 1);
         normalize(notice);
         return notice;
     }
@@ -3082,6 +3114,55 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setIsAb(source.getIsAb());
         notice.setMatchOffset(source.getMatchOffset());
         notice.setAttachmentJson(defaultJsonArray(source.getAttachmentJson()));
+        inheritMqcp(notice, Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                ? source.getSourcePlanId() : null, 0);
+    }
+
+    /** 仅来源绑定/新建调用；普通读取和保存不查源，不迁移历史快照。 */
+    private void inheritMqcp(SfWitnessNotice notice, Long sourcePlanId, int expectedScope)
+    {
+        SfNuclearQualityPlan plan = null;
+        if (sourcePlanId != null)
+        {
+            Map<Long, SfNuclearQualityPlan> sources = mqcpSources.get();
+            if (sources == null) plan = nuclearQualityPlanMapper.selectNuclearQualityPlanById(sourcePlanId);
+            else
+            {
+                if (!sources.containsKey(sourcePlanId)) sources.put(sourcePlanId,
+                        nuclearQualityPlanMapper.selectNuclearQualityPlanById(sourcePlanId));
+                plan = sources.get(sourcePlanId);
+            }
+        }
+        JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
+        form.remove("mqcpNo");
+        if (plan != null && Objects.equals(plan.getPlanScope(), expectedScope))
+        {
+            JSONObject data = parseJsonObject(plan.getFormJson(), "核电质量计划").getJSONObject("data");
+            String key = Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode()) ? "qualityPlanNo"
+                    : Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode()) ? "internalFileNo" : null;
+            String number = data == null || key == null ? null : trimToNull(data.getString(key));
+            if (number != null) form.put("mqcpNo", number);
+        }
+        notice.setFormJson(form.toJSONString());
+    }
+
+    /** MQCP 属于成员；公共表单中的号码不能扩散给其它通知，显式空值仍保留。 */
+    private String memberMqcpForm(String commonJson, String memberJson)
+    {
+        JSONObject form = parseJsonObject(commonJson, "见证通知表单");
+        JSONObject member = parseJsonObject(memberJson, "见证通知表单");
+        form.remove("mqcpNo");
+        if (member.containsKey("mqcpNo")) form.put("mqcpNo", member.get("mqcpNo"));
+        return form.toJSONString();
+    }
+
+    /** 旧客户端遗漏号码时保留默认值/已存值，主动清空不再从来源补回。 */
+    private String preserveMqcpForm(String incomingJson, String previousJson)
+    {
+        JSONObject form = parseJsonObject(incomingJson, "见证通知表单");
+        JSONObject previous = parseJsonObject(previousJson, "见证通知表单");
+        if (!form.containsKey("mqcpNo") && previous.containsKey("mqcpNo")) form.put("mqcpNo", previous.get("mqcpNo"));
+        return form.toJSONString();
     }
 
     private SfWitnessNotice saveIncoming(SfWitnessNotice current, SfWitnessNotice incoming, String operName, Long userId, String source)
@@ -3766,7 +3847,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             form.put("contactPhone", oldForm.get("contactPhone"));
         }
-        target.setFormJson(form.toJSONString());
+        target.setFormJson(preserveMqcpForm(form.toJSONString(), old.getFormJson()));
     }
 
     private void copyEditableFields(SfWitnessNotice target, SfWitnessNotice source)

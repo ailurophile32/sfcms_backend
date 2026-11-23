@@ -1,4 +1,5 @@
 -- 与正向脚本配套；仅恢复本批次字典和引用，业务字段从未迁移，不作回填。
+-- 适用于任意数据库名的 PostgreSQL/public；执行前核对实际连接和本批次迁移备份。
 -- 上线后发生人工字典维护时拒绝自动覆盖；回滚应用代码与字典需协调进行。
 BEGIN;
 SET LOCAL search_path = public, pg_temp;
@@ -6,8 +7,8 @@ SET LOCAL lock_timeout = '10s';
 SET LOCAL statement_timeout = '30s';
 DO $$
 BEGIN
-    IF current_database() <> 'sfjzcms_dev' OR current_schema() <> 'public' THEN
-        RAISE EXCEPTION '拒绝执行：目标必须为 sfjzcms_dev/public';
+    IF current_schema() <> 'public' THEN
+        RAISE EXCEPTION '拒绝执行：目标 schema 必须为 public';
     END IF;
     IF to_regclass('sfjz_supplier_dict_backup_20261123.state') IS NULL THEN
         RAISE EXCEPTION '迁移备份不存在，不能回滚';
