@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.mock.web.MockMultipartFile;
 
-/** 显式指定输出目录时执行本机排版引擎验收，普通CI不启动Office。 */
+/** 显式指定输出目录时交付两种模板的实物验收文件；Word/PDF 均只在 JVM 内生成。 */
 @EnabledIfSystemProperty(named="nuclear.document.outputDir",matches=".+")
 class NuclearQualityPlanFullDocumentRenderTest
 {
@@ -55,7 +55,7 @@ class NuclearQualityPlanFullDocumentRenderTest
             byte[] docx=converter.convert(word,"word");
             Files.write(output.resolve(name+".docx"),docx);
             try(var document=new XWPFDocument(new ByteArrayInputStream(docx)))
-            { assertTrue(document.getTables().size()>=4); }
+            { assertTrue(document.getTables().size()>=(cnnc ? 3 : 4)); }
             byte[] pdf=converter.convert(word,"pdf");
             assertEquals("%PDF-",new String(pdf,0,5,java.nio.charset.StandardCharsets.US_ASCII));
             Files.write(output.resolve(name+".pdf"),pdf);

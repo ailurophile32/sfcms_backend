@@ -105,7 +105,7 @@ public class SfNuclearQualityPlanDocumentService
         catch (ServiceException error) { return new CoverCheck(false, error.getMessage(), List.of()); }
     }
 
-    /** 下载独立复验权限、审批与缺项，完成排版后才写入响应，避免输出半个文件。 */
+    /** 下载独立复验权限、审批与缺项；Word 直接交付，PDF 由 Java 独立排版，完整生成后才写入响应。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void exportComplete(Long planId, Long userId, String username, String requestedFormat, HttpServletResponse response)
     {
