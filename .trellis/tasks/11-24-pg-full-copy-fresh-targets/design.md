@@ -1,0 +1,9 @@
+# 技术设计
+
+对每个源连接开启只读REPEATABLE READ并导出snapshot_id，pg_dump --snapshot使用同一快照；源连接在导出及预期元数据/数据哈希计算后关闭。使用自定义归档保留全部依赖关系、触发器、表数据和序列状态，默认包含历史备份schema。序列核验值取本次归档的原生setval条目，避免把非MVCC序列状态误当作普通行快照。
+
+目标已完整备份为空库。pg_restore生成SQL时只排除public自身的CREATE SCHEMA项，因为空库已存在与源相同owner/ACL的public；保留其余全部对象和注释，不使用clean或CASCADE重建目标。原生SQL以字节方式保存，只替换有界超时设置，避免Windows换行转换改变函数体。
+
+psql包装脚本先验证实例、库OID和空库，再BEGIN执行原生恢复，最后执行verify.sql。verify.sql将全部逻辑元数据和逐表内容SHA-256与源同一快照比较，并精确核对序列当前值/is_called；全部通过才COMMIT。提交后以新只读连接复核；正在运行的目标后端可能在提交后更新心跳等运行数据，必须区分复制核验结果与后续合法运行变更。
+
+源Windows和目标Linux的默认库级locale及ICU实际版本作为明确平台差异记录；自定义collation的locale/provider/deterministic属性和全部字段绑定必须一致。每库回滚SQL只作为人工恢复空库入口，会删除复制后新增数据，必须停写并保全现状后使用，禁止自动执行。

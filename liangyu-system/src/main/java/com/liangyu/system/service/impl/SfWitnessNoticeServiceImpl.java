@@ -2436,7 +2436,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         current.setSourceProductType(source.getProductType());
         current.setJobNo(source.getJobNo()); current.setProjectName(source.getProjectName());
         current.setPlanBasis(source.getPlanBasis()); current.setComponentName(source.getComponentName());
-        current.setPlanProcess(source.getPlanProcess()); current.setWitnessPoint(source.getWitnessPoint());
+        current.setPlanProcess(inherited.getPlanProcess()); current.setWitnessPoint(inherited.getWitnessPoint());
         current.setSupplierName(source.getSupplierName()); current.setSupplierContact(source.getSupplierContact());
         current.setSupplierPhone(source.getSupplierPhone()); current.setPlannedWitnessDate(source.getPlannedWitnessDate());
         current.setWitnessDate(source.getPlannedWitnessDate()); current.setNoticeDays(source.getNoticeDays());
@@ -3059,8 +3059,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setPlanBasis(source.getPlanBasis());
         notice.setComponentName(source.getComponentName());
         notice.setSupplierName(source.getSupplierName());
-        notice.setPlanProcess(source.getPlanProcess());
-        notice.setWitnessPoint(source.getWitnessPoint());
+        // 与厂内通知一样只继承字典编码；未匹配原文留在来源计划，草稿留空供用户补选。
+        notice.setPlanProcess(dictLabelMap(PLAN_PROCESS_DICT).containsKey(source.getPlanProcess())
+                ? source.getPlanProcess() : null);
+        notice.setWitnessPoint(dictLabelMap(WITNESS_POINT_DICT).containsKey(source.getWitnessPoint())
+                ? source.getWitnessPoint() : null);
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
         notice.setWitnessDate(source.getPlannedWitnessDate());
         notice.setNoticeDays(source.getNoticeDays());
@@ -3600,6 +3603,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessLocation"), "见证地点");
             requireText(notice.getWitnessPoint(), "见证点");
             requireText(notice.getPlanProcess(), "工序名称");
+            // 草稿可待完善；正式提交不可把来源原文或失效值伪装成供方字典编码。
+            if (Objects.equals(notice.getCategoryType(), SfWitnessNoticePlanSourceType.SUPPLIER.getCode()))
+            {
+                if (!dictLabelMap(WITNESS_POINT_DICT).containsKey(notice.getWitnessPoint()))
+                    throw new ServiceException("请选择有效的见证点");
+                if (!dictLabelMap(PLAN_PROCESS_DICT).containsKey(notice.getPlanProcess()))
+                    throw new ServiceException("请选择有效的工序名称");
+            }
             requireValue(notice.getWitnessDate(), "见证日期");
             requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessEndDate"), "见证结束日期");
             requireValue(notice.getNoticeDate(), "提前通知日期");

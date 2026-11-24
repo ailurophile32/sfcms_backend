@@ -854,7 +854,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
         validatePhone(plan.getSupplierPhone(), "供方联系电话");
         validatePhone(plan.getSupervisionPhone(), "监理联系电话");
-        validateSupplierDictionaries(plan, true);
+        validateSupplierDictionaries(plan);
         Integer agreementStatus = supervisionAgreementMapper.selectAgreementStatusByJobNo(plan.getJobNo());
         // 是否核电取协议台账上用户维护的值，与厂内见证计划同一口径，不再由签订情况推断。
         if (plan.getIsNuclear() == null) plan.setIsNuclear(BusinessYesNo.defaultNo(
@@ -870,18 +870,11 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setActiveKey(activeKey(plan));
     }
 
-    /**
-     * 通知下发仍要求共用业务字典值；来源原文只在计划保存阶段按快照保留。
-     */
+    /** 计划保存和通知草稿共用来源快照校验；原文在通知中留空补选，不视作字典编码。 */
     private void validateSupplierDictionaries(SfSupplierWitnessPlan plan)
     {
-        validateSupplierDictionaries(plan, false);
-    }
-
-    private void validateSupplierDictionaries(SfSupplierWitnessPlan plan, boolean allowSourceText)
-    {
         Map<String, String> witnessPoints = dictLabelMap(WITNESS_POINT_DICT);
-        if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())) && !(allowSourceText && isSourceTextWitnessPoint(plan)))
+        if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())) && !isSourceTextWitnessPoint(plan))
         {
             throw new ServiceException("见证点不在见证点字典中，请先维护数据字典");
         }

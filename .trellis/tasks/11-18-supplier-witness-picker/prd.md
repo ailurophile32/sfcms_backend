@@ -15,3 +15,7 @@
 ## 当前开发库字典补齐
 
 用户后续明确授权对415、416、417三份供方质量计划的W/H原文补齐供方两类字典，已执行。正式正向/回滚/核验SQL保留于sql/sfjz_supplier_witness_dictionary_fill_pg_20261118*.sql。此追加替代先前“无SQL”范围，业务表和模板未变。详见[主任务执行记录](../../../../sfjzcms_ui/.scratch/supplier-witness-picker/dictionary-fill/verification.md)。
+
+## 2026-11-24 通知草稿对齐厂内设计
+
+用户已确认实施供方通知草稿分阶段校验，本轮不改表、不迁移历史数据。主任务及验证统一维护于 [前端 Issue 05](../../../../sfjzcms_ui/.scratch/supplier-witness-picker/issues/05-notice-draft.md)。

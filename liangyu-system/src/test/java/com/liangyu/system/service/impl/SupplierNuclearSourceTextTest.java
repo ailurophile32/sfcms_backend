@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 来源原文只在计划保存时按服务端快照保留，不放宽普通录入和通知下发字典校验。 */
+/** 来源原文按服务端快照保存并允许创建通知草稿，普通录入仍受字典约束。 */
 class SupplierNuclearSourceTextTest
 {
     private final SfSupplierWitnessPlanServiceImpl service = new SfSupplierWitnessPlanServiceImpl();
@@ -83,12 +83,32 @@ class SupplierNuclearSourceTextTest
         matchedStatus.setSourceSnapshotJson(snapshot.toJSONString()); assertRejected(matchedStatus);
     }
 
-    @Test void sourceTextDoesNotBypassNoticeDictionaryValidation()
+    @Test void verifiedSourceTextCanCreateNoticeDraftWithoutChangingThePlan()
     {
         var plan = sourcePlan(); plan.setPlanId(1L); plan.setPlanStatus(2); plan.setPlannedWitnessDate(new java.util.Date());
         when(plans.selectSupplierWitnessPlanByIdForUpdate(1L)).thenReturn(plan);
-        ServiceException failure = assertThrows(ServiceException.class, () -> service.requireNoticeReadyForCreate(1L));
-        assertTrue(failure.getMessage().contains("字典"));
+        assertSame(plan, service.requireNoticeReadyForCreate(1L));
+        assertEquals("检查", plan.getWitnessPoint());
+        verify(plans, never()).updateSupplierWitnessPlan(any());
+    }
+
+    @Test void sourceTextStillRequiresReadyStateAndPlannedDate()
+    {
+        var plan = sourcePlan(); plan.setPlanId(1L); plan.setPlanStatus(2);
+        when(plans.selectSupplierWitnessPlanByIdForUpdate(1L)).thenReturn(plan);
+        assertEquals("计划见证日期不能为空", assertThrows(ServiceException.class,
+                () -> service.requireNoticeReadyForCreate(1L)).getMessage());
+        plan.setPlannedWitnessDate(new java.util.Date()); plan.setPlanStatus(3);
+        assertThrows(ServiceException.class, () -> service.requireNoticeReadyForCreate(1L));
+    }
+
+    @Test void verifiedSourceTextDoesNotAllowAnInvalidProcessOnDraftCreation()
+    {
+        var plan = sourcePlan(); plan.setPlanId(1L); plan.setPlanStatus(2);
+        plan.setPlannedWitnessDate(new java.util.Date()); plan.setPlanProcess("任意工序");
+        when(plans.selectSupplierWitnessPlanByIdForUpdate(1L)).thenReturn(plan);
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.requireNoticeReadyForCreate(1L)).getMessage().contains("工序"));
     }
 
     @Test void validDictionarySelectionCanReplaceSourceText()
@@ -107,6 +127,9 @@ class SupplierNuclearSourceTextTest
     private void assertRejected(SfSupplierWitnessPlan plan)
     {
         assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+        plan.setPlanId(1L); plan.setPlanStatus(2); plan.setPlannedWitnessDate(new java.util.Date());
+        when(plans.selectSupplierWitnessPlanByIdForUpdate(1L)).thenReturn(plan);
+        assertThrows(ServiceException.class, () -> service.requireNoticeReadyForCreate(1L));
     }
 
     private SfSupplierWitnessPlan sourcePlan()

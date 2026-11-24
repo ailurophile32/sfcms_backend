@@ -635,9 +635,9 @@ public final class TableConfigurationRegistry
         registerListTable(tables, "overlay-supplier-nuclear-witness-preview", "供方见证计划（核电创建预览）",
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("componentName", "部件名称", 170, 2),
-                listColumn("planProcess", "供方工序", 220, 3),
+                listColumn("planProcess", "工序", 220, 3),
                 listColumn("serialNo", "序号", 100, 4),
-                listColumn("witnessPoint", "供方见证点", 220, 5));
+                listColumn("witnessPoint", "见证点", 220, 5));
         registerListTable(tables, "overlay-agreement-witness-candidates", "厂内见证计划（协议候选见证点）",
                 listColumn("matchedPlanSourceLabel", "计划来源", 140, 1),
                 listColumn("workAreaValue", "工区", 80, 2),
