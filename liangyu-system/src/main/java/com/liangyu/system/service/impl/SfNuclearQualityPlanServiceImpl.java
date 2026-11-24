@@ -571,6 +571,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         NuclearQualityPlanRevision.apply(plan);
         if (Integer.valueOf(1).equals(plan.getPlanScope()))
         {
+            boolean referenced = planMapper.countSupplierPlanReferences(plan.getPlanId()) > 0;
+            plan.setSourceDefinitionLocked(referenced);
+            plan.setSourceDefinitionLockedReason(referenced
+                    ? com.liangyu.system.utils.SupplierNuclearSourceProtection.REASON : null);
             plan.setCanOperate(false); plan.setCanEditBody(false); plan.setCanTerminate(false);
             plan.setCanWithdraw(false); plan.setCanReject(false); plan.setWorkflowNodes(new JSONArray());
             return plan;
@@ -979,7 +983,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan old = requireLockedExisting(plan.getPlanId());
         requireEditableVersion(old);
         requireExpectedStage(old, plan);
-        if (isFinished(old))
+        if (isFinished(old) && !old.getCanDirectEdit())
         {
             throw new ServiceException("质量计划已完成，不能修改");
         }
@@ -990,6 +994,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         mergeStableFields(plan, old);
         normalize(plan);
         protectReferencedWitnessSource(old, plan);
+        if (SupplierBusinessScope.supplier()) validateSupplierRegistration(plan);
         ensurePlanUnique(plan);
         plan.setUpdateBy(operName);
         int rows = planMapper.updateNuclearQualityPlan(plan);
@@ -2039,6 +2044,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     /** 保存与流程提交共用：引用版本只能改非身份字段，导入覆盖同样受服务端保护。 */
     private void protectReferencedWitnessSource(SfNuclearQualityPlan old, SfNuclearQualityPlan incoming)
     {
+        if (Integer.valueOf(1).equals(old.getPlanScope()))
+        {
+            List<String> changed = com.liangyu.system.utils.SupplierNuclearSourceProtection.changedFields(old, incoming);
+            if (!changed.isEmpty() && planMapper.countSupplierPlanReferences(old.getPlanId()) > 0)
+                throw new ServiceException("已被供方见证计划引用，不能修改" + String.join("、", changed) + "，请升版后修改");
+            return;
+        }
         if (!Integer.valueOf(0).equals(old.getPlanScope()) || old.getPlanId() == null) return;
         boolean changed = !Objects.equals(old.getTemplateType(), incoming.getTemplateType())
                 || !Objects.equals(StringUtils.trimToEmpty(old.getProductType()), StringUtils.trimToEmpty(incoming.getProductType()))

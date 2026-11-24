@@ -104,6 +104,18 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 当前审批节点办理人可编辑前置正文和附件，仅由服务端计算，不落库。 */
     private Boolean canEditBody;
 
+    /** 业务可编辑性不包含用户授权；供方入库终态仍允许维护最新版。 */
+    public boolean getCanDirectEdit()
+    {
+        return Integer.valueOf(1).equals(planScope) && planId != null && !getHistorical()
+                && workflowInstanceId == null
+                && Integer.valueOf(NuclearQualityPlanStatus.COMPLETED.getCode()).equals(status);
+    }
+
+    /** 详情按当前有效供方引用派生；保存时必须重新查询，不信任请求回传值。 */
+    private Boolean sourceDefinitionLocked;
+    private String sourceDefinitionLockedReason;
+
     /** 当前用户是否为流程管理员且可终止运行中的流程。 */
     private Boolean canTerminate;
 

@@ -28,7 +28,7 @@ public class NuclearQualityPlanDocumentWordTest
     public static JSONObject form(boolean cnnc)
     {
         JSONObject form = JSON.parseObject("""
-            {"data":{"fileNo":"CN-TEST-001","qualityPlanNo":"MQ-001","manufactureOrders":["00001","00002"],
+            {"data":{"fileNo":"CN-TEST-001","coverInternalNo":"COVER-INTERNAL-001","qualityPlanNo":"MQ-001","manufactureOrders":["00001","00002"],
               "drawingNo":"DG-001","applicableUnits":["1号"],"qaGrade":"QR1","equipmentName":"测试设备",
               "partName":"测试零件","planTitle":"完整测试质量计划","tablePlanTitle":"测试明细短标题",
               "rev":"B","state":"CFC","tableInternalNo":"INT-001","projectName":"测试核电站\\nTEST NUCLEAR POWER PLANT",

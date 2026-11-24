@@ -1,0 +1,13 @@
+{
+  "id": "cnnc-internal-number",
+  "name": "cnnc-internal-number",
+  "title": "兼容中核封面内部编码标签并修复导出阻断",
+  "status": "completed",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-24",
+  "completedAt": "2026-11-24",
+  "branch": null,
+  "worktree_path": null,
+  "notes": "已完成：兼容内部编号/内部编码的导入、封面边界及回填，64项通过、1项既有外部样本测试跳过。徐大堡原件验证通过且未修改；未部署、未重启服务。见verification.md。"
+}

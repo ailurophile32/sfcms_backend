@@ -625,8 +625,8 @@ public final class TableConfigurationRegistry
                 listColumn("matchOffset", "匹配修正天数", 130, 10),
                 listColumn("plannedWitnessDate", "匹配计划见证日期", 160, 11));
         registerListTable(tables, "overlay-supplier-nuclear-witness-candidates", "供方见证计划（核电候选见证点）",
-                listColumn("serialNo", "序号", 100, 1),
-                listColumn("componentName", "部件名称", 170, 2),
+                listColumn("componentName", "部件名称", 170, 1),
+                listColumn("serialNo", "序号", 100, 2),
                 listColumn("procedure", "工序", 230, 3),
                 listColumn("sourcePointName", "来源方", 110, 4),
                 listColumn("sourcePointType", "见证类型", 120, 5),

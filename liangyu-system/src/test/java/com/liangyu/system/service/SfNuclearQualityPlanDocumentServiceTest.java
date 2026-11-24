@@ -281,14 +281,14 @@ class SfNuclearQualityPlanDocumentServiceTest
         Files.write(source, template(true)); current.setTemplateType(1);
         completeHistory(1);
         current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":1,\"fileName\":\"/profile/upload/source.doc\"}]");
-        current.setFormJson("{\"data\":{\"planTitle\":\"新中核标题\",\"fileNo\":\"FILE-99\",\"qualityPlanNo\":\"PLAN-99\",\"tableInternalNo\":\"INTERNAL-88\"},\"revisionRows\":[{\"rev\":\"B\"}]}");
+        current.setFormJson("{\"data\":{\"planTitle\":\"新中核标题\",\"fileNo\":\"FILE-99\",\"coverInternalNo\":\"INTERNAL-99\",\"qualityPlanNo\":\"PLAN-99\",\"tableInternalNo\":\"INTERNAL-88\"},\"revisionRows\":[{\"rev\":\"B\"}]}");
         saveSignatures(current, 112L);
         var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
         try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             assertTrue(document.getHeaderList().get(0).getText().contains("FILE-99"));
             String xml = document.getDocument().xmlText();
-            assertTrue(xml.contains("新中核标题")); assertTrue(xml.contains("PLAN-99")); assertTrue(xml.contains("INTERNAL-88"));
+            assertTrue(xml.contains("新中核标题")); assertTrue(xml.contains("PLAN-99")); assertTrue(xml.contains("INTERNAL-99"));
             assertFalse(xml.contains("后续正文机密")); assertFalse(xml.contains("旧签名"));
             assertTrue(document.getTables().get(0).getRows().stream().anyMatch(r -> r.getTableCells().stream().anyMatch(c -> c.getText().equals("办理时部门"))));
             var currentRow = document.getTables().get(0).getRows().stream().filter(r -> r.getTableCells().size() == 8 && r.getCell(0).getText().equals("B")).findFirst().orElseThrow();
@@ -397,7 +397,7 @@ class SfNuclearQualityPlanDocumentServiceTest
             JSONObject data = root.getJSONObject("data");
             data.putAll(imported.getJSONObject("data"));
             data.put("planTitle", cnnc ? "中核封面字段验证" : "广核封面字段验证");
-            data.put("fileNo", "FILE-VERIFIED"); data.put("qualityPlanNo", "PLAN-VERIFIED"); data.put("tableInternalNo", "Q0.933.8888");
+            data.put("fileNo", "FILE-VERIFIED"); data.put("coverInternalNo", "INTERNAL-VERIFIED"); data.put("qualityPlanNo", "PLAN-VERIFIED"); data.put("tableInternalNo", "Q0.933.8888");
             if (cnnc) root.put("revisionRows", JSON.parseArray("[{\"rev\":\"A\"},{\"rev\":\"B\"}]"));
             current.setFormJson(root.toJSONString());
             var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
@@ -413,7 +413,8 @@ class SfNuclearQualityPlanDocumentServiceTest
                     assertEquals(org.apache.poi.xwpf.usermodel.ParagraphAlignment.RIGHT, footer.getAlignment());
                     assertFalse(footer.getCTP().getPPr().isSetInd());
                 }
-                assertEquals("FYY31891Z07C01A04GN", imported.getJSONObject("data").getString("fileNo"));
+                assertEquals("FYY31891Z07C01A04GN", imported.getJSONObject("data").getString("qualityPlanNo"));
+                assertEquals("Q0.933.0526", imported.getJSONObject("data").getString("coverInternalNo"));
                 assertEquals("Q0.933.0526", imported.getJSONObject("data").getString("tableInternalNo"));
             }
             else

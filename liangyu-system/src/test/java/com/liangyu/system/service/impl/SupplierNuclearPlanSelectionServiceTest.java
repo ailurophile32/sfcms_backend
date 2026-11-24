@@ -102,6 +102,10 @@ class SupplierNuclearPlanSelectionServiceTest
         assertEquals(1, service.create(request, "operator", 1L));
         var saved = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.SfSupplierWitnessPlan.class);
         verify(plans).insert(saved.capture(), eq("operator"), eq(1L), eq(false));
+        // 与来源质量计划保存共用行锁，创建必须先锁来源再写见证引用。
+        var ordered = inOrder(mapper, plans);
+        ordered.verify(mapper).selectNuclearQualityPlanByIdForUpdate(10L);
+        ordered.verify(plans).insert(any(), eq("operator"), eq(1L), eq(false));
         assertEquals("1.10.2", saved.getValue().getSerialNo());
         assertEquals("J2", saved.getValue().getJobNo());
         assertEquals("部件", saved.getValue().getComponentName());

@@ -116,7 +116,7 @@ public final class WorkflowBusinessFormAudit
                 "revision:版本", "remark:备注", "data:封面信息", "modRows:文件修改记录", "processRows:工序明细",
                 "revisionRows:升版记录", "qualityRows:质量计划明细");
         labels(rules, "data.", "projectName:项目名称", "internalFileNo:质量计划内部文件编号", "coverRev:版本",
-                "coverDate:日期", "engineeringFileCode:工程文件编码", "modificationObservation:修改说明", "fileNo:文件编号", "qualityPlanNo:质量计划编号",
+                "coverDate:日期", "engineeringFileCode:工程文件编码", "modificationObservation:修改说明", "fileNo:文件编号", "qualityPlanNo:质量计划编号", "coverInternalNo:内部编号",
                 "serialNo:流水号", "drawingNo:图号", "equipmentName:设备名称", "partName:零件名称", "supplier:供应商",
                 "materialName:物料名称", "preparationUnit:编制单位", "manufactureOrders:制造单号",
                 "applicableUnits:适用机组", "qaGrade:质保等级");

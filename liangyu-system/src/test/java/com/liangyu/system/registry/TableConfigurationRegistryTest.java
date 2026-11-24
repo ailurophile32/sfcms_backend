@@ -26,7 +26,7 @@ class TableConfigurationRegistryTest
     {
         var candidates = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-candidates");
         var preview = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-preview");
-        assertEquals(List.of("serialNo", "componentName", "procedure", "sourcePointName", "sourcePointType", "nuclearPlanRevision", "remark"),
+        assertEquals(List.of("componentName", "serialNo", "procedure", "sourcePointName", "sourcePointType", "nuclearPlanRevision", "remark"),
                 List.copyOf(candidates.listColumnKeys()));
         assertEquals(List.of("jobNo", "componentName", "planProcess", "serialNo", "witnessPoint"),
                 List.copyOf(preview.listColumnKeys()));

@@ -2,11 +2,13 @@ package com.liangyu.system.utils;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.poi.poifs.filesystem.FileMagic;
+import org.apache.poi.hwpf.HWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -76,21 +78,34 @@ public final class NuclearQualityPlanCoverFields
                 break;
             }
         }
-        if (cnnc && FileMagic.valueOf(file.getBytes()) == FileMagic.OOXML)
+        if (cnnc)
         {
-            try (var input = file.getInputStream(); var document = new XWPFDocument(input))
+            List<String> paragraphs = new ArrayList<>();
+            if (FileMagic.valueOf(file.getBytes()) == FileMagic.OOXML)
             {
-                for (var header : document.getHeaderList()) for (var paragraph : header.getParagraphs())
-                    put(data, "fileNo", inlineValue(paragraph.getText(), "文件编号"));
-                for (var paragraph : document.getParagraphs())
+                try (var input = file.getInputStream(); var document = new XWPFDocument(input))
                 {
-                    String text = paragraph.getText().strip();
-                    if (text.startsWith("内部编号"))
-                    {
-                        put(data, "tableInternalNo", text.substring("内部编号".length()).replaceFirst("^\\s*[:：]?\\s*", ""));
-                        break;
-                    }
+                    for (var header : document.getHeaderList()) for (var paragraph : header.getParagraphs())
+                        put(data, "fileNo", inlineValue(paragraph.getText(), "文件编号"));
+                    document.getParagraphs().forEach(paragraph -> paragraphs.add(paragraph.getText()));
                 }
+            }
+            else
+            {
+                try (var input = file.getInputStream(); var document = new HWPFDocument(input))
+                {
+                    var range = document.getRange();
+                    for (int i = 0; i < range.numParagraphs(); i++)
+                        if (!range.getParagraph(i).isInTable()) paragraphs.add(range.getParagraph(i).text());
+                }
+            }
+            // 新增封面内部编号独立槽位，不覆盖原文件编号、质量计划编号或明细内部编号。
+            for (String paragraph : paragraphs)
+            {
+                Matcher internal = NuclearQualityPlanCoverWord.CNNC_INTERNAL_NUMBER.matcher(paragraph.strip());
+                if (!internal.find()) continue;
+                data.put("coverInternalNo", internal.replaceFirst("").strip());
+                break;
             }
         }
         return data;

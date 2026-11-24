@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import com.liangyu.common.utils.file.SafeDocumentXml;
@@ -32,6 +33,9 @@ import org.w3c.dom.Node;
 /** 在封面模板副本中按语义槽位回填；中核裁剪导入原件，广核使用系统工程文件模板。 */
 public final class NuclearQualityPlanCoverWord
 {
+    // 中核历史原件存在“内部编号”和“内部编码”两种封面标签，导入与导出共用识别规则。
+    static final Pattern CNNC_INTERNAL_NUMBER = Pattern.compile("^(内部编[号码])\\s*[:：]?\\s*");
+
     private NuclearQualityPlanCoverWord() { }
 
     public record Signer(String name, String department, String date, byte[] image) { }
@@ -122,7 +126,7 @@ public final class NuclearQualityPlanCoverWord
                 for (int i = end + 1; i < document.getBodyElements().size(); i++)
                 {
                     var element = document.getBodyElements().get(i);
-                    if (element instanceof XWPFParagraph paragraph && paragraph.getText().strip().startsWith("内部编号"))
+                    if (element instanceof XWPFParagraph paragraph && CNNC_INTERNAL_NUMBER.matcher(paragraph.getText().strip()).find())
                     {
                         end = i;
                         if (paragraph.getCTP().isSetPPr() && paragraph.getCTP().getPPr().isSetSectPr())
@@ -222,9 +226,13 @@ public final class NuclearQualityPlanCoverWord
             int index = text.indexOf("文件编号");
             if (index >= 0) replaceHeaderValue(document, header, paragraph, value(data.get("fileNo")));
         }
-        for (var paragraph : document.getParagraphs()) if (paragraph.getText().strip().startsWith("内部编号"))
+        for (var paragraph : document.getParagraphs())
         {
-            setParagraph(paragraph, "内部编号" + value(data.get("tableInternalNo")));
+            var internal = CNNC_INTERNAL_NUMBER.matcher(paragraph.getText().strip());
+            if (!internal.find()) continue;
+            // 新字段显式空值保持空白；历史未保存该字段时沿用原有明细内部编号，不回写历史数据。
+            setParagraph(paragraph, internal.group(1) + "：" + value(data.get(
+                    data.containsKey("coverInternalNo") ? "coverInternalNo" : "tableInternalNo")));
             // 原模板用巨大的首行缩进定位短编号；长编号会在标签后折行，改用真正的右对齐。
             if (paragraph.getCTP().isSetPPr() && paragraph.getCTP().getPPr().isSetInd()) paragraph.getCTP().getPPr().unsetInd();
             paragraph.setAlignment(org.apache.poi.xwpf.usermodel.ParagraphAlignment.RIGHT);

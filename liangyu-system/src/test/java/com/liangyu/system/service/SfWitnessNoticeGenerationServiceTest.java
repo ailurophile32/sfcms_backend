@@ -430,6 +430,35 @@ class SfWitnessNoticeGenerationServiceTest
         }
     }
 
+    @ParameterizedTest(name = "新增内部编号不改变中核通知原有取号逻辑，来源编号方式={0}")
+    @ValueSource(ints = {0, 1, 2})
+    void cnncNoticeKeepsExistingNumberSelectionAfterAddingInternalNumber(int sourceMode) throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        var plan = new SfNuclearQualityPlan();
+        plan.setTemplateType(NuclearTemplateType.CNNC.getCode());
+        plan.setRevision("A");
+        plan.setPlanNo(sourceMode == 0 ? "PLAN-MAIN-001" : null);
+        var data = new com.alibaba.fastjson2.JSONObject();
+        if (sourceMode == 1) data.put("qualityPlanNo", "PLAN-FORM-002");
+        data.put("coverInternalNo", "Q0.933.0526");
+        data.put("tableInternalNo", "DETAIL-INTERNAL-003");
+        data.put("fileNo", "LEGACY-ALIAS");
+        data.put("internalNo", "LEGACY-INTERNAL");
+        plan.setFormJson(com.alibaba.fastjson2.JSONObject.of("data", data).toJSONString());
+        when(nuclearPlans.selectNuclearQualityPlanById(20L)).thenReturn(plan);
+        var result = service.generateDocument(notice, WitnessNoticeTemplateType.CNNC.getCode());
+        try (var exported = new HWPFDocument(new ByteArrayInputStream(result.bytes())))
+        {
+            var tables = new TableIterator(exported.getRange());
+            assertTrue(tables.hasNext());
+            var table = tables.next();
+            String number = table.getRow(4).getCell(1).text().replace("\u0007", "").strip();
+            assertEquals(sourceMode == 0 ? "PLAN-MAIN-001" : sourceMode == 1 ? "PLAN-FORM-002" : "LEGACY-ALIAS", number);
+            assertFalse(exported.getRange().text().contains("Q0.933.0526"));
+        }
+    }
+
     private SfWitnessNotice noticeWithCgnSource()
     {
         var source = new SfInternalWitnessPlan();
