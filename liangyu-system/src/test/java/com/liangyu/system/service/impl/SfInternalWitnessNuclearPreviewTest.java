@@ -51,7 +51,7 @@ class SfInternalWitnessNuclearPreviewTest
         snapshot.setNuclearPlanRevision("A");
         when(mapper.selectNuclearPlanSnapshot(7L)).thenReturn(snapshot);
         when(mapper.selectNuclearPlanFormJson(7L)).thenReturn("""
-                {"qualityRows":[{"id":"q","procedure":"转子检查","pointB":"W","appRev":"文件版本2"}]}
+                {"qualityRows":[{"id":"q","no":"1.10.2","procedure":"转子检查","pointB":"W","appRev":"文件版本2"}]}
                 """);
         ReflectionTestUtils.setField(service, "internalWitnessPlanMapper", mapper);
         ReflectionTestUtils.setField(service, "nuclearQualityPlanMapper", nuclear);
@@ -113,6 +113,7 @@ class SfInternalWitnessNuclearPreviewTest
         assertEquals(Date.valueOf("2026-11-10"), rows.get(1).getMatchedPlanBaseDate());
         assertEquals(offset, rows.get(0).getMatchOffset());
         assertNotEquals(rows.get(0).getCandidateKey(), rows.get(1).getCandidateKey());
+        assertEquals("1.10.2", rows.get(0).getSerialNo());
         assertEquals("A", rows.get(0).getNuclearPlanRevision());
         assertEquals("文件版本2", rows.get(0).getVersion());
         assertEquals("W", rows.get(0).getSourcePointType());

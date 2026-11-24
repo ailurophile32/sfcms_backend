@@ -130,6 +130,8 @@ public final class WorkflowBusinessFormAudit
                 "implB:实施B", "implC:实施C", "recordNo:记录编号", "remark:备注");
         rules.ignore("data.qapGradeTable").format("templateType",
                 WorkflowFormDiff.codeLabel(code -> NuclearTemplateType.fromCode(code).getLabel()));
+        labels(rules, "ddpProcessFlowImage.", "name:工序流程图文件名", "originalFilename:工序流程图原文件名", "fileName:工序流程图文件");
+        rules.label("ddpProcessFlowImage", "工序流程图").ignore("ddpProcessFlowImage.size");
         return rules;
     }
 

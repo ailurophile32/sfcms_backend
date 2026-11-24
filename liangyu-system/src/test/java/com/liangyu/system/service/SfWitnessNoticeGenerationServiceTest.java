@@ -8,6 +8,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
@@ -36,6 +37,7 @@ import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
@@ -99,10 +101,14 @@ class SfWitnessNoticeGenerationServiceTest
             assertEquals("LFZ31890011S40C04GN / E", sheet.getRow(12).getCell(3).getStringCellValue());
             assertEquals("Q0.933.0461", sheet.getRow(13).getCell(3).getStringCellValue());
             assertEquals("1", sheet.getRow(14).getCell(3).getStringCellValue());
-            assertEquals("1 开工先决条件检查", sheet.getRow(15).getCell(3).getStringCellValue());
+            assertEquals("开工先决条件检查", sheet.getRow(15).getCell(3).getStringCellValue());
             assertEquals("2026-11-27", sheet.getRow(16).getCell(3).getStringCellValue());
             assertEquals("金工工区", sheet.getRow(17).getCell(3).getStringCellValue());
             assertEquals("供应商：W；CNPEC：W", sheet.getRow(18).getCell(3).getStringCellValue());
+            assertFixedCgnContacts(sheet);
+            for (int r = 26; r <= 28; r++) for (int c : new int[] { 1, 3 })
+                assertEquals(template.getSheet("NOTIFICATION").getRow(r).getCell(c).getStringCellValue(),
+                        sheet.getRow(r).getCell(c).getStringCellValue(), "固定资料与原模板一致");
 
             assertEquals(template.getNumberOfFontsAsInt(), exported.getNumberOfFontsAsInt());
             boolean templateHasRed = false;
@@ -136,6 +142,42 @@ class SfWitnessNoticeGenerationServiceTest
             assertExtendedTextColorsAndPreservedOtherProperties(template, exported);
         }
         try (var input = resource.getInputStream()) { assertArrayEquals(original, input.readAllBytes()); }
+    }
+
+    @ParameterizedTest(name = "广核固定联系资料不随通知联系人变化，供方={0}、有联系人={1}")
+    @CsvSource({ "false,false", "false,true", "true,false", "true,true" })
+    void retainsFixedCgnContactsForBothSourcesAndIndependentNoticeContacts(boolean supplier, boolean hasContact) throws Exception
+    {
+        SfWitnessNotice notice;
+        if (supplier)
+        {
+            notice = new SfWitnessNotice();
+            notice.setSupplierPlanId(8L);
+            notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
+            when(notices.selectSupplierWitnessPlanById(8L)).thenReturn(new SfSupplierWitnessPlan());
+        }
+        else notice = noticeWithCgnSource();
+        notice.setFormJson(hasContact ? "{\"onsiteContacts\":\"现场联系人\",\"contactPhone\":\"12345\"}" : "{}");
+        var result = service.generateDocument(notice, WitnessNoticeTemplateType.CGN.getCode());
+        try (var exported = new HSSFWorkbook(new ByteArrayInputStream(result.bytes())))
+        {
+            var sheet = exported.getSheet("NOTIFICATION");
+            assertFixedCgnContacts(sheet);
+            assertEquals("如有疑问，请联系：" + (hasContact ? "现场联系人 12345" : ""),
+                    sheet.getRow(21).getCell(1).getStringCellValue());
+        }
+    }
+
+    private void assertFixedCgnContacts(HSSFSheet sheet)
+    {
+        assertEquals("CNPEC", sheet.getRow(24).getCell(1).getStringCellValue());
+        assertEquals("CNPEC", sheet.getRow(24).getCell(3).getStringCellValue());
+        assertEquals("TG专业组专业经理\n石儒学", sheet.getRow(26).getCell(1).getStringCellValue());
+        assertEquals("监造人员\n顾庆同", sheet.getRow(26).getCell(3).getStringCellValue());
+        assertEquals("电子邮件：\nshiruxue@cgnpc.com.cn", sheet.getRow(27).getCell(1).getStringCellValue());
+        assertEquals("电子邮件：\nguqingtong@cgnpc.com.cn", sheet.getRow(27).getCell(3).getStringCellValue());
+        assertEquals("联系电话：\n18566284583", sheet.getRow(28).getCell(1).getStringCellValue());
+        assertEquals("联系电话：\n18566284198", sheet.getRow(28).getCell(3).getStringCellValue());
     }
 
     /** 同时核对 Excel/WPS 实际使用的扩展颜色及其余扩展属性，不能只检查 POI 字体表。 */
@@ -415,6 +457,7 @@ class SfWitnessNoticeGenerationServiceTest
         when(agreements.selectSupervisionAgreementsByJobNo("JOB-001")).thenReturn(List.of(agreement));
         var notice = new SfWitnessNotice();
         notice.setNoticeNo("NOTICE-001");
+        notice.setSerialNo("1");
         notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
         notice.setJobNo("JOB-001");
         notice.setInternalPlanId(10L);
@@ -423,6 +466,254 @@ class SfWitnessNoticeGenerationServiceTest
         notice.setWitnessDate(DateUtils.parseDate("2026-11-27"));
         notice.setFormJson("{\"witnessLocation\":\"金工工区\"}");
         return notice;
+    }
+
+    @ParameterizedTest(name = "模板 {0} 只替换文档展示，不改原单及来源")
+    @ValueSource(ints = { 0, 1, 2 })
+    void aliasesReplaceTypedDisplaySlotsWithoutChangingNoticeOrSource(int templateType) throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        notice.setSupplierName("原供方");
+        notice.setFormJson("{\"witnessLocation\":\"金工工区\",\"onsiteContacts\":\"原联系人\",\"contactPhone\":\"12345\"}");
+        var before = com.alibaba.fastjson2.JSON.toJSONString(notice);
+        var aliases = java.util.Map.of(
+                "notice_entry.componentName", "部件别名（转子）",
+                "notice_entry.witnessPoint", "工序展示别名",
+                "notice_entry.supplierName", "供方展示别名",
+                "notice_entry.witnessLocation", "场地展示别名",
+                "notice_entry.witnessDate", "日期待确认",
+                "notice_entry.serialNo", "序号别名",
+                "notice_entry.onsiteContacts", "联系人别名",
+                "notice_entry.contactPhone", "电话别名",
+                "cust_attend.remark", "仅导出备注");
+        var result = service.generateDocument(notice, templateType, aliases);
+        if (templateType == 1)
+        {
+            try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(result.bytes())))
+            {
+                var sheet = workbook.getSheet("NOTIFICATION");
+                assertEquals("部件别名（转子）", sheet.getRow(9).getCell(3).getStringCellValue());
+                assertEquals("序号别名", sheet.getRow(14).getCell(3).getStringCellValue());
+                assertEquals("工序展示别名", sheet.getRow(15).getCell(3).getStringCellValue());
+                assertEquals("日期待确认", sheet.getRow(16).getCell(3).getStringCellValue());
+                assertEquals("场地展示别名", sheet.getRow(17).getCell(3).getStringCellValue());
+                assertEquals("供方展示别名", sheet.getRow(8).getCell(3).getStringCellValue());
+                assertEquals("如有疑问，请联系：联系人别名 电话别名", sheet.getRow(21).getCell(1).getStringCellValue());
+                assertFixedCgnContacts(sheet);
+                assertEquals("备注：仅导出备注", sheet.getRow(22).getCell(1).getStringCellValue());
+                assertEquals("测试项目", sheet.getRow(7).getCell(3).getStringCellValue(), "原工号仍解析到正确台账");
+            }
+        }
+        else
+        {
+            try (var document = new HWPFDocument(new ByteArrayInputStream(result.bytes())))
+            {
+                var tables = new TableIterator(document.getRange());
+                assertTrue(tables.hasNext());
+                var table = tables.next();
+                assertTrue(table.getRow(7).getCell(0).text().startsWith("部件别名（转子）"));
+                assertTrue(table.getRow(7).getCell(1).text().startsWith("序号别名"));
+                assertTrue(table.getRow(7).getCell(2).text().startsWith("日期待确认"));
+                assertTrue(table.getRow(7).getCell(3).text().startsWith("工序展示别名"));
+                assertTrue(table.getRow(2).getCell(1).text().startsWith("供方展示别名"));
+                assertTrue(table.getRow(2).getCell(3).text().startsWith("场地展示别名"));
+                assertTrue(table.getRow(9).getCell(0).text().startsWith("备注：仅导出备注"));
+                assertTrue(table.getRow(10).getCell(0).text().startsWith("联系人：联系人别名 电话别名"));
+                assertTrue(table.getRow(1).getCell(1).text().startsWith("测试项目"));
+            }
+        }
+        assertEquals(before, com.alibaba.fastjson2.JSON.toJSONString(notice));
+        assertEquals("开工先决条件检查", internalPlans.selectInternalWitnessPlanById(10L).getWitnessPointName());
+        verify(agreements, never()).selectSupervisionAgreementsByJobNo("显示工号");
+        // 下次下载不传别名，恢复原值，证明没有缓存或污染本单。
+        var next = service.generateDocument(notice, templateType);
+        if (templateType == 1)
+        {
+            try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(next.bytes())))
+            { assertEquals("转子加工", workbook.getSheetAt(0).getRow(9).getCell(3).getStringCellValue()); }
+        }
+        else
+        {
+            try (var document = new HWPFDocument(new ByteArrayInputStream(next.bytes())))
+            {
+                var tables = new TableIterator(document.getRange());
+                assertTrue(tables.hasNext());
+                assertTrue(tables.next().getRow(7).getCell(0).text().startsWith("转子加工"));
+            }
+        }
+    }
+
+    /** 单独修改每个别名，逐格比较真实文件，防止序号泄漏到见证点或其它字段。 */
+    @ParameterizedTest(name = "模板 {0} 每个别名只改自己的展示槽位")
+    @ValueSource(ints = { 0, 1, 2 })
+    void eachAliasChangesOnlyItsTemplateSlot(int templateType) throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        notice.setNoticeNo("原通知编号");
+        notice.setSupplierName("原供方");
+        notice.setRemark("原备注");
+        notice.setFormJson("{\"witnessLocation\":\"金工工区\",\"onsiteContacts\":\"原联系人\",\"contactPhone\":\"12345\"}");
+        String before = com.alibaba.fastjson2.JSON.toJSONString(notice);
+        var original = documentCells(service.generateDocument(notice, templateType));
+        for (String field : List.of("noticeNo", "jobNo", "componentName", "witnessPoint", "supplierName",
+                "witnessLocation", "witnessDate", "serialNo", "mqcpNo", "onsiteContacts", "contactPhone", "remark"))
+        {
+            String key = "remark".equals(field) ? "cust_attend.remark" : "notice_entry." + field;
+            String value = "别名_" + field;
+            if ("jobNo".equals(field) || "mqcpNo".equals(field) || ("noticeNo".equals(field) && templateType != 1))
+            {
+                assertThrows(com.liangyu.common.exception.ServiceException.class,
+                        () -> service.generateDocument(notice, templateType, java.util.Map.of(key, value)));
+                continue;
+            }
+            var expected = new java.util.LinkedHashMap<>(original);
+            String slot = switch (field) {
+                case "noticeNo" -> templateType == 1 ? "2:5" : null;
+                case "jobNo" -> null; // 不支持的别名已在上方断言拒绝。
+                case "componentName" -> templateType == 1 ? "9:3" : "7:0";
+                case "witnessPoint" -> templateType == 1 ? "15:3" : "7:3";
+                case "supplierName" -> templateType == 1 ? "8:3" : "2:1";
+                case "witnessLocation" -> templateType == 1 ? "17:3" : "2:3";
+                case "witnessDate" -> templateType == 1 ? "16:3" : "7:2";
+                case "serialNo", "mqcpNo" -> templateType == 1 ? "14:3" : "7:1";
+                case "onsiteContacts", "contactPhone" -> templateType == 1 ? "21:1" : "10:0";
+                case "remark" -> templateType == 1 ? "22:1" : "9:0";
+                default -> throw new AssertionError(field);
+            };
+            String rendered = switch (field) {
+                case "onsiteContacts" -> (templateType == 1 ? "如有疑问，请联系：" : "联系人：") + value + " 12345";
+                case "contactPhone" -> (templateType == 1 ? "如有疑问，请联系：" : "联系人：") + "原联系人 " + value;
+                case "remark" -> "备注：" + value;
+                default -> value;
+            };
+            if (slot != null) expected.put(slot, rendered);
+            var generated = service.generateDocument(notice, templateType, java.util.Map.of(key, value));
+            assertEquals(expected, documentCells(generated), "别名串入其它字段或未完整替换：" + key);
+            assertEquals(before, com.alibaba.fastjson2.JSON.toJSONString(notice));
+        }
+    }
+
+    private java.util.Map<String, String> documentCells(SfWitnessNoticeGenerationService.GeneratedDocument generated) throws Exception
+    {
+        var cells = new java.util.LinkedHashMap<String, String>();
+        if (".xls".equals(generated.extension()))
+        {
+            try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(generated.bytes())))
+            {
+                for (var row : workbook.getSheetAt(0)) for (var cell : row)
+                    cells.put(row.getRowNum() + ":" + cell.getColumnIndex(), cell.toString());
+            }
+        }
+        else
+        {
+            try (var document = new HWPFDocument(new ByteArrayInputStream(generated.bytes())))
+            {
+                var tables = new TableIterator(document.getRange());
+                assertTrue(tables.hasNext());
+                var table = tables.next();
+                for (int r = 0; r < table.numRows(); r++) for (int c = 0; c < table.getRow(r).numCells(); c++)
+                    cells.put(r + ":" + c, table.getRow(r).getCell(c).text().replaceAll("[\\r\\u0007]+$", ""));
+            }
+        }
+        return cells;
+    }
+
+    @Test
+    void blankAliasesPreserveOriginalAndUnrelatedFieldsWithSameTextStayUnchanged() throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        notice.setSupplierName(notice.getComponentName());
+        assertThrows(ServiceException.class, () -> service.generateDocument(notice, 1,
+                java.util.Map.of("exec_entry.executionDate", "不应覆盖通知日期")));
+        var result = service.generateDocument(notice, 1, java.util.Map.of(
+                "notice_entry.componentName", "只改部件", "notice_entry.witnessLocation", "   ",
+                "exec_entry.executionDate", "   "));
+        try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(result.bytes())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("只改部件", sheet.getRow(9).getCell(3).getStringCellValue());
+            assertEquals("转子加工", sheet.getRow(8).getCell(3).getStringCellValue());
+            assertEquals("金工工区", sheet.getRow(17).getCell(3).getStringCellValue());
+            assertEquals("2026-11-27", sheet.getRow(16).getCell(3).getStringCellValue());
+        }
+    }
+
+    @Test
+    void rejectsInvalidAliasRequestsBeforeSourceQueries()
+    {
+        var notice = new SfWitnessNotice();
+        assertThrows(ServiceException.class, () -> service.generateDocument(notice, 0, java.util.Map.of("jobNo", "bad key")));
+        assertThrows(ServiceException.class, () -> service.generateDocument(notice, 0, java.util.Map.of("notice_entry.componentName", "长".repeat(501))));
+        assertThrows(ServiceException.class, () -> service.generateDocument(notice, 0, java.util.Map.of("notice_entry.componentName", "bad\u0007value")));
+        verifyNoInteractions(internalPlans, nuclearPlans, agreements, notices);
+    }
+
+    @Test
+    void documentRequestBindsAliasAndDateWithoutAddingAliasToBusinessEntity()
+    {
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+        var request = mapper.readValue("""
+                {"noticeId":42,"witnessDate":"2026-11-23","documentAliases":{"notice_entry.witnessDate":"待确认","notice_entry.componentName":"新部件"}}
+                """, com.liangyu.system.domain.vo.SfWitnessNoticeDocumentRequest.class);
+        assertEquals(42L, request.getNoticeId());
+        assertEquals("2026-11-23", DateUtils.parseDateToStr("yyyy-MM-dd", request.getWitnessDate()));
+        assertEquals("待确认", request.getDocumentAliases().get("notice_entry.witnessDate"));
+        assertThrows(NoSuchMethodException.class, () -> SfWitnessNotice.class.getMethod("getDocumentAliases"));
+    }
+
+    @Test
+    void serialAndNoticeNumberAliasesUseExistingSlotsAndUnsupportedJobAliasIsRejected() throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        var aliases = java.util.Map.of("notice_entry.noticeNo", "DISPLAY-NO", "notice_entry.serialNo", "DISPLAY-SEQ",
+                "notice_entry.componentName", "=1+1");
+        var result = service.generateDocument(notice, 1, aliases);
+        try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(result.bytes())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("DISPLAY-NO", sheet.getRow(2).getCell(5).getStringCellValue());
+            assertEquals("DISPLAY-SEQ", sheet.getRow(14).getCell(3).getStringCellValue());
+            assertEquals(CellType.STRING, sheet.getRow(9).getCell(3).getCellType());
+            assertEquals("=1+1", sheet.getRow(9).getCell(3).getStringCellValue(), "别名按普通文本写入，不解释为公式");
+        }
+        notice.setNoticeNo(null);
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        assertThrows(com.liangyu.common.exception.ServiceException.class,
+                () -> service.generate(notice, 1, java.util.Map.of("notice_entry.jobNo", "DISPLAY-JOB"), response));
+        assertEquals(0, response.getContentAsByteArray().length);
+        service.generate(notice, 1, response);
+        assertTrue(response.getHeader("Content-Disposition").contains("JOB-001.xls"));
+        assertEquals("JOB-001", notice.getJobNo());
+        verify(agreements, never()).selectSupervisionAgreementsByJobNo("DISPLAY-JOB");
+    }
+
+    @ParameterizedTest(name = "模板 {0} 使用序号55、见证点66，MQCP不参与")
+    @ValueSource(ints = { 0, 1, 2 })
+    void numericAliasesUseSerialOnlyAndNeverJoinOperationDescription(int templateType) throws Exception
+    {
+        var notice = noticeWithCgnSource();
+        notice.setSerialNo("原序号");
+        notice.setFormJson("{\"mqcpNo\":\"00\",\"witnessLocation\":\"原地点\"}");
+        String before = com.alibaba.fastjson2.JSON.toJSONString(notice);
+        var aliases = java.util.Map.of("notice_entry.componentName", "22", "notice_entry.serialNo", "55",
+                "notice_entry.witnessPoint", "66", "notice_entry.witnessLocation", "88",
+                "notice_entry.onsiteContacts", "99", "notice_entry.contactPhone", "111", "notice_entry.witnessDate", "222");
+        var cells = documentCells(service.generateDocument(notice, templateType, aliases));
+        assertEquals("55", cells.get(templateType == 1 ? "14:3" : "7:1"));
+        assertEquals("66", cells.get(templateType == 1 ? "15:3" : "7:3"));
+        assertEquals("22", cells.get(templateType == 1 ? "9:3" : "7:0"));
+        assertEquals("222", cells.get(templateType == 1 ? "16:3" : "7:2"));
+        assertEquals("88", cells.get(templateType == 1 ? "17:3" : "2:3"));
+        assertEquals((templateType == 1 ? "如有疑问，请联系：" : "联系人：") + "99 111", cells.get(templateType == 1 ? "21:1" : "10:0"));
+        var restored = documentCells(service.generateDocument(notice, templateType));
+        assertEquals("原序号", restored.get(templateType == 1 ? "14:3" : "7:1"));
+        notice.setSerialNo(null);
+        assertEquals("", documentCells(service.generateDocument(notice, templateType)).get(templateType == 1 ? "14:3" : "7:1"));
+        notice.setSerialNo("原序号");
+        for (String unsupported : List.of("productType", "jobNo", "projectManager", "planProcess", "mqcpNo"))
+            assertThrows(com.liangyu.common.exception.ServiceException.class,
+                    () -> service.generateDocument(notice, templateType, java.util.Map.of("notice_entry." + unsupported, "不应输出")));
+        assertEquals(before, com.alibaba.fastjson2.JSON.toJSONString(notice));
     }
 
     private List<Object> fontAppearance(HSSFFont font)

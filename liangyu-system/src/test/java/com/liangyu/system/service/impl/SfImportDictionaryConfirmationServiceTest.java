@@ -74,7 +74,7 @@ class SfImportDictionaryConfirmationServiceTest
         });
         when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         for (String type : List.of("agreement_status", "supervisor_party", "plan_process", "work_area",
-            "customer_witness_process", "customer_witness_point"))
+            "witness_point"))
         {
             long id = typesById.size() + 1L;
             typesById.put(id, type);
@@ -266,6 +266,23 @@ class SfImportDictionaryConfirmationServiceTest
         assertThrows(ServiceException.class, () -> service.execute("agreement", workbook, token, "true", "tester", 1L, importer));
         verify(importer, never()).get();
         verify(dataMapper, never()).insertDictData(any());
+    }
+
+    /** 供方确认新增写入厂内共用字典，不再维护独立供方项。 */
+    @Test
+    void supplierConfirmationCreatesItemsInSharedDictionaries() throws Exception
+    {
+        MockMultipartFile workbook = file(new String[] { "工序名称", "见证点" }, "共用新增项");
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        when(importer.get()).thenReturn(AjaxResult.success(Map.of("status", "success")));
+        AjaxResult precheck = service.execute("supplier", workbook, null, "false", "tester", 1L, importer);
+        String token = (String) ((Map<?, ?>) precheck.get("data")).get("confirmationToken");
+        AjaxResult imported = service.execute("supplier", workbook, token, "false", "tester", 1L, importer);
+        assertEquals(2, ((Map<?, ?>) imported.get("data")).get("createdDicts"));
+        assertTrue(items.get("plan_process").stream().anyMatch(item -> "共用新增项".equals(item.getDictLabel())));
+        assertTrue(items.get("witness_point").stream().anyMatch(item -> "共用新增项".equals(item.getDictLabel())));
+        verify(importer).get();
+        verify(dataMapper, times(2)).insertDictData(any());
     }
 
     @Test

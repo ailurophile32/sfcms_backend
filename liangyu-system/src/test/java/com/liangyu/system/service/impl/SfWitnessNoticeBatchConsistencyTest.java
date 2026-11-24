@@ -118,7 +118,9 @@ class SfWitnessNoticeBatchConsistencyTest
             assertEquals(plan.getProjectName(), notice.getProjectName());
             assertEquals(plan.getProductType(), notice.getSourceProductType());
             assertEquals(plan.getPlanBasis(), notice.getPlanBasis());
-            assertEquals(plan.getSerialNo(), notice.getSerialNo());
+            // 调度/手工等非核电来源新通知不沿用旧手填序号，原计划快照不回写。
+            assertEquals("", notice.getSerialNo());
+            assertEquals(plan.getPlanId().toString(), plan.getSerialNo());
             assertEquals(plan.getIsAb(), notice.getIsAb());
             assertEquals(plan.getMatchOffset(), notice.getMatchOffset());
             var files = JSON.parseArray(notice.getAttachmentJson());
@@ -154,7 +156,8 @@ class SfWitnessNoticeBatchConsistencyTest
         assertEquals(second.getProductType(), merged.getSourceProductType());
         assertEquals(second.getPlanBasis(), merged.getPlanBasis());
         assertEquals(second.getNoticeDays(), merged.getNoticeDays());
-        assertEquals(second.getSerialNo(), merged.getSerialNo());
+        assertEquals("", merged.getSerialNo());
+        assertEquals("2", second.getSerialNo());
         assertEquals(second.getIsAb(), merged.getIsAb());
         assertEquals(second.getMatchOffset(), merged.getMatchOffset());
         assertEquals("W-EDITED", merged.getWitnessPoint());

@@ -78,8 +78,9 @@ class SfWitnessNoticeReissueSubmitTest
         verify(service, never()).submitWitnessNotice(anyLong(), any(), anyString(), anyLong(), anyBoolean());
     }
 
-    @Test
-    void qualifiedUserCreatesSupplierReissueThenSubmitsWithPreviewSelections()
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"mqcpNo\":\"EDIT\"}", "{\"mqcpNo\":\"\"}"})
+    void qualifiedUserCreatesSupplierReissueThenSubmitsWithPreviewSelections(String formJson)
     {
         when(workflow.prepareUnstartedWorkflow(FORM_KEY, USER_ID, true)).thenReturn(context(true, ""));
         SfWitnessNotice old = unqualifiedSupplierNotice();
@@ -93,6 +94,7 @@ class SfWitnessNoticeReissueSubmitTest
         SfWitnessNotice draft = new SfWitnessNotice();
         draft.setSupplierPlanId(8L);
         draft.setPreviousNoticeId(OLD_ID);
+        draft.setFormJson("{\"mqcpNo\":\"Q0.933.0526\"}");
         doReturn(draft).when(service).prepareReissue(OLD_ID, USER_ID);
         when(formCode.nextCode(any(), eq("tester"))).thenReturn("JZTZ-V2");
         when(mapper.insertWitnessNotice(any())).thenAnswer(call -> {
@@ -109,6 +111,7 @@ class SfWitnessNoticeReissueSubmitTest
         incoming.setWitnessPoint("水压试验");
         incoming.setWorkflowOpinion("重发");
         incoming.setAdditionalTargetAssigneeIds(List.of(9L));
+        incoming.setFormJson(formJson);
 
         SfWitnessNotice result;
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class))
@@ -120,6 +123,9 @@ class SfWitnessNoticeReissueSubmitTest
         assertSame(submitted, result);
         assertEquals("JZTZ-V2", draft.getNoticeNo());
         assertEquals("水压试验", draft.getWitnessPoint());
+        var patch = com.alibaba.fastjson2.JSON.parseObject(formJson);
+        assertEquals(patch.containsKey("mqcpNo") ? patch.getString("mqcpNo") : "Q0.933.0526",
+                com.alibaba.fastjson2.JSON.parseObject(draft.getFormJson()).getString("mqcpNo"));
         assertEquals(0, draft.getSupplierWitness());
         assertEquals(1, draft.getIsNuclear());
         assertEquals(8L, draft.getSupplierPlanId());

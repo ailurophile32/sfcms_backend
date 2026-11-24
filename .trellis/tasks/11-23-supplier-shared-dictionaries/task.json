@@ -1,0 +1,16 @@
+{
+  "id": "supplier-shared-dictionaries",
+  "name": "supplier-shared-dictionaries",
+  "title": "厂内与供方共用业务字典",
+  "status": "completed",
+  "dev_type": "fullstack",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-23",
+  "branch": "Pgsql",
+  "relatedFiles": [
+    "../sfjzcms_ui/.scratch/supplier-shared-dictionaries/PRD.md"
+  ],
+  "notes": "代码及开发库升级完成；历史业务数据和厂内字典项完整摘要一致。供方三菜单共六条引用齐全，旧字典逻辑删除。测试和旧检查失败基线见前端主任务validation.md；未部署或重启已有后端。",
+  "completedAt": "2026-11-23"
+}

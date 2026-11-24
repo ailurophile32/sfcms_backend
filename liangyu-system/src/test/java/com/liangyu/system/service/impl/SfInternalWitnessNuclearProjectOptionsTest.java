@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -12,8 +13,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.builder.StaticSqlSource;
 import org.apache.ibatis.io.Resources;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -60,6 +68,38 @@ class SfInternalWitnessNuclearProjectOptionsTest
             assertEquals(List.of("2"), query(connection, "selectNuclearPlanOptions", params("Q2", "项目甲", 20, 0), 1));
             assertTrue(query(connection, "selectNuclearPlanOptions", params(null, "历史项目", 20, 0), 1).isEmpty());
             assertEquals(7, query(connection, "selectNuclearPlanOptions", params(null, null, 20, 0), 1).size());
+        }
+    }
+
+    @Test
+    void planTitleIsSearchableAndMappedWithoutChangingProjectOrSourceScope() throws Exception
+    {
+        try (Connection connection = database())
+        {
+            try (var statement = connection.createStatement())
+            {
+                statement.execute("update sf_nuclear_quality_plan set plan_title = '转子质量计划'");
+                statement.execute("update sf_nuclear_quality_plan set plan_title = null where plan_id = 2");
+            }
+            assertEquals(List.of("1"), query(connection, "selectNuclearPlanOptions", params("转子质量", "项目甲", 20, 0), 1));
+            assertEquals(List.of("10", "9", "8", "7", "3", "1"), query(connection, "selectNuclearPlanOptions", params("转子质量", null, 20, 0), 1));
+            assertTrue(query(connection, "selectNuclearPlanOptions", params("不存在", "项目甲", 20, 0), 1).isEmpty());
+
+            // 使用真实 MyBatis 结果映射；仅移除 H2 不支持的 PostgreSQL COLLATE。
+            var mapping = new Configuration(new Environment("test", new JdbcTransactionFactory(), new UnpooledDataSource()));
+            var original = configuration.getMappedStatement(NS + "selectNuclearPlanOptions", false);
+            var bound = original.getBoundSql(params(null, "项目甲", 20, 0));
+            // 只注册本次候选语句，不要求加载无关台账详情的跨 Mapper 流程片段。
+            var sql = new StaticSqlSource(mapping, bound.getSql().replace(" COLLATE \"C\"", ""), bound.getParameterMappings());
+            mapping.addMappedStatement(new MappedStatement.Builder(mapping, original.getId(), sql, SqlCommandType.SELECT)
+                    .resultMaps(original.getResultMaps()).build());
+            try (var session = new SqlSessionFactoryBuilder().build(mapping).openSession(connection))
+            {
+                List<SfInternalWitnessPlan> plans = session.selectList(NS + "selectNuclearPlanOptions", params(null, "项目甲", 20, 0));
+                assertEquals(List.of(2L, 1L), plans.stream().map(SfInternalWitnessPlan::getSourcePlanId).toList());
+                assertNull(plans.get(0).getPlanTitle());
+                assertEquals("转子质量计划", plans.get(1).getPlanTitle());
+            }
         }
     }
 

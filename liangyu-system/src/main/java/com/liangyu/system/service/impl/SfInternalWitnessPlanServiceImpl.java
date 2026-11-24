@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import com.liangyu.system.utils.NuclearWitnessSequence;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -752,14 +753,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             String operName,
             Long userId, boolean hasDraftSubmitPermission)
     {
-        if (!com.liangyu.system.utils.WitnessNoticeBatchContext.active()
-                && requireExisting(planId).getBatchId() != null)
-        {
-            issueInternalWitnessPlanByIds(new Long[] {planId}, request, operName, userId, hasDraftSubmitPermission);
-            return selectInternalWitnessPlanById(planId, userId);
-        }
-        return issueLockedInternalWitnessPlan(requireLockedExisting(planId), request, operName, userId,
-                hasDraftSubmitPermission, true);
+        issueInternalWitnessPlanByIds(new Long[] {planId}, request, operName, userId, hasDraftSubmitPermission);
+        return selectInternalWitnessPlanById(planId, userId);
     }
 
     /** 已锁定的计划逐项复验；批量调用省去被丢弃的详情，通知在整批写入后统一同步。 */
@@ -840,6 +835,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 throw new ServiceException("已有批次必须完整下达，不能拆分或跨批合并");
             ids = members;
         }
+        lockNuclearSources(ids);
         List<SfInternalWitnessPlan> plans = new java.util.ArrayList<>();
         for (Long id : ids) plans.add(requireLockedExisting(id));
         String batchId = anchor.getBatchId();
@@ -849,6 +845,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             if (!java.util.Objects.equals(batchId, plan.getBatchId()))
                 throw new ServiceException("不能合并不同批次或将新计划加入已有批次");
         }
+        Map<Long, String> issueSequences = requireNuclearIssueOrder(plans);
+        plans.sort(Comparator.comparing(plan -> issueSequences.get(plan.getPlanId()), NuclearWitnessSequence::compareForDisplay));
         com.liangyu.system.utils.WitnessNoticeBatchRules.requireSamePlans(plans);
         if (plans.size() > 1 && batchId == null)
         {
@@ -1032,6 +1030,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId)
     {
         requireIds(planIds, "请选择要撤回的厂内见证计划");
+        lockNuclearSources(Arrays.asList(planIds));
         int rows = 0;
         for (Long planId : planIds)
         {
@@ -1193,6 +1192,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setSourcePlanId(current.getSourcePlanId());
         plan.setSourceDetailId(current.getSourceDetailId());
         plan.setSourceRowKey(current.getSourceRowKey());
+        plan.setSerialNo(current.getSerialNo());
         // 普通编辑不得覆盖由历史流程引用和见证通知联动维护的服务端状态。
         plan.setPlanStatus(current.getPlanStatus());
         plan.setWorkflowInstanceId(current.getWorkflowInstanceId());
@@ -1238,6 +1238,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int deleteInternalWitnessPlanByIds(Long[] planIds, String operName)
     {
         requireIds(planIds, "请选择要删除的厂内见证计划");
+        lockNuclearSources(Arrays.asList(planIds));
         List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         Set<String> affectedJobNos = new HashSet<>();
         for (Long planId : planIds)
@@ -1273,6 +1274,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 throw new ServiceException("厂内见证计划ID必须为正整数");
             }
         }).distinct().sorted().toList();
+        lockNuclearSources(normalizedIds);
         List<SfInternalWitnessPlan> plans = new ArrayList<>();
         for (Long planId : normalizedIds)
         {
@@ -1783,6 +1785,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             selected.add(candidate);
         }
 
+        selected.sort(Comparator.comparing(SfInternalWitnessPlan::getSerialNo, NuclearWitnessSequence::compareForDisplay));
         String productType = StringUtils.trimToEmpty(selected.get(0).getProductType());
         Map<String, SfSupervisionAgreement> agreements = validateNuclearTargetAgreements(jobNos, productType);
         List<SfInternalWitnessPlan> plans = new ArrayList<>();
@@ -1997,6 +2000,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return List.of();
         }
         SfInternalWitnessPlan snapshot = requireNuclearSourceSnapshot(sourcePlanId);
+        return nuclearPointOptions(snapshot);
+    }
+
+    /** 已有引用可读取原历史版本，不能复用只接受最新版的新建来源校验。 */
+    private List<SfInternalWitnessPlan> nuclearPointOptions(SfInternalWitnessPlan snapshot)
+    {
+        Long sourcePlanId = snapshot.getSourcePlanId();
         String productType = StringUtils.trimToEmpty(snapshot.getProductType());
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
@@ -2017,6 +2027,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     templateCache,
                     "pointB", "B", "procedure");
         }
+        values.sort(Comparator.comparing(SfInternalWitnessPlan::getSerialNo, NuclearWitnessSequence::compareForDisplay));
         return values;
     }
 
@@ -2342,12 +2353,50 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return plan;
     }
 
+    /** 同源写操作按来源ID先锁质量计划，再锁见证计划，串行化创建、编辑和下达/撤回。 */
+    private void lockNuclearSources(List<Long> ids)
+    {
+        ids.stream().filter(Objects::nonNull).map(internalWitnessPlanMapper::selectInternalWitnessPlanById)
+                .filter(Objects::nonNull).filter(row -> Integer.valueOf(0).equals(row.getSourceType()))
+                .map(SfInternalWitnessPlan::getSourcePlanId).filter(Objects::nonNull).distinct().sorted()
+                .forEach(sourceId -> nuclearQualityPlanMapper.selectNuclearQualityPlanByIdForUpdate(sourceId));
+    }
+
+    /** 在任何批次及流程写入前检查完整前序；旧记录不回填字段，始终使用原来源版本。 */
+    private Map<Long, String> requireNuclearIssueOrder(List<SfInternalWitnessPlan> plans)
+    {
+        Map<Long, String> sequences = new LinkedHashMap<>();
+        Map<Long, List<SfInternalWitnessPlan>> bySource = plans.stream()
+                .filter(plan -> Integer.valueOf(0).equals(plan.getSourceType()))
+                .collect(java.util.stream.Collectors.groupingBy(plan -> {
+                    if (plan.getSourcePlanId() == null) throw new ServiceException("核电计划缺少来源，不能下达");
+                    return plan.getSourcePlanId();
+                }, LinkedHashMap::new, java.util.stream.Collectors.toList()));
+        for (var entry : bySource.entrySet())
+        {
+            SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(entry.getKey());
+            if (snapshot == null) throw new ServiceException("原核电质量计划不存在，不能下达");
+            List<SfInternalWitnessPlan> candidates = nuclearPointOptions(snapshot);
+            for (String job : entry.getValue().stream().map(SfInternalWitnessPlan::getJobNo).distinct().toList())
+            {
+                List<SfInternalWitnessPlan> selected = entry.getValue().stream().filter(plan -> Objects.equals(job, plan.getJobNo())).toList();
+                List<SfInternalWitnessPlan> existing = internalWitnessPlanMapper.selectNuclearSequencePlans(entry.getKey(), job);
+                NuclearWitnessSequence.requireOrder(selected, candidates, existing);
+                for (SfInternalWitnessPlan plan : selected)
+                    candidates.stream().filter(point -> Objects.equals(point.getSourceRowKey(), plan.getSourceRowKey()))
+                            .findFirst().ifPresent(point -> sequences.put(plan.getPlanId(), point.getSerialNo()));
+            }
+        }
+        return sequences;
+    }
+
     private SfInternalWitnessPlan requireLockedExisting(Long planId)
     {
         if (planId == null)
         {
             throw new ServiceException("Please select an internal witness plan");
         }
+        lockNuclearSources(List.of(planId));
         SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(planId);
         if (plan == null)
         {
@@ -3262,6 +3311,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
         plan.setSourcePlanId(source.getSourcePlanId());
         plan.setSourceRowKey(source.getSourceRowKey());
+        plan.setSerialNo(source.getSerialNo());
         plan.setNuclearPlanRevision(source.getNuclearPlanRevision());
         // 从核电质量计划选取的见证点默认是核电，创建后仍可在编辑页修改。
         plan.setIsNuclear(BusinessYesNo.YES.getCode());
@@ -3615,7 +3665,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                         || StringUtils.isNotBlank(plan.getSourceRowKey())))
                 throw new ServiceException("手工计划不能携带来源计划引用");
             if (Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+            {
                 requireAvailableNuclearSource(plan.getSourcePlanId(), true);
+                plan.setSerialNo(NuclearWitnessSequence.resolveInternal(
+                        internalWitnessPlanMapper.selectNuclearPlanFormJson(plan.getSourcePlanId()),
+                        plan.getSourcePlanId(), plan.getSourceRowKey()));
+            }
+            else plan.setSerialNo(null);
         }
         if (SfInternalWitnessPlanSourceType.fromCode(plan.getSourceType()) == null)
         {
@@ -3989,6 +4045,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 for (SfWitnessPointTemplate template : templates)
                 {
                     SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+                    plan.setSerialNo(NuclearWitnessSequence.text(row.getString("no")));
                     plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
                     plan.setSourcePlanId(snapshot.getSourcePlanId());
                     plan.setNuclearPlanRevision(snapshot.getNuclearPlanRevision());
@@ -4015,6 +4072,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (String pointType : pointTypes)
         {
             SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+            plan.setSerialNo(NuclearWitnessSequence.text(row.getString("no")));
             plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
             plan.setSourcePlanId(snapshot.getSourcePlanId());
             plan.setNuclearPlanRevision(snapshot.getNuclearPlanRevision());

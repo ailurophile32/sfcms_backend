@@ -24,6 +24,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.hssf.record.UnknownRecord;
@@ -73,8 +75,16 @@ public class SfWitnessNoticeGenerationService
     @Transactional(readOnly = true)
     public void generate(SfWitnessNotice notice, Integer templateType, HttpServletResponse response)
     {
-        GeneratedDocument document = generateDocument(notice, templateType);
-        String number = first(notice.getNoticeNo(), notice.getJobNo());
+        generate(notice, templateType, null, response);
+    }
+
+    /** 别名在来源、权限和模板解析后应用，不进入任何保存路径。 */
+    @Transactional(readOnly = true)
+    public void generate(SfWitnessNotice notice, Integer templateType, Map<String, String> aliases, HttpServletResponse response)
+    {
+        GeneratedDocument document = generateDocument(notice, templateType, aliases);
+        String number = first(alias(aliases, "notice_entry.noticeNo", notice.getNoticeNo()),
+                notice.getJobNo());
         String name = document.typeName() + "见证通知单_" + number.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_")
                 + document.extension();
         response.setContentType(document.mimeType());
@@ -115,11 +125,20 @@ public class SfWitnessNoticeGenerationService
     @Transactional(readOnly = true)
     public GeneratedDocument generateDocument(SfWitnessNotice notice, Integer templateType)
     {
+        return generateDocument(notice, templateType, null);
+    }
+
+    /** 展示别名只传入文件填充方法，不改写业务编码、日期或来源查询参数。 */
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateDocument(SfWitnessNotice notice, Integer templateType, Map<String, String> aliases)
+    {
         if (notice == null) throw new ServiceException("通知单生成内容不能为空");
+        validateAliases(aliases);
         WitnessNoticeTemplateType selected = templateType == null ? null : WitnessNoticeTemplateType.fromCode(templateType);
         SourceMaterial material = loadSource(notice);
         WitnessNoticeTemplateType outputType = selected == null ? material.detected() : selected;
         if (outputType == null) throw new ServiceException("无法识别通知单模板类型，请手动选择模板");
+        validateTemplateAliases(aliases, outputType);
         SfInternalWitnessPlan source = material.internal();
         SfSupplierWitnessPlan supplierSource = material.supplier();
         SfNuclearQualityPlan plan = material.plan();
@@ -163,25 +182,29 @@ public class SfWitnessNoticeGenerationService
         documentPlan.setRevision(plan == null ? "" : plan.getRevision());
         if (!sourceCgn) data.remove("engineeringFileCode");
         data.put("internalFileNo", first(sourceCgn ? data.getString("internalFileNo") : null, documentPlan.getPlanNo()));
-        String point = witnessPointName(notice, source, supplierSource);
-        String supplier = content.getSupplierName();
+        String point = alias(aliases, "notice_entry.witnessPoint", witnessPointName(notice, source, supplierSource));
+        String supplier = alias(aliases, "notice_entry.supplierName", content.getSupplierName());
         boolean sourceNuclear = source != null && Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
-        String sequence = first(form.getString("mqcpNo"), row.getString("no"),
-                !sourceNuclear && source != null ? source.getSerialNo() : null,
-                !sourceNuclear ? notice.getSerialNo() : null);
+        String sequence = text(notice.getSerialNo());
         // 核电关联行失效时，其控制点不能再借来源快照填入常规模板的监理列。
         String regularSupervisorPoint = source != null
                 && text(notice.getWitnessPoint()).equals(text(source.getWitnessPointValue()))
                 && (!sourceNuclear || !row.isEmpty()) ? text(source.getWitnessPointType()) : "";
+        // 所有业务查询使用原始值完成后，才改写独立的文档副本；原单据和来源对象保持不变。
+        content.setComponentName(alias(aliases, "notice_entry.componentName", content.getComponentName()));
+        content.setNoticeNo(alias(aliases, "notice_entry.noticeNo", content.getNoticeNo()));
+        location = alias(aliases, "notice_entry.witnessLocation", location);
+        date = alias(aliases, "notice_entry.witnessDate", date);
+        sequence = alias(aliases, "notice_entry.serialNo", sequence);
         try
         {
             if (outputType == WitnessNoticeTemplateType.CGN)
                 return new GeneratedDocument("广核", ".xls", "application/vnd.ms-excel",
                         cgnDocument(content, documentAgreement, documentPlan, data, row, sourceCgn,
-                                sequence, point, date, location, supplier));
+                                sequence, point, date, location, supplier, aliases));
             return new GeneratedDocument(outputType.getLabel(), ".doc", "application/msword",
                     wordDocument(content, documentAgreement, documentPlan, row, regularSupervisorPoint, sequence, point, date, location,
-                            supplier, outputType == WitnessNoticeTemplateType.CNNC, sourceCnnc));
+                            supplier, outputType == WitnessNoticeTemplateType.CNNC, sourceCnnc, aliases));
         }
         catch (IOException error)
         {
@@ -249,7 +272,7 @@ public class SfWitnessNoticeGenerationService
     /** 广核模板按槽位填充并统一黑色字体，其余文字内容、合并、尺寸及打印设置由原工作簿保留。 */
     private byte[] cgnDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
             JSONObject data, JSONObject row, boolean sourceCgn, String sequence, String point, String date,
-            String location, String supplier) throws IOException
+            String location, String supplier, Map<String, String> aliases) throws IOException
     {
         try (var input = new ClassPathResource(TEMPLATE_ROOT + "cgn.xls").getInputStream();
                 var workbook = new HSSFWorkbook(input); var output = new ByteArrayOutputStream())
@@ -272,10 +295,11 @@ public class SfWitnessNoticeGenerationService
                     : engineeringCode + (revision.isEmpty() ? "" : " / " + revision));
             cell(sheet, 13, 3, data.getString("internalFileNo"));
             cell(sheet, 14, 3, sequence);
-            cell(sheet, 15, 3, (sequence + " " + point).trim());
+            // 工序编号已有独立槽位，操作描述只输出见证点，避免序号或其别名串入。
+            cell(sheet, 15, 3, point);
             cell(sheet, 16, 3, date);
             if (!text(location).isEmpty()) cell(sheet, 17, 3, location);
-            // 原模板带样例控制点、姓名、邮箱及电话；没有对应事实时必须清空，不能混入生成结果。
+            // 控制点按真实来源填写；底部 CNPEC 联系资料是固定模板内容，保留原文。
             String supplierPoint = sourceCgn ? text(row.getString("notificationPoint1")) : "";
             String customerPoint = sourceCgn ? text(row.getString("notificationPoint2")) : "";
             List<String> points = new ArrayList<>();
@@ -283,14 +307,8 @@ public class SfWitnessNoticeGenerationService
             if (!customerPoint.isEmpty()) points.add("CNPEC：" + customerPoint);
             cell(sheet, 18, 3, String.join("；", points));
             cell(sheet, 19, 3, "");
-            cell(sheet, 21, 1, "如有疑问，请联系：" + contactText(object(notice.getFormJson(), "通知表单")));
-            cell(sheet, 22, 1, "备注：" + text(notice.getRemark()));
-            cell(sheet, 26, 1, "TG专业：专业经理\n");
-            cell(sheet, 26, 3, "监造人员\n");
-            cell(sheet, 27, 1, "电子邮件：\n");
-            cell(sheet, 27, 3, "电子邮件：\n");
-            cell(sheet, 28, 1, "联系电话：\n");
-            cell(sheet, 28, 3, "联系电话：\n");
+            cell(sheet, 21, 1, "如有疑问，请联系：" + contactText(object(notice.getFormJson(), "通知表单"), aliases));
+            cell(sheet, 22, 1, "备注：" + alias(aliases, "cust_attend.remark", text(notice.getRemark())));
             // 修改字体表可覆盖模板固定文字和富文本；HSSF 保留索引 4，第五条字体记录从索引 5 开始。
             for (int i = 0; i < workbook.getNumberOfFontsAsInt(); i++)
                 workbook.getFontAt(i < 4 ? i : i + 1).setColor(IndexedColors.BLACK.getIndex());
@@ -342,7 +360,7 @@ public class SfWitnessNoticeGenerationService
     /** 中核和常规保持各自 DOC 原版式，文字统一黑色且无高亮；清除样例行，缺少来源的计划资料留空。 */
     private byte[] wordDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
             JSONObject row, String regularSupervisorPoint, String sequence, String point, String date,
-            String location, String supplier, boolean nuclear, boolean sourceCnnc) throws IOException
+            String location, String supplier, boolean nuclear, boolean sourceCnnc, Map<String, String> aliases) throws IOException
     {
         try (var input = new ClassPathResource(TEMPLATE_ROOT + (nuclear ? "cnnc.doc" : "regular.doc")).getInputStream();
                 var document = new HWPFDocument(input); var output = new ByteArrayOutputStream())
@@ -352,9 +370,9 @@ public class SfWitnessNoticeGenerationService
             Table table = tables.next();
             // 从后往前替换可变长度文字，避免旧 HWPF 范围对象因前方长度变化而失效。
             JSONObject form = object(notice.getFormJson(), "通知表单");
-            String contacts = contactText(form);
+            String contacts = contactText(form, aliases);
             wordCell(document, table, 10, 0, "联系人：" + contacts);
-            wordCell(document, table, 9, 0, "备注：" + text(notice.getRemark()));
+            wordCell(document, table, 9, 0, "备注：" + alias(aliases, "cust_attend.remark", text(notice.getRemark())));
             for (int r = 8; r >= 7; r--) for (int c = 5; c >= 0; c--)
                 wordCell(document, table, r, c, r == 8 ? "" : switch (c) {
                     case 0 -> text(notice.getComponentName());
@@ -415,14 +433,13 @@ public class SfWitnessNoticeGenerationService
         if (source != null && value.equals(text(source.getWitnessPointValue()))) return text(source.getWitnessPointName());
         if (supplier != null && value.equals(text(supplier.getWitnessPoint())) && !text(supplier.getWitnessPointLabel()).isEmpty())
             return text(supplier.getWitnessPointLabel());
-        String dict = notice.getSupplierPlanId() == null ? "witness_point" : "customer_witness_point";
-        List<SfDictData> rows = dictDataService.selectDictDataByDictType(dict);
+        List<SfDictData> rows = dictDataService.selectDictDataByDictType("witness_point");
         if (rows != null) for (SfDictData item : rows)
             if (value.equals(item.getDictValue())) return text(item.getDictLabel());
         return "";
     }
 
-    private String contactText(JSONObject form)
+    private String contactText(JSONObject form, Map<String, String> aliases)
     {
         Object raw = form.get("onsiteContacts");
         String contacts = "";
@@ -434,7 +451,8 @@ public class SfWitnessNoticeGenerationService
                 if (people.getJSONObject(i) != null) names.add(text(people.getJSONObject(i).getString("name")));
             contacts = String.join("/", names);
         }
-        String phone = text(form.getString("contactPhone"));
+        contacts = alias(aliases, "notice_entry.onsiteContacts", contacts);
+        String phone = alias(aliases, "notice_entry.contactPhone", text(form.getString("contactPhone")));
         return contacts + (phone.isEmpty() ? "" : " " + phone);
     }
 
@@ -464,6 +482,40 @@ public class SfWitnessNoticeGenerationService
     }
 
     private static String text(String value) { return value == null ? "" : value.trim(); }
+
+    /** 空别名沿用原值；按字段键匹配，避免相同值或包含关系导致跨字段误替换。 */
+    private static String alias(Map<String, String> aliases, String key, String original)
+    {
+        String value = aliases == null ? null : aliases.get(key);
+        return text(value).isEmpty() ? original : value;
+    }
+
+    /** 不接受模板没有的字段，避免输入被静默忽略或多个字段争用一个槽位。 */
+    private static void validateTemplateAliases(Map<String, String> aliases, WitnessNoticeTemplateType template)
+    {
+        if (aliases == null) return;
+        Set<String> supported = Set.of("notice_entry.componentName", "notice_entry.supplierName",
+                "notice_entry.serialNo", "notice_entry.witnessPoint", "notice_entry.witnessLocation",
+                "notice_entry.witnessDate", "notice_entry.onsiteContacts", "notice_entry.contactPhone", "cust_attend.remark");
+        for (var entry : aliases.entrySet())
+            if (!text(entry.getValue()).isEmpty() && !supported.contains(entry.getKey())
+                    && !(template == WitnessNoticeTemplateType.CGN && "notice_entry.noticeNo".equals(entry.getKey())))
+                throw new ServiceException("所选模板不支持导出别名字段：" + entry.getKey());
+    }
+
+    /** 限制请求规模与键格式；别名是普通文字，不能绑定到业务字段或执行模板表达式。 */
+    private static void validateAliases(Map<String, String> aliases)
+    {
+        if (aliases == null) return;
+        if (aliases.size() > 250) throw new ServiceException("导出别名最多支持250个字段");
+        for (var entry : aliases.entrySet())
+        {
+            if (entry.getKey() == null || !entry.getKey().matches("(?:notice_entry|cust_attend|int_attend|exec_entry|notice_close)\\.[a-zA-Z0-9_.]{1,100}"))
+                throw new ServiceException("导出别名字段无效");
+            if (entry.getValue() != null && (entry.getValue().length() > 500 || entry.getValue().chars().anyMatch(c -> c < 32 && c != '\n' && c != '\t')))
+                throw new ServiceException("导出别名不能超过500字或包含控制字符");
+        }
+    }
     private static String first(String... values)
     {
         for (String value : values) if (!text(value).isEmpty()) return text(value);

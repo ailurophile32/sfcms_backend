@@ -33,6 +33,9 @@ public class SfWitnessNoticeCurrentViewExportRequest extends StrictJsonRequest
 
     private Integer customerWitness;
 
+    private Integer productType;
+
+    /** 旧客户端筛选别名，新请求使用 productType。 */
     private Integer isNuclear;
 
     private Integer stage;

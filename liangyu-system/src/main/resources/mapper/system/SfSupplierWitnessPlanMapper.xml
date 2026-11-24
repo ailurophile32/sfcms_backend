@@ -9,6 +9,7 @@
         <result property="sourcePlanId" column="source_plan_id"/>
         <result property="sourceRowKey" column="source_row_key"/>
         <result property="sourceSnapshotJson" column="source_snapshot_json"/>
+        <result property="serialNo" column="serial_no"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
         <result property="planBasis" column="plan_basis"/>
@@ -119,7 +120,7 @@
                     or exists (
                         select 1 from sf_dict_data d
                         inner join sf_dict_type t on t.dict_id = d.dict_id
-                        where t.dict_type = 'customer_witness_point'
+                        where t.dict_type = 'witness_point'
                           and t.status = '0' and t.del_flag = '0'
                           and d.status = '0' and d.del_flag = '0'
                           and trim(d.dict_value) = trim(p.witness_point)
@@ -154,13 +155,13 @@
     </select>
 
     <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
-        insert into sf_supplier_witness_plan(product_type, source_plan_id, source_row_key, source_snapshot_json,
+        insert into sf_supplier_witness_plan(serial_no, product_type, source_plan_id, source_row_key, source_snapshot_json,
             active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
             planned_witness_date, notice_work_days, notice_date, owner_name, witness_result, supplier_name,
             supplier_contact, supplier_phone, supervision_unit, supervision_representative, supervision_phone,
             purchase_owner_name, product_storage_date, mqcp_flag, is_nuclear, plan_status, notice_version,
             version, del_flag, create_by, create_time, update_time, remark
-        ) values (#{productType}, #{sourcePlanId}, #{sourceRowKey}, cast(#{sourceSnapshotJson} as jsonb),
+        ) values (#{serialNo}, #{productType}, #{sourcePlanId}, #{sourceRowKey}, cast(#{sourceSnapshotJson} as jsonb),
             #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
             #{supplierContact}, #{supplierPhone}, #{supervisionUnit}, #{supervisionRepresentative}, #{supervisionPhone},

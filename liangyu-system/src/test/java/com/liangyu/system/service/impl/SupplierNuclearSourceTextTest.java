@@ -44,6 +44,14 @@ class SupplierNuclearSourceTextTest
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", mock(SfSupervisionAgreementMapper.class));
     }
 
+    @Test void metadataUsesSharedFactoryDictionaryTypes()
+    {
+        var meta = service.selectMeta();
+        assertEquals(20L, meta.get("menuId"));
+        assertEquals(java.util.Map.of("planProcess", "plan_process", "witnessPoint", "witness_point"),
+                meta.get("dictTypes"));
+    }
+
     @AfterEach void cleanup() { integrity.close(); }
 
     @Test void sourceTextCanBeSavedAndDisplayedAfterNormalization()
@@ -87,8 +95,8 @@ class SupplierNuclearSourceTextTest
     {
         var dictionaries = mock(ISfDictDataService.class);
         var point = new SfDictData(); point.setDictValue("W1"); point.setDictLabel("检查");
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_point")).thenReturn(List.of(point));
-        when(dictionaries.selectDictDataByType(20L, "customer_witness_process")).thenReturn(List.of());
+        when(dictionaries.selectDictDataByType(20L, "witness_point")).thenReturn(List.of(point));
+        when(dictionaries.selectDictDataByType(20L, "plan_process")).thenReturn(List.of());
         ReflectionTestUtils.setField(service, "dictDataService", dictionaries);
         var plan = sourcePlan(); plan.setWitnessPoint("W1");
         assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));

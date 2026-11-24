@@ -56,11 +56,11 @@ class SupplierWitnessNoticeScopeTest
     {
         entry(supplier);
         service.selectCandidateWitnessPlanList(null);
-        var query = new SfWitnessNoticeCandidatePlan(); query.setSourceType(supplier ? 0 : 1);
+        var query = new SfWitnessNoticeCandidatePlan(); query.getParams().put("supplierScope", !supplier);
         service.selectCandidateWitnessPlanList(query);
         var captured = org.mockito.ArgumentCaptor.forClass(SfWitnessNoticeCandidatePlan.class);
         verify(mapper, times(2)).selectCandidateWitnessPlanList(captured.capture());
-        captured.getAllValues().forEach(q -> assertEquals(supplier ? 1 : 0, q.getSourceType()));
+        captured.getAllValues().forEach(q -> assertEquals(supplier, q.getParams().get("supplierScope")));
     }
 
     private void entry(boolean supplier)

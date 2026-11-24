@@ -89,4 +89,21 @@ class SfNuclearQualityPlanDdpServiceTest
         ReflectionTestUtils.invokeMethod(service, "mergeStableFields", incoming, saved);
         assertEquals("允许编辑", JSON.parseObject(incoming.getFormJson()).getJSONObject("ddpExplanation").getString("basis"));
     }
+    @Test
+    void imageClearSurvivesJsonMergesAndReadonlyNodesCannotEraseIt()
+    {
+        var service = new SfNuclearQualityPlanServiceImpl();
+        var saved = plan("{\"ddpProcessFlowImage\":{\"name\":\"图.png\",\"fileName\":\"/profile/upload/flow.png\"}}");
+        var incoming = plan("{\"ddpProcessFlowImage\":null,\"data\":{\"planTitle\":\"导入标题\"}}");
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", incoming, saved);
+        assertFalse(JSON.parseObject(incoming.getFormJson()).containsKey("ddpProcessFlowImage"));
+        incoming = plan("{\"data\":{\"planTitle\":\"导入标题\"}}");
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", incoming, saved);
+        assertEquals("/profile/upload/flow.png", JSON.parseObject(incoming.getFormJson()).getJSONObject("ddpProcessFlowImage").getString("fileName"));
+        saved.setNextPlanId(99L); // 历史版本，即使请求显式删除也保留原图。
+        incoming = plan("{\"ddpProcessFlowImage\":null}");
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", incoming, saved);
+        assertNotNull(JSON.parseObject(incoming.getFormJson()).getJSONObject("ddpProcessFlowImage"));
+    }
+
 }

@@ -37,6 +37,9 @@ public class SfSupplierWitnessPlan extends BaseEntity
     private String sourceRowKey;
     private String sourceSnapshotJson;
 
+    /** 来源核电质量计划明细序号，只读快照，不参与旧Excel模板。 */
+    private String serialNo;
+
     public String getSourcePlanLabel()
     {
         if (sourceSnapshotJson == null || sourceSnapshotJson.isBlank()) return null;

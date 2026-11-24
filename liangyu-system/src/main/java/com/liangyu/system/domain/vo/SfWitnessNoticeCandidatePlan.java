@@ -8,7 +8,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 见证通知统一候选计划。
  *
- * <p>职责：以同一响应结构承载厂内与供方候选，并提供候选列表查询条件；不参与计划或通知持久化。
+ * <p>职责：承载当前业务入口的候选及查询条件，归属仅由服务端入口确定；不参与计划或通知持久化。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -16,8 +16,6 @@ public class SfWitnessNoticeCandidatePlan extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
-    private Integer sourceType;
-    private String sourceTypeLabel;
     private Long planId;
     private String batchId;
     private String jobNo;
@@ -25,6 +23,8 @@ public class SfWitnessNoticeCandidatePlan extends BaseEntity
     private String componentName;
     private String planProcessName;
     private String witnessPointName;
+    /** 核电明细序号，只读展示。 */
+    private String serialNo;
     private Date plannedWitnessDate;
     private String ownerName;
 

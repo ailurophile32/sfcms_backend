@@ -75,8 +75,8 @@ public class SupplierNuclearPlanSelectionService
         JSONObject form = JSON.parseObject(source.getFormJson());
         boolean cgn = Integer.valueOf(0).equals(source.getTemplateType());
         JSONArray rows = form.getJSONArray(cgn ? "processRows" : "qualityRows");
-        Map<String, String> processes = dictionary("customer_witness_process");
-        Map<String, String> witnesses = dictionary("customer_witness_point");
+        Map<String, String> processes = dictionary("plan_process");
+        Map<String, String> witnesses = dictionary("witness_point");
         List<JSONObject> result = new ArrayList<>();
         Map<String, List<com.liangyu.system.domain.SfWitnessPointTemplate>> templateCache = new LinkedHashMap<>();
         String productType = StringUtils.trimToNull(source.getProductType());
@@ -99,6 +99,7 @@ public class SupplierNuclearPlanSelectionService
                 JSONObject point = new JSONObject();
                 point.put("sourceRowKey", (cgn ? "processRows:" : "qualityRows:") + i + ":" + (cgn ? "II:" : "B:") + type
                         + ":" + (template == null ? "unmatched" : template.getTemplateId()));
+                point.put("serialNo", com.liangyu.system.utils.NuclearWitnessSequence.text(row.getString("no")));
                 point.put("sourcePointType", type);
                 point.put("sourcePointName", cgn ? "II" : "B");
                 point.put("nuclearPlanRevision", source.getRevision());
@@ -123,6 +124,7 @@ public class SupplierNuclearPlanSelectionService
                 result.add(point);
             }
         }
+        result.sort((a, b) -> com.liangyu.system.utils.NuclearWitnessSequence.compareForDisplay(a.getString("serialNo"), b.getString("serialNo")));
         return result;
     }
 
@@ -174,16 +176,17 @@ public class SupplierNuclearPlanSelectionService
             if (point.getLong("templateId") != null)
             {
                 List<String> invalid = new ArrayList<>();
-                if (StringUtils.isBlank(point.getString("planProcess"))) invalid.add("供方工序字典");
-                if (StringUtils.isBlank(point.getString("witnessPoint"))) invalid.add("供方见证点字典");
+                if (StringUtils.isBlank(point.getString("planProcess"))) invalid.add("作业计划工序字典");
+                if (StringUtils.isBlank(point.getString("witnessPoint"))) invalid.add("见证点字典");
                 if (!invalid.isEmpty()) throw new ServiceException("质量计划工序「" + point.getString("procedure")
                         + "」已匹配见证点模板（ID：" + point.getLong("templateId") + "），但"
-                        + String.join("、", invalid) + "无有效映射，请维护模板或对应供方字典后刷新");
+                        + String.join("、", invalid) + "无有效映射，请维护模板或对应业务字典后刷新");
             }
             for (String job : jobs)
             {
                 SfSupplierWitnessPlan plan = new SfSupplierWitnessPlan();
                 plan.setSourcePlanId(source.getPlanId()); plan.setSourceRowKey(key);
+                plan.setSerialNo(point.getString("serialNo"));
                 plan.setJobNo(job); plan.setProjectName(source.getProjectName()); plan.setProductType(source.getProductType());
                 plan.setIsNuclear(1); plan.setComponentName(point.getString("componentName"));
                 plan.setPlanProcess(point.getString("planProcess")); plan.setWitnessPoint(point.getString("witnessPoint"));
@@ -200,6 +203,7 @@ public class SupplierNuclearPlanSelectionService
                 if (result.size() > 1000) throw new ServiceException("一次最多生成1000条供方见证计划");
             }
         }
+        result.sort((a, b) -> com.liangyu.system.utils.NuclearWitnessSequence.compareForDisplay(a.getSerialNo(), b.getSerialNo()));
         return result;
     }
 
@@ -212,7 +216,13 @@ public class SupplierNuclearPlanSelectionService
         Map<String, SfSupplierWitnessPlan> expected = new LinkedHashMap<>();
         candidates.forEach(plan -> expected.put(plan.getJobNo() + "\u001f" + plan.getSourceRowKey(), plan));
         int count = 0;
-        for (SfSupplierWitnessPlan input : request.getItems())
+        List<SfSupplierWitnessPlan> inputs = new ArrayList<>(request.getItems());
+        inputs.sort((a, b) -> {
+            SfSupplierWitnessPlan left = a == null ? null : expected.get(a.getJobNo() + "\u001f" + a.getSourceRowKey());
+            SfSupplierWitnessPlan right = b == null ? null : expected.get(b.getJobNo() + "\u001f" + b.getSourceRowKey());
+            return com.liangyu.system.utils.NuclearWitnessSequence.compareForDisplay(left == null ? null : left.getSerialNo(), right == null ? null : right.getSerialNo());
+        });
+        for (SfSupplierWitnessPlan input : inputs)
         {
             if (input == null) throw new ServiceException("创建预览记录无效，请重新预览");
             SfSupplierWitnessPlan plan = expected.remove(input.getJobNo() + "\u001f" + input.getSourceRowKey());

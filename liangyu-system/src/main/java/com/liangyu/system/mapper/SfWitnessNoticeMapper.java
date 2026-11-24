@@ -11,6 +11,9 @@ import org.apache.ibatis.annotations.Param;
 
 public interface SfWitnessNoticeMapper
 {
+    /** 新通知从旧厂内计划读取原版本序号，读取不补写历史计划。 */
+    String selectNuclearPlanFormJson(Long sourcePlanId);
+
     java.util.List<Long> selectSupplierNoticeIds(@org.apache.ibatis.annotations.Param("ids") java.util.List<Long> ids);
     /** 同一重发链的未删除版本，按业务版本倒序。 */
     List<SfWitnessNotice> selectNoticeVersions(@Param("rootId") Long rootId);

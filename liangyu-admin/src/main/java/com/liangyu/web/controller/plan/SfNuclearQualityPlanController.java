@@ -44,6 +44,21 @@ public class SfNuclearQualityPlanController extends BaseController
     @Autowired
     private SfNuclearQualityPlanDocumentService documentService;
 
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:export') and (@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()))")
+    @GetMapping("/{planId}/document/check")
+    public AjaxResult checkCompleteDocument(@PathVariable Long planId, @RequestParam(defaultValue = "word") String format)
+    {
+        return success(documentService.checkComplete(planId, getUserId(), getUsername(), format));
+    }
+
+    @Log(title = "核电质量计划完整文档", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:export') and (@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()))")
+    @GetMapping("/{planId}/document")
+    public void exportCompleteDocument(@PathVariable Long planId, @RequestParam(defaultValue = "word") String format, HttpServletResponse response)
+    {
+        documentService.exportComplete(planId, getUserId(), getUsername(), format, response);
+    }
+
     /** 封面预检与下载同时要求导出和原详情查看权限。 */
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:export') and (@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()))")
     @GetMapping("/{planId}/cover-word/check")

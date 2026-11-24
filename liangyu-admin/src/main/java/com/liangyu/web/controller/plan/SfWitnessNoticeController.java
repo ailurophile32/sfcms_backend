@@ -18,6 +18,7 @@ import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
+import com.liangyu.system.domain.vo.SfWitnessNoticeDocumentRequest;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.SfWitnessNoticeDocumentService;
 import com.liangyu.system.service.SfWitnessNoticeGenerationService;
@@ -113,13 +114,13 @@ public class SfWitnessNoticeController extends BaseController
     /** 手选模板仅影响本次文件；未传参数的旧调用仍按来源自动识别。 */
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @PostMapping("/generate-document")
-    public void generateDocument(@RequestBody(required = false) SfWitnessNotice notice,
+    public void generateDocument(@RequestBody(required = false) SfWitnessNoticeDocumentRequest notice,
             @RequestParam(value = "templateType", required = false) Integer templateType, HttpServletResponse response)
     {
         if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
         SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
                 notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
-        witnessNoticeGenerationService.generate(prepared, templateType, response);
+        witnessNoticeGenerationService.generate(prepared, templateType, notice.getDocumentAliases(), response);
     }
 
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")

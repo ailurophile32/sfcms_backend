@@ -44,8 +44,8 @@ public class SfImportDictionaryConfirmationService
             new Field("工区", "work_area", List.of("工区", "生产工区"))),
         "dispatch", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序", "作业计划工序")),
             new Field("工区", "work_area", List.of("工区", "执行工区"))),
-        "supplier", List.of(new Field("工序名称", "customer_witness_process", List.of("工序名称", "工序", "作业计划工序", "作业工序")),
-            new Field("见证点", "customer_witness_point", List.of("见证点"))));
+        "supplier", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序", "作业计划工序", "作业工序")),
+            new Field("见证点", "witness_point", List.of("见证点"))));
 
     @Autowired
     private SfImportTemplateService importTemplateService;

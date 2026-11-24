@@ -1,0 +1,26 @@
+{
+  "id": "nuclear-witness-sequence",
+  "name": "nuclear-witness-sequence",
+  "title": "核电明细序号带入及厂内顺序下达",
+  "description": "主任务及验收以sfjzcms_ui/.scratch/nuclear-witness-sequence为准",
+  "status": "completed",
+  "dev_type": "fullstack",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-23",
+  "completedAt": "2026-11-23",
+  "branch": "Pgsql",
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "../sfjzcms_ui/.scratch/nuclear-witness-sequence/PRD.md"
+  ],
+  "notes": "代码验收完成；2026-11-23用户授权的开发库迁移已提交并独立核验，证据见前端主任务validation.md。未提交或推送代码，其他数据库未执行。；用户后续要求手动校验：开发库恢复SEQ-DEMO-1123-1500三条待下达计划及来源/模板/协议，明确保留、不自动清理或重置。详见前端manual-validation-20261123/README.md。",
+  "meta": {}
+}

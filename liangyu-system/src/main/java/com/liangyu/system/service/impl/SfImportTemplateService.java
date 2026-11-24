@@ -150,8 +150,8 @@ public class SfImportTemplateService
                     catch (NumberFormatException ignored) { /* 超出计划依据编码范围的旧数据不参与选项。 */ }
                 }
                 options.put("计划依据类型", planBasisOptions);
-                businessOptions(options, menuId, "工序名称", "customer_witness_process");
-                businessOptions(options, menuId, "见证点", "customer_witness_point");
+                businessOptions(options, menuId, "工序名称", "plan_process");
+                businessOptions(options, menuId, "见证点", "witness_point");
                 allowNew = Set.of("工序名称", "见证点");
                 options.put("见证结果", java.util.Arrays.stream(SfInternalWitnessResult.values())
                     .map(SfInternalWitnessResult::getLabel).toList());

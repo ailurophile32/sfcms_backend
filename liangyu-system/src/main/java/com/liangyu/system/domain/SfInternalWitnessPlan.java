@@ -66,6 +66,9 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 原引用核电质量计划的 revision；批量读取，非核电来源为空，不参与完整台账导出。 */
     private String nuclearPlanRevision;
 
+    /** 来源核电质量计划名称，仅用于候选展示，不落库。 */
+    private String planTitle;
+
     /** 核电/监造协议候选实际匹配的计划来源类型，仅用于候选计算。 */
     private Integer matchedPlanSourceType;
 

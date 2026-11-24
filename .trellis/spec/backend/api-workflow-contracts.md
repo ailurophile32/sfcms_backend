@@ -26,7 +26,17 @@
 
 ## 契约规则
 
-- 厂内核电质量计划DDP说明页复用 `sf_nuclear_quality_plan.form_json`，新增对象 `ddpExplanation`，不改表。中核为7项文本（`basis/purpose/scope/management/implementation/witness/revision`），广核为4个对象数组（`inspectionPoints/executionNotes/references/processCards`，条目含 `description`，检查点另含 `name`）及选填 `supplement`。新建、复制与升版的厂内版本由服务端固定 `ddpExplanationRequired=true`；更新请求不得改变此标记，历史缺失标记的计划不强制补录。节点1提交进入节点2前及后续开放正文编辑节点提交时，中核校验依据与目的，广核校验4个列表；暂存允许未完成。说明页随正文授权，历史版本及无正文编辑权节点保留原快照，省略说明页的部分正文/导入请求不得清空它；说明页计入草稿内容和业务修改快照。供方入口不启用本次必填策略，工序图只由原明细派生。
+- 广核基本信息不提供文件种类录入项，`form_json.data.documentCategory` 允许缺失或空白，整份 Word/PDF 导出预检不因此阻断。已有或导入的 A/B/C 值继续按原槽位勾选，空值不勾选任何类别、不默认设为 C；非空非法类别仍阻断。不改表、不迁移历史数据。
+
+- 核电签批快照必须在 `withLockedWorkflowInstance` 返回后、业务更新提交前生成：该上下文先集中写入流程任务和日志，再退出流程读快照。在其回调内（例如 `applyWorkflow`）查询历史会漏掉当前动作，导致签批回填滞后，最终漏掉最后一位会签人；提交、退回、回退均按此顺序，撤回则在流程动作返回后刷新。中核封面底部内部编号使用右对齐，不继承模板为短编号设置的固定首行缩进。
+
+- 厂内核电质量计划的有效签批由流程动作事务回填至 `sf_nuclear_quality_plan.form_json.data.workflowSignatures`，按 `PROCESS_PREPARATION / PROCESS_INTERNAL_REVIEW / PROCESS_INTERNAL_APPROVAL / QUALITY_COUNTERSIGN` 保存人员数组；每人保存 `userId/userName/deptId/deptName/handledDate`，`handledAt` 为流程事实时间戳字符串，用于保留同次办理的姓名、部门快照。日期统一北京时间 `yyyy-MM-dd`。中核、广核均回填，普通保存及导入不得覆盖厂内签批，退回/撤回/回退清除失效签批，复制/升版清空厂内新版本签批。流程日志仍是动作事实来源，JSON 是在写事务中维护的导出快照，读取详情或导出不补写。封面导出只从各版本 JSON 读取人员、部门和日期；厂内缺少记录或电子签名时阻断，历史不自动迁移。中核编制/审核/批准/会签分别取节点2/3/4/5，会签逐人分格；广核编写/校核/审核/批准分别取节点2/3/5/4，审核多人同框，公共日期取节点4最后办理日期。旧封面接口的广核使用系统资源 `templates/cgn-quality-plan-cover.docx`，DOC.NO 对应 `engineeringFileCode`，内部编码对应 `internalFileNo` 和实际版次。供方沿用相同签批数组，兼容导入旧字段与历史签批行，不读取厂内流程、缺值留空；外部无系统ID的人员允许仅保存姓名及日期。
+
+- 核电质量计划整份导出使用厂内/供方各自入口的 `GET /{planId}/document/check?format=word|pdf` 和 `GET /{planId}/document?format=word|pdf`，权限及数据范围沿用原查看与导出边界；页面格式菜单复用MyExport，旧cover-word接口保留兼容。预检及下载均校验有效审批、编制编号和版本，下载独立复验；执行签字、未设控制点、记录号、备注和参考编码等选填项允许空白。导入允许未完成的字段和业务行后续补填，不左移空列；错误控制点编码仍阻断。两模板状态data.state、中核明细短标题data.tablePlanTitle、广核参考编码data.referenceDocumentCode及文件种类data.documentCategory复用form_json，不新增数据库列。优先使用本单唯一kind=import原件，兼容供方唯一originalFilename旧来源；缺失/损坏/多个来源明确阻断，真正无原件才使用完整空模板 `templates/cnnc-quality-plan-full.docx` / `templates/cgn-quality-plan-full.docx`。原件只读，原件路线回填封面和记录、当前编号/版本，并替换末尾流程图为已保存的上传图片，保留原明细；手工路线回填完整正文。固定Instruction、编制实施说明、符号说明、厂名及NC不清空或按动态值覆盖。广核每位签批人日期独立导出和重新导入；中核原件历史版只有编制/审核/批准独立槽位，共享会签表不伪造成每一历史版会签，当前系统签批仍完整校验。Word/PDF使用同一完整内容经排版引擎刷新域及分页，Windows使用隔离Office兼容COM，其他部署可配置liangyu.document-converter.command；转换限时并清理本次进程，不结束已有Office实例。
+
+- 厂内/供方、中核/广核的工序流程图复用 `sf_nuclear_quality_plan.form_json.ddpProcessFlowImage`，可空单对象，沿用业务附件元数据 `uid/name/originalFilename/fileName/size`。缺省沿用原图，显式 `null` 删除；历史版本及无正文编辑权节点保留快照，导入正文不得清空；复制/升版继承图片，修改进入业务快照及差异记录。不改表。复用 `/common/upload/attachment` 上传 PNG/JPG/JPEG，非空、单图最大10MB、解码最大4000万像素；保存及整份导出的预检/下载均复核受控上传路径、真实格式及可解码性。整份Word末尾章节替换模板旧图或示例图，广核缺少章节时追加；图片内嵌、等比例缩放到单页可用区域。PDF使用同一Word转换。无图保留标题与空位，不强制补录，不再自动生成流程图；有图但文件无效明确阻断导出。页面格式菜单使用公共MyExport文字“导出”按钮，其他工具栏默认外观不变。
+
+- 厂内核电质量计划DDP说明页复用 `sf_nuclear_quality_plan.form_json`，新增对象 `ddpExplanation`，不改表。中核为7项文本（`basis/purpose/scope/management/implementation/witness/revision`），广核为4个对象数组（`inspectionPoints/executionNotes/references/processCards`，条目含 `description`，检查点另含 `name`）及选填 `supplement`。新建、复制与升版的厂内版本由服务端固定 `ddpExplanationRequired=true`；更新请求不得改变此标记，历史缺失标记的计划不强制补录。节点1提交进入节点2前及后续开放正文编辑节点提交时，中核校验依据与目的，广核校验4个列表；暂存允许未完成。说明页随正文授权，历史版本及无正文编辑权节点保留原快照，省略说明页的部分正文/导入请求不得清空它；说明页计入草稿内容和业务修改快照。供方入口不启用本次必填策略，工序图统一使用上传图片。
 
 - 流程配置中的流程涉及到的菜单，如果需要给流程办理人动态菜单/按钮权限，必须经 `BusinessFormMenuService` 统一关联 `sys_menu`：历史表单保留 `BusinessFormKey.legacyMenuId()`，新增供方见证通知表单按稳定菜单权限标识解析实际菜单ID，不硬编码迁移时动态分配的ID。该关联是唯一菜单来源：`/api/getRouters` 先合并命中的 `SysMenu` 再统一走 `menuService.buildMenus(...)`，`/api/getInfo.permissions` 从菜单本身和启用的 `F` 子菜单读取权限点；不得在登录接口或业务 Controller 中手写 `RouterVo`、前端 `path/component/title` 或按钮权限字符串清单。以后新增流程关联业务菜单时，只维护 `BusinessFormKey`、`sys_menu` 和流程配置。
 - 除非用户要求改契约，否则保留现有接口路径、参数名、响应结构和用户可见文案。
@@ -63,6 +73,16 @@
 - 数据库存储、关联查询、权限判断、筛选条件和接口传输继续使用稳定的 `id/code/value`，不得为了导出展示把 label 或名称回写为业务值。
 - Excel、DOCX、打印等面向用户的导出必须在导出时关联权威字典或主数据，输出字典 `label`、项目名称、部门名称、公司名称、设备名称和用户昵称等展示值，禁止直接输出内部 ID、字典 value 或关联编码，也不得在导出代码中硬编码展示映射。
 - 历史数据已经保存为当前有效 label 或名称时可以原样展示；关联记录、字典项或展示名称无法解析时，导出值留空并返回非阻断警告，不得用内部值兜底。用户身份字段继续遵循“账号保存、昵称展示”，仅昵称为空时允许回退账号。
+
+### 见证通知单本次导出别名
+
+- 厂内、供方 `POST /generate-document` 的专用请求 `SfWitnessNoticeDocumentRequest` 兼容原通知字段，增加可选 `documentAliases: { "区块.字段": "展示文字" }`；`templateType` 继续使用原查询参数。别名只用于本次下载，不属于通知实体、保存请求或数据库字段。
+- 继续使用原打印权限及 `prepareDocumentNotice` 的数据权限和草稿白名单。先用原始工号、来源 ID、字典编码和日期解析来源事实，再按字段键替换模板展示；禁止把别名作为查询参数或改写原始表单。
+- 前端仅列出所选模板有对应内容槽位的当前入口单字段，保留表单顺序；同名字段以区块隔离。未编辑、空值或纯空格别名沿用原值，取消或重开弹窗清空别名，失败保留本次输入。
+- 批次仍按既有入口单生成单张文件；字段清单仅展示当前入口成员的模板内容字段，不展示其它成员或不参与本模板输出的流程字段。
+- 保留所选模板的既有字段与版式，未在模板中出现的字段不额外插入。别名最多 250 项，每项最多 500 字，禁止 DOC 表格控制字符；以普通文本写入 DOC/XLS，不解释为公式、路径或模板表达式。
+- 三种模板的工序编号只取通知单 `serialNo`（序号），不使用 `formJson.mqcpNo` 或质量计划行号回退；广核操作描述只取见证点，不拼接编号。其它别名只覆盖其对应槽位，联系人与手机号仍按模板合并为联系信息。
+- 可设置别名的共同字段为部件名称、供方名称（当前表单有时）、序号、见证点、见证地点、见证日期、现场联系人、手机号和备注（取通知单 `remark`）；广核另支持通知单编号。产品类型、项目工号、项目经理、工序名称、MQCP 序号等无对应槽位字段不展示、不输出。后端拒绝非空的不支持字段别名；切换模板后隐藏字段的别名不提交且不计入数量。
 
 ## 逻辑删除标记
 
@@ -236,3 +256,17 @@ Service 级权限测试应使用触达路径对应的测试类。
 - 厂内及供方通知在节点1通过 `sf_witness_notice.form_json.projectManagerUserId` 选择全部启用系统用户中的一人，可清空、非必填；`projectManagerUserName` 为服务端姓名快照。节点1之外不能修改人员。保存、提交、复制及再开通知沿用现有接口和业务字段承载，不新增表列。
 - 节点1正向提交在原事务及实例锁内更新 `sys_workflow_instance.config_snapshot.witnessProjectManager`（`userId/userName`），不改变冻结节点配置；节点2的补充权限、动态查看范围及补充待办均读取该运行指派。流程配置不再保存、发布或消费 `supplementUserIds`，不兼容或迁移旧人员数据。
 - 所选项目经理与节点2真实办理人可填写意见、上传附件，补充权限不赋予主流程办理权限。意见附件选填，未选人不创建补充待办，主流程可直接通过；暂存/上传不完成待办，通过完成，反向流转取消。退回节点1可换人或清空，重新提交后按最新指派创建新轮次待办，已有意见附件保留。批量办理同步同一选择并整体回滚失败操作。
+
+- 核电完整导出的中核升版记录与广核文件修改记录，必须保留所选原件或空模板的全部原行、空行及行高；实际记录不足时只清空未用行的业务内容，超过原容量才扩行。厂内/供方、Word/PDF及原件/手工路线一致。工序明细仍按实际工序生成，不复用此空行保留规则。
+
+
+## 核电见证序号与顺序下达
+
+- 核电明细 `processRows/qualityRows[].no` 是业务序号，不能用界面行号、来源行标识或MQCP序号代替。厂内/供方新见证计划由服务端取源并保存 `serialNo`，通知单创建、选来源和重发继续带入；普通保存保留快照，解绑复制清空，不回填历史记录。供方新增 `serial_no varchar(100)`，通知字段兼容扩容至100字符，脚本执行另行核定目标。
+- 厂内核电来源计划按同工号和同一来源版本校验。数字序号逐段比较，创建可选后序，下达不可跳过尚未创建或尚未有效下达的全部前序可建W/H候选。同号点可分别下达，批量按升序且整体原子写入。序号缺失、非法或来源无法定位阻断并明确反馈；旧待下达记录读取原版本判断，不回填。供方不增加顺序限制。
+- 核电来源写入统一先锁来源质量计划，再锁见证计划；批量按来源ID和计划ID稳定顺序取锁。正常下达后完成或关闭满足前序，撤回、退回首节点和历史取消不满足。校验在批次、流程及通知写入之前完成。
+- 本次业务序号只增加页面展示，相关Excel列契约和Word/PDF模板不扩展，独立质量监装放行不改动。
+
+## 见证通知 MQCP 编号继承
+
+厂内/供方通知新建、待办准备及创建、再开、重发和重新关联来源时，沿见证计划 source_plan_id 读取原核电版本并校验 plan_scope。中核 MQCP 取 form_json.data.qualityPlanNo，广核取 form_json.data.internalFileNo，不拼接 Rev 或版本、不以工序 serialNo 代替。复用 sf_witness_notice.form_json.mqcpNo；默认值允许按原节点权限修改或主动清空，省略字段保留默认/已存值。整批通知逐成员编辑与保存，不传播入口单号码；普通详情、列表、导出和保存不从来源补号，历史不迁移。来源缺失或编号为空保留空值，不借用其它编号或最新版。

@@ -21,7 +21,11 @@ import com.liangyu.system.utils.NuclearQualityPlanCoverWord.Revision;
 import com.liangyu.system.utils.NuclearQualityPlanCoverWord.Signer;
 import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures;
 import com.liangyu.system.utils.NuclearQualityPlanRevision;
-import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures.Fact;
+import com.liangyu.system.utils.NuclearQualityPlanDocumentWord;
+import com.liangyu.system.utils.NuclearQualityPlanFlowImage;
+import com.liangyu.system.utils.SupplierNuclearWordSource;
+import com.liangyu.system.utils.NuclearQualityPlanDocumentFields;
+import com.liangyu.system.utils.SupplierNuclearWordRows;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -44,7 +48,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 核电封面只读导出：从已保存单据、版本链及流程审计读取数据，不修改原件或流程。 */
+/** 核电完整文档及兼容封面只读导出：签批取已保存JSON，不在读取时补写审批事实。 */
 @Service
 public class SfNuclearQualityPlanDocumentService
 {
@@ -59,21 +63,96 @@ public class SfNuclearQualityPlanDocumentService
     private final ISysWorkflowInstanceService workflowService;
     private final SysUserMapper userMapper;
     private final SysUserSignatureService signatureService;
+    private final NuclearQualityPlanDocumentConverter converter;
 
     public SfNuclearQualityPlanDocumentService(ISfNuclearQualityPlanService planService,
             SfNuclearQualityPlanMapper planMapper, ISysWorkflowInstanceService workflowService,
             SysUserMapper userMapper, SysUserSignatureService signatureService)
+    {
+        this(planService, planMapper, workflowService, userMapper, signatureService, new NuclearQualityPlanDocumentConverter());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SfNuclearQualityPlanDocumentService(ISfNuclearQualityPlanService planService,
+            SfNuclearQualityPlanMapper planMapper, ISysWorkflowInstanceService workflowService,
+            SysUserMapper userMapper, SysUserSignatureService signatureService, NuclearQualityPlanDocumentConverter converter)
     {
         this.planService = planService;
         this.planMapper = planMapper;
         this.workflowService = workflowService;
         this.userMapper = userMapper;
         this.signatureService = signatureService;
+        this.converter = converter;
     }
 
     public record CoverCheck(boolean allowed, String reason, List<String> warnings) { }
     private record Prepared(SfNuclearQualityPlan plan, byte[] source, boolean cnnc, JSONObject data,
-            List<Revision> revisions, List<Signer> countersigners, List<String> warnings) { }
+            List<Revision> revisions, List<Signer> countersigners, List<String> warnings, JSONObject form, boolean manual) { }
+    private record Source(byte[] bytes, boolean manual) { }
+
+    /** 只读预检返回可定位的问题清单，权限异常沿用原查看边界。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CoverCheck checkComplete(Long planId, Long userId, String username, String format)
+    {
+        planService.checkNuclearQualityPlanReadAccess(planId, userId, username);
+        try
+        {
+            format(format);
+            Prepared prepared = prepare(planId, true);
+            List<String> warnings = completeWarnings(prepared);
+            return new CoverCheck(warnings.isEmpty(), warnings.isEmpty() ? "" : "质量计划信息不完整，无法导出", warnings);
+        }
+        catch (ServiceException error) { return new CoverCheck(false, error.getMessage(), List.of()); }
+    }
+
+    /** 下载独立复验权限、审批与缺项，完成排版后才写入响应，避免输出半个文件。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void exportComplete(Long planId, Long userId, String username, String requestedFormat, HttpServletResponse response)
+    {
+        planService.checkNuclearQualityPlanReadAccess(planId, userId, username);
+        String format = format(requestedFormat);
+        Prepared prepared = prepare(planId, true);
+        List<String> warnings = completeWarnings(prepared);
+        if (!warnings.isEmpty()) throw invalid("质量计划信息不完整，无法导出\n" + String.join("\n", warnings));
+        byte[] word = NuclearQualityPlanDocumentWord.generate(prepared.source(), prepared.cnnc(), prepared.form(),
+                prepared.manual(), prepared.revisions(), prepared.countersigners());
+        byte[] bytes = converter.convert(word, format);
+        String extension = format.equals("pdf") ? ".pdf" : ".docx";
+        String name = (prepared.cnnc() ? "中核" : "广核") + "质量计划_" + text(prepared.plan().getPlanNo())
+                .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_") + "_" + text(prepared.plan().getRevision()).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_") + extension;
+        response.setContentType(format.equals("pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        response.setContentLength(bytes.length);
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20"));
+        try { response.getOutputStream().write(bytes); }
+        catch (IOException error) { throw invalid("完整质量计划文件输出失败"); }
+    }
+
+    private static String format(String value)
+    {
+        if (!"word".equals(value) && !"pdf".equals(value)) throw invalid("导出格式仅支持Word或PDF");
+        return value;
+    }
+
+    private List<String> completeWarnings(Prepared prepared)
+    {
+        NuclearQualityPlanFlowImage.read(prepared.form());
+        List<String> warnings = new ArrayList<>(prepared.warnings());
+        warnings.addAll(NuclearQualityPlanDocumentWord.missing(prepared.form(), prepared.cnnc(), prepared.manual()));
+        // 外部历史和供方也必须具备编制审批姓名/日期；实际执行栏不在此校验范围。
+        for (Revision revision : prepared.revisions()) for (var node : NODE_NAMES.entrySet())
+        {
+            List<Signer> people = revision.signatures().getOrDefault(node.getKey(), List.of());
+            String context = "版本 " + revision.revision() + " / " + node.getValue();
+            // 中核原件的会签是整张封面共享的一张表，没有按历史版次保存；不能为历史A1伪造会签，
+            // 也不能要求原模板不存在的历史会签槽位。当前系统版会签仍由signers严格校验。
+            if (prepared.cnnc() && !Objects.equals(revision.revision(), prepared.plan().getRevision())
+                    && node.getKey().equals(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN) && people.isEmpty()) continue;
+            if (people.isEmpty()) warnings.add(context + "：缺少办理人和日期");
+            for (Signer person : people) if (text(person.name()).isBlank() || !text(person.date()).matches("\\d{4}-\\d{2}-\\d{2}"))
+                warnings.add(context + "：办理人或日期不完整");
+        }
+        return List.copyOf(new LinkedHashSet<>(warnings));
+    }
 
     /** 权限在 Controller 及原详情边界检查，业务不可导出原因由页面直接展示。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -112,10 +191,15 @@ public class SfNuclearQualityPlanDocumentService
 
     private Prepared prepare(Long planId)
     {
+        return prepare(planId, false);
+    }
+
+    private Prepared prepare(Long planId, boolean complete)
+    {
         SfNuclearQualityPlan plan = planMapper.selectNuclearQualityPlanById(planId);
         if (plan == null) throw invalid("质量计划不存在或已删除");
         NuclearQualityPlanRevision.apply(plan);
-        if (Integer.valueOf(1).equals(plan.getPlanScope())) return prepareSupplier(plan);
+        if (Integer.valueOf(1).equals(plan.getPlanScope())) return prepareSupplier(plan, complete);
         SysWorkflowInstance instance = plan.getWorkflowInstanceId() == null ? null
                 : workflowService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
         if (!Objects.equals(plan.getStatus(), NuclearQualityPlanStatus.COMPLETED.getCode()) || instance == null
@@ -126,12 +210,18 @@ public class SfNuclearQualityPlanDocumentService
             throw invalid("质量计划与流程实例不匹配，不能打印");
         boolean cnnc = Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode());
         if (!cnnc && !Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode())) throw invalid("质量计划模板类型无效");
-        byte[] source = sourceBytes(plan);
+        Source selected = complete ? completeSource(plan) : new Source(sourceBytes(plan), false);
+        byte[] source = selected.bytes();
         NuclearQualityPlanCoverWord.validate(source, cnnc);
         Set<String> warnings = new LinkedHashSet<>();
         JSONObject form = form(plan);
         JSONObject data = form.getJSONObject("data");
         if (data == null) data = new JSONObject();
+        if (!cnnc) data.put("coverRev", plan.getRevision());
+        else if (complete) data.put("rev", plan.getRevision());
+        if (complete && !selected.manual()) supplementSourceFields(data, source, cnnc);
+        form.put("data", data);
+        NuclearQualityPlanCoverWord.validateData(source, cnnc, data);
         Map<String, SfNuclearQualityPlan> versions = versions(plan, warnings);
         Map<Long, Map<String, List<Signer>>> signatureCache = new HashMap<>();
         Map<Long, SysUser> users = new HashMap<>();
@@ -144,6 +234,18 @@ public class SfNuclearQualityPlanDocumentService
             warnings.add("未找到升版记录");
         }
         List<Revision> revisions = new ArrayList<>();
+        Map<String, JSONObject> importedHistory = new LinkedHashMap<>();
+        if (complete)
+        {
+            JSONArray external = data.getJSONArray("externalSignatureRows");
+            if (external != null) for (int i = 0; i < external.size(); i++)
+            {
+                JSONObject snapshot = external.getJSONObject(i);
+                if (snapshot != null && !text(snapshot.getString("rev")).isBlank())
+                    if (importedHistory.putIfAbsent(text(snapshot.getString("rev")), snapshot) != null)
+                        warnings.add("导入历史版本 " + snapshot.getString("rev") + "：存在多条签批快照，无法唯一确认");
+            }
+        }
         // 升版服务在表末追加新记录；逆序输出，绝不按版本号字符串排序。
         for (int i = rows.size() - 1; i >= 0; i--)
         {
@@ -151,28 +253,38 @@ public class SfNuclearQualityPlanDocumentService
             String revision = text(row.getString("rev"));
             if (revision.isBlank()) continue;
             SfNuclearQualityPlan version = versions.get(revision);
-            JSONObject versionData = version == null ? null : form(version).getJSONObject("data");
+            JSONObject snapshot = version == null ? importedHistory.get(revision) : null;
+            JSONObject versionData = version == null ? snapshot : Objects.equals(version.getPlanId(), plan.getPlanId()) ? data : form(version).getJSONObject("data");
             if (versionData == null) versionData = new JSONObject();
-            if (version == null) warnings.add("版本 " + revision + "：未找到对应历史版本，无法确认签名和日期");
-            Map<String, List<Signer>> signatures = version == null ? Map.of() : signatureCache.computeIfAbsent(version.getPlanId(),
+            if (version == null && snapshot == null) warnings.add("版本 " + revision + "：未找到对应历史版本，无法确认签名和日期");
+            Map<String, List<Signer>> signatures = version == null ? snapshot == null ? Map.of() : supplierSignatures(snapshot, cnnc) : signatureCache.computeIfAbsent(version.getPlanId(),
                     id -> signers(version, users, images, warnings));
             revisions.add(new Revision(revision, text(versionData.getString("state")),
                     version == null ? text(row.getString("scope")) : text(versionData.getString("modificationObservation")), signatures));
         }
         Map<String, List<Signer>> currentSignatures = signatureCache.computeIfAbsent(plan.getPlanId(),
                 id -> signers(plan, users, images, warnings));
+        if (complete && revisions.stream().noneMatch(revision -> Objects.equals(revision.revision(),plan.getRevision())))
+            revisions.add(0,new Revision(plan.getRevision(),text(data.getString("state")),text(data.getString("modificationObservation")),currentSignatures));
         return new Prepared(plan, source, cnnc, data, revisions,
-                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings));
+                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings), form, selected.manual());
     }
 
-    private Prepared prepareSupplier(SfNuclearQualityPlan plan)
+    private Prepared prepareSupplier(SfNuclearQualityPlan plan, boolean complete)
     {
         if (!Integer.valueOf(3).equals(plan.getStatus())) throw invalid("供方质量计划入库后才可以打印");
         boolean cnnc = Integer.valueOf(1).equals(plan.getTemplateType());
-        byte[] source = sourceBytes(plan);
+        Source selected = complete ? completeSource(plan) : new Source(sourceBytes(plan), false);
+        byte[] source = selected.bytes();
         NuclearQualityPlanCoverWord.validate(source, cnnc);
-        JSONObject data = form(plan).getJSONObject("data");
+        JSONObject form = form(plan);
+        JSONObject data = form.getJSONObject("data");
         if (data == null) data = new JSONObject();
+        if (!cnnc) data.put("coverRev", plan.getRevision());
+        else if (complete) data.put("rev", plan.getRevision());
+        if (complete && !selected.manual()) supplementSourceFields(data, source, cnnc);
+        form.put("data", data);
+        NuclearQualityPlanCoverWord.validateData(source, cnnc, data);
         List<Revision> revisions = new ArrayList<>();
         Set<String> knownRevisions = new LinkedHashSet<>();
         List<JSONObject> importedSignatures = new ArrayList<>();
@@ -182,9 +294,9 @@ public class SfNuclearQualityPlanDocumentService
             if (values == null) values = new JSONObject();
             knownRevisions.add(text(version.getRevision()));
             revisions.add(new Revision(text(version.getRevision()), text(values.getString("state")),
-                    text(values.getString("modificationObservation")), supplierSignatures(values)));
+                    text(values.getString("modificationObservation")), supplierSignatures(values, cnnc)));
             JSONArray external = values.getJSONArray("externalSignatureRows");
-            if (cnnc && external != null)
+            if (external != null)
                 for (int i = 0; i < external.size(); i++) importedSignatures.add(external.getJSONObject(i));
         }
         // 首次入库前的供方签批历史没有系统版本ID，仍按导入事实保留；系统升版记录优先。
@@ -193,20 +305,28 @@ public class SfNuclearQualityPlanDocumentService
             if (values == null) continue;
             String revision = text(values.getString("rev"));
             if (!revision.isBlank() && knownRevisions.add(revision))
-                revisions.add(new Revision(revision, text(values.getString("state")), "", supplierSignatures(values)));
+                revisions.add(new Revision(revision, text(values.getString("state")), text(values.getString("modificationObservation")), supplierSignatures(values, cnnc)));
         }
-        return new Prepared(plan, source, cnnc, data, revisions, List.of(), List.of());
+        return new Prepared(plan, source, cnnc, data, revisions,
+                supplierSignatures(data, cnnc).getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.of(), form, selected.manual());
     }
 
-    private Map<String, List<Signer>> supplierSignatures(JSONObject values)
+    private Map<String, List<Signer>> supplierSignatures(JSONObject values, boolean cnnc)
     {
         Map<String, List<Signer>> signatures = new LinkedHashMap<>();
-        String[] fields = {"drafted", "checked", "reviewed", "approved"};
-        String[] nodes = {NuclearQualityPlanWorkflowSignatures.PREPARATION, NuclearQualityPlanWorkflowSignatures.REVIEW,
-            NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, NuclearQualityPlanWorkflowSignatures.APPROVAL};
-        for (int i = 0; i < fields.length; i++)
-            signatures.put(nodes[i], List.of(new Signer(text(values.getString(fields[i] + "By")), "",
-                    text(values.getString(fields[i] + "Date") == null ? values.getString("coverDate") : values.getString(fields[i] + "Date")), null)));
+        JSONObject records = NuclearQualityPlanWorkflowSignatures.supplierRecords(values, cnnc);
+        for (String node : NODE_NAMES.keySet())
+        {
+            List<Signer> signers = new ArrayList<>();
+            JSONArray rows = records.getJSONArray(node);
+            if (rows != null) for (int i = 0; i < rows.size(); i++)
+            {
+                JSONObject row = rows.getJSONObject(i);
+                signers.add(new Signer(text(row.getString("userName")), text(row.getString("deptName")),
+                        text(row.getString("handledDate")), null));
+            }
+            signatures.put(node, signers);
+        }
         return signatures;
     }
 
@@ -241,31 +361,25 @@ public class SfNuclearQualityPlanDocumentService
     private Map<String, List<Signer>> signers(SfNuclearQualityPlan version, Map<Long, SysUser> users,
             Map<Path, byte[]> images, Set<String> warnings)
     {
-        SysWorkflowInstance instance = version.getWorkflowInstanceId() == null ? null
-                : workflowService.selectWorkflowInstanceById(version.getWorkflowInstanceId());
-        if (instance != null && (!Objects.equals(instance.getBusinessId(), version.getPlanId())
-                || !Objects.equals(instance.getFormKey(), BusinessFormKey.NUCLEAR_QUALITY_PLAN.code())))
-        {
-            warnings.add("版本 " + text(version.getRevision()) + "：历史流程关联不匹配，无法确认签名和日期");
-            instance = null;
-        }
-        Map<String, List<Fact>> facts = instance == null ? Map.of() : NuclearQualityPlanWorkflowSignatures.resolve(instance,
-                workflowService.selectWorkflowTaskHistory(instance.getInstanceId()),
-                workflowService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        JSONObject data = form(version).getJSONObject("data");
+        JSONObject records = data == null ? null : data.getJSONObject(NuclearQualityPlanWorkflowSignatures.RECORDS);
         Map<String, List<Signer>> result = new LinkedHashMap<>();
         for (var node : NODE_NAMES.entrySet())
         {
             String context = "版本 " + text(version.getRevision()) + " / " + node.getValue();
-            List<Fact> nodeFacts = facts.getOrDefault(node.getKey(), List.of());
-            if (nodeFacts.isEmpty()) warnings.add(context + "：没有可确认的办理记录，无法确认签名和日期");
+            JSONArray nodeFacts = records == null ? null : records.getJSONArray(node.getKey());
+            if (nodeFacts == null || nodeFacts.isEmpty()) warnings.add(context + "：表单缺少签批信息，无法确认签名和日期");
             List<Signer> signers = new ArrayList<>();
-            for (Fact fact : nodeFacts)
+            for (int i = 0; nodeFacts != null && i < nodeFacts.size(); i++)
             {
-                if (!users.containsKey(fact.userId())) users.put(fact.userId(), userMapper.selectUserById(fact.userId()));
-                SysUser user = users.get(fact.userId());
-                String name = user == null ? text(fact.name())
-                        : text(user.getNickName()).isBlank() ? text(user.getUserName()) : user.getNickName();
-                String department = user == null || user.getDept() == null ? "" : text(user.getDept().getDeptName());
+                JSONObject fact = nodeFacts.getJSONObject(i);
+                Long id = fact.getLong("userId");
+                if (id != null && !users.containsKey(id)) users.put(id, userMapper.selectUserById(id));
+                SysUser user = users.get(id);
+                String name = text(fact.getString("userName"));
+                String department = text(fact.getString("deptName"));
+                String date = text(fact.getString("handledDate"));
+                if (name.isBlank() || !date.matches("\\d{4}-\\d{2}-\\d{2}")) warnings.add(context + "：表单办理人或日期缺失");
                 byte[] image = null;
                 Path path = user == null ? null : signatureService.resolveStoredSignature(user.getSignatureFileName());
                 try
@@ -282,17 +396,89 @@ public class SfNuclearQualityPlanDocumentService
                 }
                 catch (IOException ignored) { /* 汇总文件读取问题，预检和下载统一阻断并返回完整明细。 */ }
                 if (image == null) warnings.add(context + " / " + (name.isBlank() ? "未知人员" : name) + "：电子签名缺失或文件无效");
-                signers.add(new Signer(name, department, NuclearQualityPlanWorkflowSignatures.date(fact.completedAt()), image));
+                signers.add(new Signer(name, department, date, image));
             }
             result.put(node.getKey(), signers);
         }
         return result;
     }
 
+    /** 旧单据缺少新JSON键时读取该单原件；显式空值仍保持空值并由预检阻断。 */
+    private void supplementSourceFields(JSONObject data, byte[] source, boolean cnnc)
+    {
+        try (var document = new org.apache.poi.xwpf.usermodel.XWPFDocument(new ByteArrayInputStream(source)))
+        {
+            List<List<List<String>>> tables = document.getTables().stream().map(table -> table.getRows().stream()
+                    .map(row -> row.getTableCells().stream().map(cell -> cell.getText()).toList()).toList()).toList();
+            JSONObject fields = NuclearQualityPlanDocumentFields.read(tables, cnnc);
+            fields.forEach((key, value) -> { if (!data.containsKey(key)) data.put(key, value); });
+            if (!data.containsKey("externalSignatureRows"))
+            {
+                JSONObject imported = SupplierNuclearWordRows.read(tables, cnnc).getJSONObject("data");
+                if (imported != null && imported.getJSONArray("externalSignatureRows") != null)
+                    data.put("externalSignatureRows", imported.getJSONArray("externalSignatureRows"));
+            }
+        }
+        catch (ServiceException error) { throw error; }
+        catch (Exception error) { throw invalid("无法读取原导入文件的字段位置，请核对文档结构"); }
+    }
+
+    private Source completeSource(SfNuclearQualityPlan plan)
+    {
+        try
+        {
+            if (!Integer.valueOf(0).equals(plan.getTemplateType()) && !Integer.valueOf(1).equals(plan.getTemplateType()))
+                throw invalid("质量计划模板类型无效");
+            JSONArray attachments = JSON.parseArray(text(plan.getAttachmentJson()).isBlank() ? "[]" : plan.getAttachmentJson());
+            List<JSONObject> imports = new ArrayList<>(), legacy = new ArrayList<>();
+            for (int i = 0; i < attachments.size(); i++)
+            {
+                JSONObject item = attachments.getJSONObject(i);
+                if (item == null) continue;
+                if ("import".equals(item.getString("kind"))) imports.add(item);
+                else if (Integer.valueOf(1).equals(plan.getPlanScope()) && !text(item.getString("originalFilename")).isBlank()
+                        && text(item.getString("originalFilename")).toLowerCase(java.util.Locale.ROOT).matches(".*\\.docx?")) legacy.add(item);
+            }
+            List<JSONObject> candidates = imports.isEmpty() ? legacy : imports;
+            if (candidates.size() > 1) throw invalid("存在多个导入源文件，无法唯一确认本版原件，请核对源附件");
+            if (!candidates.isEmpty()) return new Source(SupplierNuclearWordSource.clean(readStoredSource(plan, candidates.get(0))), false);
+            String resource = "templates/" + (Integer.valueOf(1).equals(plan.getTemplateType()) ? "cnnc" : "cgn") + "-quality-plan-full.docx";
+            try (var input = new org.springframework.core.io.ClassPathResource(resource).getInputStream())
+            { return new Source(input.readAllBytes(), true); }
+        }
+        catch (ServiceException error) { throw error; }
+        catch (Exception error) { throw invalid("完整质量计划模板或源附件无法读取，请检查文件是否存在且格式有效"); }
+    }
+
+    private byte[] readStoredSource(SfNuclearQualityPlan plan, JSONObject source) throws Exception
+    {
+        if (source.getInteger("templateType") != null && !Objects.equals(source.getInteger("templateType"), plan.getTemplateType()))
+            throw invalid("导入源文件与质量计划模板类型不一致");
+        String fileName = text(source.getString("fileName"));
+        String prefix = "/profile/upload/";
+        if (!fileName.startsWith(prefix) || fileName.contains("\\")) throw invalid("导入源文件路径无效");
+        Path root = Path.of(LiangYuConfig.getUploadPath()).toAbsolutePath().normalize().toRealPath();
+        Path path = root.resolve(fileName.substring(prefix.length())).normalize();
+        if (!path.startsWith(root) || !Files.isRegularFile(path)) throw invalid("导入源文件不存在或已被移除");
+        path = path.toRealPath();
+        if (!path.startsWith(root)) throw invalid("导入源文件路径无效");
+        if (Files.size(path) > FileUploadUtils.DEFAULT_MAX_SIZE) throw invalid("导入源文件超过允许大小");
+        byte[] bytes = Files.readAllBytes(path);
+        if (FileMagic.valueOf(bytes) == FileMagic.OLE2)
+            throw invalid("旧版二进制DOC暂不支持完整导出，请另存为DOCX后重新导入");
+        if (FileMagic.valueOf(bytes) != FileMagic.OOXML) throw invalid("导入源文件不是有效的DOCX文档");
+        return bytes;
+    }
+
     private byte[] sourceBytes(SfNuclearQualityPlan plan)
     {
         try
         {
+            if (Integer.valueOf(NuclearTemplateType.CGN.getCode()).equals(plan.getTemplateType()))
+            {
+                try (var input = new org.springframework.core.io.ClassPathResource("templates/cgn-quality-plan-cover.docx").getInputStream())
+                { return input.readAllBytes(); }
+            }
             JSONArray attachments = JSON.parseArray(text(plan.getAttachmentJson()).isBlank() ? "[]" : plan.getAttachmentJson());
             JSONObject source = null;
             for (int i = 0; i < attachments.size(); i++)

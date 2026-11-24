@@ -102,13 +102,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="linkedNoticeNo" column="linked_notice_no"/>
         <result property="attachmentJson" column="attachment_json"/>
         <result property="delFlag" column="del_flag"/>
+        <result property="sourcePlanId" column="source_plan_id"/>
+        <result property="sourceRowKey" column="source_row_key"/>
     </resultMap>
 
     <resultMap type="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan" id="WitnessNoticeCandidatePlanResult">
-        <id property="sourceType" column="source_type"/>
         <id property="planId" column="plan_id"/>
         <result property="batchId" column="batch_id"/>
-        <result property="sourceTypeLabel" column="source_type_label"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
         <result property="componentName" column="component_name"/>
@@ -116,6 +116,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointName" column="witness_point_name"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="ownerName" column="owner_name"/>
+        <result property="serialNo" column="serial_no"/>
     </resultMap>
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="InternalPlanNoticeSummaryResult">
@@ -185,9 +186,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like (CAST('%' AS text) || CAST(#{noticeNo} AS text) || CAST('%' AS text))</if>
             <if test="jobNo != null and jobNo != ''">AND n.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
             <if test="componentName != null and componentName != ''">AND n.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
-            <if test="supplierName != null and supplierName != ''">AND n.supplier_name like (CAST('%' AS text) || CAST(#{supplierName} AS text) || CAST('%' AS text))</if>
+            <if test="categoryType == 1 and supplierName != null and supplierName != ''">AND n.supplier_name like (CAST('%' AS text) || CAST(#{supplierName} AS text) || CAST('%' AS text))</if>
             <if test="customerWitness != null">AND n.customer_witness = #{customerWitness}</if>
-            <if test="isNuclear != null">AND coalesce(n.product_type, 0) = #{isNuclear}</if>
+            <if test="productType != null">AND coalesce(n.product_type, 0) = #{productType}</if>
             <if test="stage != null">AND n.stage = #{stage}</if>
             <if test="status != null">AND n.status = #{status}</if>
             <if test="beginCreateTime != null">AND n.create_time &gt;= #{beginCreateTime}</if>
@@ -204,7 +205,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR n.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR n.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR n.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                    OR n.supplier_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    <if test="categoryType == 1">OR n.supplier_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))</if>
                     OR n.plan_process like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR n.witness_point like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
@@ -213,12 +214,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by
         <choose>
             <when test="params.exportOrderByColumn == 'noticeNo'">n.notice_no</when>
-            <when test="params.exportOrderByColumn == 'categoryType'">n.category_type</when>
             <when test="params.exportOrderByColumn == 'productType'">n.product_type</when>
             <when test="params.exportOrderByColumn == 'componentName'">n.component_name</when>
             <when test="params.exportOrderByColumn == 'supplierName'">n.supplier_name</when>
             <when test="params.exportOrderByColumn == 'customerWitness'">n.customer_witness</when>
-            <when test="params.exportOrderByColumn == 'isNuclear'">coalesce(n.product_type, 0)</when>
             <when test="params.exportOrderByColumn == 'witnessDate'">n.witness_date</when>
             <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
             <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
@@ -233,7 +232,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'noticeDate'">n.notice_date</when>
             <when test="params.exportOrderByColumn == 'workArea'">n.work_area</when>
             <when test="params.exportOrderByColumn == 'serialNo'">n.serial_no</when>
-            <when test="params.exportOrderByColumn == 'supplierWitness'">coalesce(n.category_type, 0)</when>
             <when test="params.exportOrderByColumn == 'supplierContact'">n.supplier_contact</when>
             <when test="params.exportOrderByColumn == 'supplierPhone'">n.supplier_phone</when>
             <when test="params.exportOrderByColumn == 'customerAttendDate'">n.customer_attend_date</when>
@@ -261,32 +259,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectCandidateWitnessPlanList" parameterType="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan"
             resultMap="WitnessNoticeCandidatePlanResult">
-        select candidate.source_type, candidate.source_type_label, candidate.plan_id, candidate.batch_id, candidate.job_no,
+        select candidate.plan_id, candidate.batch_id, candidate.job_no,
                candidate.project_name, candidate.component_name, candidate.plan_process_name,
-               candidate.witness_point_name, candidate.planned_witness_date, candidate.owner_name
+               candidate.witness_point_name, candidate.serial_no, candidate.planned_witness_date, candidate.owner_name
         from (
-            select CAST(#{params.internalSourceType} AS integer) as source_type,
-                   #{params.internalSourceLabel} as source_type_label,
-                   p.plan_id, p.batch_id, p.job_no, p.project_name, p.component_name,
-                   coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as plan_process_name,
-                   coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) as witness_point_name,
-                   p.planned_witness_date, p.owner_name
-              from sf_internal_witness_plan p
-             where p.del_flag = '0'
-               and p.plan_status = #{params.internalCandidatePlanStatus}
-               and not exists (
-                    select 1 from sf_witness_notice n
-                     where n.internal_plan_id = p.plan_id and n.del_flag = '0'
-               )
-            union all
-            select CAST(#{params.supplierSourceType} AS integer) as source_type,
-                   #{params.supplierSourceLabel} as source_type_label,
-                   p.plan_id, CAST(NULL AS char(36)) as batch_id, p.job_no, p.project_name, p.component_name,
+        <choose>
+            <when test="params.supplierScope == true">
+            select p.plan_id, CAST(NULL AS char(36)) as batch_id, p.job_no, p.project_name, p.component_name,
                    coalesce((
                        select d.dict_label
                          from sf_dict_data d
                          join sf_dict_type t on t.dict_id = d.dict_id
-                        where t.dict_type = 'customer_witness_process'
+                        where t.dict_type = 'plan_process'
                           and t.status = '0' and t.del_flag = '0'
                           and d.status = '0' and d.del_flag = '0'
                           and trim(d.dict_value) = trim(p.plan_process)
@@ -296,28 +280,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                        select d.dict_label
                          from sf_dict_data d
                          join sf_dict_type t on t.dict_id = d.dict_id
-                        where t.dict_type = 'customer_witness_point'
+                        where t.dict_type = 'witness_point'
                           and t.status = '0' and t.del_flag = '0'
                           and d.status = '0' and d.del_flag = '0'
                           and trim(d.dict_value) = trim(p.witness_point)
                         limit 1
                    ), p.witness_point) as witness_point_name,
-                   p.planned_witness_date, p.owner_name
+                   p.serial_no, p.planned_witness_date, p.owner_name
               from sf_supplier_witness_plan p
              where p.del_flag = '0'
-               and p.plan_status = #{params.supplierCandidatePlanStatus}
+               and p.plan_status = #{params.candidatePlanStatus}
                and p.current_notice_id is null
                and p.planned_witness_date is not null
                and not exists (
                     select 1 from sf_witness_notice n
                      where n.supplier_plan_id = p.plan_id and n.del_flag = '0' and n.status not in (3, 4)
                )
+            </when>
+            <otherwise>
+            select p.plan_id, p.batch_id, p.job_no, p.project_name, p.component_name,
+                   coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as plan_process_name,
+                   coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) as witness_point_name,
+                   p.serial_no, p.planned_witness_date, p.owner_name
+              from sf_internal_witness_plan p
+             where p.del_flag = '0'
+               and p.plan_status = #{params.candidatePlanStatus}
+               and not exists (
+                    select 1 from sf_witness_notice n
+                     where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+               )
+            </otherwise>
+        </choose>
         ) candidate
         <where>
-            <if test="sourceType != null">and candidate.source_type = #{sourceType}</if>
-            <if test="sourceTypeLabel != null and sourceTypeLabel != ''">
-                and candidate.source_type_label like (CAST('%' AS text) || CAST(#{sourceTypeLabel} AS text) || CAST('%' AS text))
-            </if>
             <if test="jobNo != null and jobNo != ''">and candidate.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
             <if test="projectName != null and projectName != ''">and candidate.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
             <if test="componentName != null and componentName != ''">and candidate.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
@@ -330,8 +325,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="ownerName != null and ownerName != ''">and candidate.owner_name like (CAST('%' AS text) || CAST(#{ownerName} AS text) || CAST('%' AS text))</if>
             <if test="filter != null and filter != ''">
                 and (
-                    candidate.source_type_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                    or candidate.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    candidate.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or candidate.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or candidate.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or candidate.plan_process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -340,7 +334,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by candidate.plan_id desc NULLS LAST, candidate.source_type asc NULLS FIRST
+        order by candidate.plan_id desc NULLS LAST
     </select>
 
     <select id="selectWitnessNoticeById" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -435,8 +429,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by n.notice_id desc NULLS LAST limit 1
     </select>
 
+    <select id="selectNuclearPlanFormJson" resultType="String">
+        select form_json from sf_nuclear_quality_plan where plan_id = #{sourcePlanId} and plan_scope = 0 and del_flag = '0'
+    </select>
+
     <select id="selectSupplierWitnessPlanById" parameterType="Long" resultType="com.liangyu.system.domain.SfSupplierWitnessPlan">
-        select plan_id AS "planId", job_no AS "jobNo", project_name AS "projectName", plan_basis AS "planBasis",
+        select serial_no AS "serialNo", source_plan_id AS "sourcePlanId", source_row_key AS "sourceRowKey", source_snapshot_json AS "sourceSnapshotJson", plan_id AS "planId", job_no AS "jobNo", project_name AS "projectName", plan_basis AS "planBasis",
                component_name AS "componentName", plan_process AS "planProcess", witness_point AS "witnessPoint",
                planned_witness_date AS "plannedWitnessDate", notice_work_days AS "noticeDays",
                notice_date AS "noticeDate", supplier_name AS "supplierName", supplier_contact AS "supplierContact",
@@ -451,7 +449,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.source_plan_id, p.source_row_key, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -470,7 +468,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.source_plan_id, p.source_row_key, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,

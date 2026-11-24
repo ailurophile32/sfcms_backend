@@ -29,7 +29,7 @@ class SupplierNuclearPlanImportServiceTest
         request.setServletPath("/planManagement/supplierNuclearQualityPlan/import/preview");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
-        when(plans.previewSupplierWord(any())).thenAnswer(call -> JSON.parseObject("{\"templateType\":1,\"total\":1,\"data\":{\"projectName\":\"漳州\",\"partName\":\"冷却器\",\"qualityPlanNo\":\"CN01\"},\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"检查\"}],\"revisionRows\":[{\"rev\":\"A\"},{\"rev\":\"B\"}]}"));
+        when(plans.previewSupplierWord(any())).thenAnswer(call -> JSON.parseObject("{\"templateType\":1,\"total\":1,\"data\":{\"projectName\":\"漳州\",\"partName\":\"冷却器\",\"qualityPlanNo\":\"CN01\"},\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"检查\"}],\"ddpExplanation\":{\"purpose\":\"原文目的\"},\"revisionRows\":[{\"rev\":\"A\"},{\"rev\":\"B\"}]}"));
         service = spy(new SupplierNuclearPlanImportService(plans, manager));
         doReturn("/profile/upload/own/计划.docx").when(service).store(any());
         doNothing().when(service).removeStored(anyString());
@@ -50,6 +50,7 @@ class SupplierNuclearPlanImportServiceTest
         assertSame(result, service.confirm(file, token, METADATA, 1L, "operator"));
         verify(plans).insertNuclearQualityPlan(argThat(plan -> plan.getWorkflowInstanceId() == null
             && JSON.parseObject(plan.getFormJson()).getJSONArray("qualityRows").size() == 1
+            && "原文目的".equals(JSON.parseObject(plan.getFormJson()).getJSONObject("ddpExplanation").getString("purpose"))
             && plan.getAttachmentJson().contains("计划.docx")), eq("operator"), eq(1L));
         assertThrows(ServiceException.class, () -> service.confirm(file, token, METADATA.replace("漳州", "陆丰"), 1L, "operator"));
     }
