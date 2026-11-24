@@ -14,6 +14,7 @@
         <result property="projectName" column="project_name"/>
         <result property="planBasis" column="plan_basis"/>
         <result property="componentName" column="component_name"/>
+        <result property="hasLinkedWorkContact" column="has_linked_work_contact"/>
         <result property="planProcess" column="plan_process"/>
         <result property="witnessPoint" column="witness_point"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
@@ -67,8 +68,22 @@
     </resultMap>
 
     <!-- 0/1 仅保留历史展示；只有待发通知单且尚未绑定有效通知的记录可修改或删除。 -->
+    <sql id="linkedSupplierContacts">
+        c.del_flag = '0' and c.contact_scope = 0
+        and nullif(trim(p.job_no), '') is not null and nullif(trim(p.project_name), '') is not null
+        and c.job_no = p.job_no and c.project_name = p.project_name
+    </sql>
+
+    <select id="selectLinkedWorkContacts" resultType="map">
+        select c.contact_id as "contactId", c.contact_no as "contactNo"
+        from sf_supplier_witness_plan p join sf_work_contact c on <include refid="linkedSupplierContacts"/>
+        where p.plan_id = #{planId} and p.del_flag = '0'
+        order by c.contact_id desc
+    </select>
+
     <sql id="selectSupplierWitnessPlanVo">
         select p.*, p.notice_work_days as notice_days,
+               exists(select 1 from sf_work_contact c where <include refid="linkedSupplierContacts"/>) as has_linked_work_contact,
                exists(select 1 from sf_witness_notice n where n.notice_id = p.current_notice_id
                    and n.del_flag = '0' and n.status = 0 and n.previous_notice_id is not null) as has_reissue_draft,
                case when p.plan_status = 2 and p.current_notice_id is null then 1 else 0 end as editable,

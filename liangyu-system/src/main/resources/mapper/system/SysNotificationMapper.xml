@@ -723,22 +723,32 @@
         <include refid="closeInvalidAgreementUnsignedSql"/>
     </update>
 
+    <!-- 来源项目为自由文本。同名台账各取原始顺序的前两位，跨台账按用户去重。 -->
+    <sql id="dqtProjectRecipients">
+        SELECT DISTINCT u.user_id, u.nick_name
+        FROM sf_supervision_agreement a
+        CROSS JOIN LATERAL (VALUES (split_part(a.owner_names, '/', 1)),
+                                   (split_part(a.owner_names, '/', 2))) owner_slot(user_token)
+        JOIN sys_user u ON CAST(u.user_id AS text) = btrim(owner_slot.user_token)
+                       AND u.status = '0' AND u.del_flag = '0' AND u.active_flag = 'Y'
+        WHERE a.del_flag = '0' AND btrim(a.project_name) = nullif(btrim(d.source_project_name), '')
+    </sql>
+
     <insert id="reconcileDqtUpload">
         INSERT INTO sys_business_notification
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
         SELECT r.rule_code, 'DQT_UPLOAD', d.upload_id, CAST(d.upload_id AS text), 1,
-               rr.user_id, COALESCE(u.nick_name, rr.user_name_snapshot), '电气通上传提醒',
+               recipient.user_id, recipient.nick_name, '电气通上传提醒',
                (CAST('项目 ' AS text) || CAST(COALESCE(d.source_project_name, '-') AS text) || CAST(' 有新的电气通资料待处理。' AS text)),
                0, jsonb_build_object('uploadId', d.upload_id, 'sourceProjectName', d.source_project_name),
-               COALESCE(d.create_time, (date_trunc('second',statement_timestamp())::timestamp)), CAST(#{activeNotificationStatus} AS smallint), COALESCE(d.create_time, (date_trunc('second',statement_timestamp())::timestamp)),
+               COALESCE(d.create_time, localtimestamp), CAST(#{activeNotificationStatus} AS smallint), localtimestamp,
                #{unreadReadStatus}, 0,
                'reconcile', (date_trunc('second',statement_timestamp())::timestamp), 'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
         FROM sf_dqt_upload_record d
         INNER JOIN sys_notification_rule r ON r.rule_code = 'DQT_UPLOAD' AND r.enabled_flag = 1
-        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = '1'
-        INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
+        CROSS JOIN LATERAL (<include refid="dqtProjectRecipients"/>) recipient
         WHERE d.del_flag = '0' AND d.process_status = #{dqtPendingProcessStatus}
         <if test="businessId != null">AND d.upload_id = #{businessId}</if>
         <include refid="businessNotificationUpsert"/>
@@ -746,7 +756,7 @@
 
     <update id="closeInvalidDqtUpload">
         UPDATE sys_business_notification n
-        SET notification_status = #{resolvedNotificationStatus}, close_reason = '上传记录已处理',
+        SET notification_status = #{resolvedNotificationStatus}, close_reason = '上传已处理或提醒条件已变化',
             close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
 
         FROM sys_business_notification migration_source
@@ -756,12 +766,10 @@
         WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'DQT_UPLOAD' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
-          AND (r.enabled_flag != 1 OR d.upload_id IS NULL OR d.process_status != #{dqtPendingProcessStatus}
+          AND (r.enabled_flag IS DISTINCT FROM 1 OR d.upload_id IS NULL OR d.process_status != #{dqtPendingProcessStatus}
               OR NOT EXISTS (
-                SELECT 1 FROM sys_notification_rule_recipient rr
-                INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
-                WHERE rr.rule_id = r.rule_id AND rr.active_flag = '1'
-                  AND rr.user_id = n.recipient_user_id
+                SELECT 1 FROM (<include refid="dqtProjectRecipients"/>) recipient
+                WHERE recipient.user_id = n.recipient_user_id
               )))
     </update>
 

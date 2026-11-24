@@ -6,6 +6,8 @@ import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -24,6 +26,10 @@ public class SfSupplierWitnessPlan extends BaseEntity
 
     @Excel(name = "供方见证计划ID", type = Excel.Type.IMPORT)
     private Long planId;
+
+    private Boolean hasLinkedWorkContact;
+
+    private List<Map<String, Object>> linkedWorkContacts;
 
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;

@@ -106,7 +106,8 @@ public class SfDqtUploadRecordController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfDqtUploadRecord record)
     {
-        return toAjax(uploadRecordService.addPending(record, getUserId(), getUsername(), currentDisplayName()));
+        int rows = uploadRecordService.addPending(record, getUserId(), getUsername(), currentDisplayName());
+        return saveResult(rows, record);
     }
 
     /** 上传人或处理专员修改尚未处理的来源资料。 */
@@ -115,7 +116,8 @@ public class SfDqtUploadRecordController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfDqtUploadRecord record)
     {
-        return toAjax(uploadRecordService.updatePending(record, getUserId(), getUsername(), canHandle()));
+        int rows = uploadRecordService.updatePending(record, getUserId(), getUsername(), canHandle());
+        return saveResult(rows, record);
     }
 
     /**
@@ -191,6 +193,16 @@ public class SfDqtUploadRecordController extends BaseController
     {
         uploadRecordService.ignoreUploadRecord(uploadId, expectedRevision, request, getUsername());
         return success();
+    }
+
+    private AjaxResult saveResult(int rows, SfDqtUploadRecord record)
+    {
+        AjaxResult result = toAjax(rows);
+        if (rows > 0 && !record.isNotificationAvailable())
+        {
+            result.put("notificationWarning", "记录已保存，未生成提醒。请检查来源项目名称、台账 A/B 角和电气通提醒开关。");
+        }
+        return result;
     }
 
     /** 从可信登录态读取上传人名称快照。 */

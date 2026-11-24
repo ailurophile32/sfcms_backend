@@ -55,7 +55,7 @@ public interface ISysNotificationService
     /** 同一事务内按受影响协议批量同步风险提醒，不重算范围外的业务或接收人。 */
     void syncSupervisionAgreements(java.util.List<Long> agreementIds);
 
-    void syncDqtUpload(Long uploadId);
+    boolean syncDqtUpload(Long uploadId);
 
     void publishJobAggregate(String jobNo, Collection<Long> planIds, int nodeRound,
             Collection<Long> recipientUserIds, String operator);

@@ -49,6 +49,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="reason"             column="reason"              />
         <result property="serialNo"           column="serial_no"           />
         <result property="witnessNoticeDate"  column="witness_notice_date" />
+        <result property="hasLinkedWorkContact" column="has_linked_work_contact"/>
         <result property="linkedNoticeNo"     column="linked_notice_no"    />
         <result property="linkedWorkOrderNo"  column="linked_work_order_no"/>
         <result property="attachmentJson"     column="attachment_json"     />
@@ -71,6 +72,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.batch_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
+               exists (select 1 from sf_work_contact c
+                       where c.internal_plan_id = p.plan_id and c.del_flag = '0') as has_linked_work_contact,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
