@@ -989,6 +989,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         mergeStableFields(plan, old);
         normalize(plan);
+        protectReferencedWitnessSource(old, plan);
         ensurePlanUnique(plan);
         plan.setUpdateBy(operName);
         int rows = planMapper.updateNuclearQualityPlan(plan);
@@ -1371,6 +1372,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 throw new ServiceException("供方质量计划已被见证计划引用，不能删除");
             return;
         }
+        if (planMapper.hasInternalWitnessReferences(plan.getPlanId()))
+            throw new ServiceException("原质量计划已被厂内见证计划引用，不能删除");
         String number = StringUtils.isEmpty(plan.getPlanNo()) ? "ID=" + plan.getPlanId() : plan.getPlanNo();
         String label = "核电质量计划【" + number + "】";
         Integer status = plan.getStatus();
@@ -1586,6 +1589,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             incoming.setPlanId(current.getPlanId());
             mergeStableFields(incoming, current);
             normalize(incoming);
+            protectReferencedWitnessSource(current, incoming);
         }
         // 无请求正文时也校验已保存草稿，不能通过先暂存、再空请求提交绕过当前节点必填。
         if (validateSubmit) validateCurrentStageSubmission(current, incoming == null ? current : incoming);
@@ -1955,6 +1959,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setProductType(trim(plan.getProductType()));
         validateProductType(plan.getProductType());
         JSONObject form = readForm(plan.getFormJson());
+        if (!SupplierBusinessScope.supplier())
+            com.liangyu.system.utils.NuclearWitnessSequence.validateSource(form.toJSONString(), false);
         NuclearQualityPlanFlowImage.read(form);
         JSONObject data = form.getJSONObject("data");
         if (data == null)
@@ -2028,6 +2034,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         validateStatus(plan.getStatus());
         plan.setStage(plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage());
         plan.setAttachmentJson(readAttachments(plan.getAttachmentJson()).toJSONString());
+    }
+
+    /** 保存与流程提交共用：引用版本只能改非身份字段，导入覆盖同样受服务端保护。 */
+    private void protectReferencedWitnessSource(SfNuclearQualityPlan old, SfNuclearQualityPlan incoming)
+    {
+        if (!Integer.valueOf(0).equals(old.getPlanScope()) || old.getPlanId() == null) return;
+        boolean changed = !Objects.equals(old.getTemplateType(), incoming.getTemplateType())
+                || !Objects.equals(StringUtils.trimToEmpty(old.getProductType()), StringUtils.trimToEmpty(incoming.getProductType()))
+                || !com.liangyu.system.utils.NuclearWitnessSequence.sourceDefinition(old.getFormJson()).equals(
+                        com.liangyu.system.utils.NuclearWitnessSequence.sourceDefinition(incoming.getFormJson()));
+        if (changed && planMapper.hasInternalWitnessReferences(old.getPlanId()))
+            throw new ServiceException("原质量计划已被厂内见证计划引用，不能修改工序序号、工序及控制要求，请升版后修改");
     }
 
     /** 草稿允许空产品类型；有值时只接受当前有效模板产品类型，不查询或关联监造协议。 */

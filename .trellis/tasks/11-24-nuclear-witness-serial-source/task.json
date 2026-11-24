@@ -1,0 +1,29 @@
+{
+  "id": "nuclear-witness-serial-source",
+  "name": "nuclear-witness-serial-source",
+  "title": "按工序序号定位厂内核电见证来源",
+  "description": "按确认方案使用工序序号定位原来源，不新增表字段；最终91项聚焦回归通过。",
+  "status": "completed",
+  "dev_type": "backend",
+  "scope": "nuclear-witness-source",
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-24",
+  "completedAt": "2026-11-24",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "../sfjzcms_ui/.scratch/nuclear-witness-serial-source/PRD.md",
+    "../sfjzcms_ui/.scratch/nuclear-witness-serial-source/validation.md"
+  ],
+  "notes": "实现及正式回归完成；无数据库结构或业务库操作，未部署、提交或推送。7项扩大回归原有失败已在HEAD副本复现。临时源码副本删除被自动审批检查拒绝，保留位置与原因见主验收记录；本轮测试进程均已退出。",
+  "meta": {}
+}

@@ -12,6 +12,8 @@ public interface SfNuclearQualityPlanMapper
     @org.apache.ibatis.annotations.ResultType(Object.class)
     void lockSupplierImport();
     int countSupplierPlanReferences(Long planId);
+    /** 被厂内核电见证计划引用的原版本，不允许覆盖工序身份和控制要求。 */
+    boolean hasInternalWitnessReferences(Long planId);
     java.util.List<java.util.Map<String, String>> selectSupplierJobOptions(
         @org.apache.ibatis.annotations.Param("keyword") String keyword,
         @org.apache.ibatis.annotations.Param("limit") int limit,

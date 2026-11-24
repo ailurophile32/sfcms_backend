@@ -2006,9 +2006,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     /** 已有引用可读取原历史版本，不能复用只接受最新版的新建来源校验。 */
     private List<SfInternalWitnessPlan> nuclearPointOptions(SfInternalWitnessPlan snapshot)
     {
-        Long sourcePlanId = snapshot.getSourcePlanId();
+        return nuclearPointOptions(snapshot, internalWitnessPlanMapper.selectNuclearPlanFormJson(snapshot.getSourcePlanId()));
+    }
+
+    private List<SfInternalWitnessPlan> nuclearPointOptions(SfInternalWitnessPlan snapshot, String formJson)
+    {
+        NuclearWitnessSequence.validateSource(formJson, true);
         String productType = StringUtils.trimToEmpty(snapshot.getProductType());
-        String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
         Map<String, List<SfWitnessPointTemplate>> templateCache = new LinkedHashMap<>();
         JSONArray processRows = parseFormRows(formJson, "processRows");
@@ -2376,15 +2380,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(entry.getKey());
             if (snapshot == null) throw new ServiceException("原核电质量计划不存在，不能下达");
-            List<SfInternalWitnessPlan> candidates = nuclearPointOptions(snapshot);
+            String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(entry.getKey());
+            List<SfInternalWitnessPlan> candidates = nuclearPointOptions(snapshot, formJson);
             for (String job : entry.getValue().stream().map(SfInternalWitnessPlan::getJobNo).distinct().toList())
             {
                 List<SfInternalWitnessPlan> selected = entry.getValue().stream().filter(plan -> Objects.equals(job, plan.getJobNo())).toList();
                 List<SfInternalWitnessPlan> existing = internalWitnessPlanMapper.selectNuclearSequencePlans(entry.getKey(), job);
-                NuclearWitnessSequence.requireOrder(selected, candidates, existing);
-                for (SfInternalWitnessPlan plan : selected)
-                    candidates.stream().filter(point -> Objects.equals(point.getSourceRowKey(), plan.getSourceRowKey()))
-                            .findFirst().ifPresent(point -> sequences.put(plan.getPlanId(), point.getSerialNo()));
+                sequences.putAll(NuclearWitnessSequence.requireOrder(selected, candidates, existing, formJson));
             }
         }
         return sequences;
@@ -3669,7 +3671,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 requireAvailableNuclearSource(plan.getSourcePlanId(), true);
                 plan.setSerialNo(NuclearWitnessSequence.resolveInternal(
                         internalWitnessPlanMapper.selectNuclearPlanFormJson(plan.getSourcePlanId()),
-                        plan.getSourcePlanId(), plan.getSourceRowKey()));
+                        plan.getSourcePlanId(), plan.getSourceRowKey(), plan.getSerialNo()));
             }
             else plan.setSerialNo(null);
         }

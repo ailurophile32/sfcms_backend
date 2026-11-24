@@ -559,7 +559,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             {
                 SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
                 draft.setTemplateType(template);
-                String value = field.contains("Point") || field.equals("pointA") ? "R" : "仅填这一项";
+                String value = field.equals("no") ? "1.2" : field.contains("Point") || field.equals("pointA") ? "R" : "仅填这一项";
                 draft.setFormJson("{\"" + rowsKey + "\":[{\"" + field + "\":\"" + value + "\"},{}]}");
                 SfNuclearQualityPlan saved = service.insertNuclearQualityPlan(draft, "tester", 1L);
                 assertEquals("", draft.getProductType());

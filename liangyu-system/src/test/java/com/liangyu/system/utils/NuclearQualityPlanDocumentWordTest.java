@@ -80,7 +80,7 @@ public class NuclearQualityPlanDocumentWordTest
     }
 
     @ParameterizedTest @ValueSource(booleans={true,false})
-    void manualDocumentContainsFullBodyFixedInstructionsRowsAndSignatures(boolean cnnc) throws Exception
+    void manualDocumentContainsFullBodyRowsSignaturesAndCgnFixedInstructions(boolean cnnc) throws Exception
     {
         JSONObject form = form(cnnc);
         if (cnnc) form.getJSONObject("data").put("fileNo","CN-TEST-001-20261120-195258");
@@ -103,7 +103,7 @@ public class NuclearQualityPlanDocumentWordTest
             assertTrue(pictureCount >= 6);
             if (cnnc)
             {
-                assertTrue(text.contains("质量计划编制实施说明")); assertTrue(text.contains("质量计划由"));
+                assertTrue(text.contains("质量计划编制实施说明")); assertFalse(text.contains("质量计划由"));
                 assertTrue(text.contains("符号说明")); assertTrue(text.contains("核安全等级：NC"));
                 assertTrue(text.contains("测试明细短标题")); assertFalse(text.contains("不得覆盖固定单位"));
                 assertEquals(3,doc.getTables().size());

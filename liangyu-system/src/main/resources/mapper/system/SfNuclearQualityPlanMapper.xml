@@ -430,6 +430,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="countSupplierPlanReferences" resultType="int">
         select count(*) from sf_supplier_witness_plan where source_plan_id = #{planId} and del_flag = '0'
     </select>
+    <select id="hasInternalWitnessReferences" resultType="boolean">
+        select exists (
+            select 1 from sf_internal_witness_plan
+            where source_type = 0 and source_plan_id = #{planId} and del_flag = '0'
+        )
+    </select>
     <select id="selectSupplierNuclearOptions" resultMap="SfNuclearQualityPlanResult">
         select p.plan_id, p.plan_scope, p.plan_no, p.plan_title, p.project_name, p.product_type, p.revision, p.template_type
         from sf_nuclear_quality_plan p

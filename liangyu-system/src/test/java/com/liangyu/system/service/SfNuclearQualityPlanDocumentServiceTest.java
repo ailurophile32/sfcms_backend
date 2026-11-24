@@ -520,6 +520,10 @@ class SfNuclearQualityPlanDocumentServiceTest
     {
         var oldData=JSON.parseObject(current.getFormJson()).getJSONObject("data");
         var form=com.liangyu.system.utils.NuclearQualityPlanDocumentWordTest.form(cnnc);
+        var explanation = new JSONObject();
+        for (String key : List.of("purpose", "basis", "scope", "management", "implementation", "witness"))
+            explanation.put(key, "已保存说明_" + key);
+        form.put("ddpExplanation", explanation);
         form.getJSONObject("data").put(NuclearQualityPlanWorkflowSignatures.RECORDS,oldData.get(NuclearQualityPlanWorkflowSignatures.RECORDS));
         current.setTemplateType(cnnc ? 1 : 0); current.setPlanScope(scope); current.setPreviousPlanId(null); current.setFormJson(form.toJSONString());
         byte[] flow = image(3);
@@ -542,6 +546,7 @@ class SfNuclearQualityPlanDocumentServiceTest
             {
                 String text=document.getDocument().xmlText();
                 assertTrue(text.contains(cnnc ? "质量计划编制实施说明" : "Report Point"));
+                for (String key : explanation.keySet()) assertEquals(cnnc, text.contains("已保存说明_" + key));
                 assertTrue(text.contains(cnnc ? "测试升版内容" : "测试修改范围"));
                 assertTrue(document.getTables().size()>=(cnnc ? 3 : 4));
                 var last = document.getParagraphs().get(document.getParagraphs().size()-1);
@@ -551,6 +556,7 @@ class SfNuclearQualityPlanDocumentServiceTest
             verify(converter).convert(any(byte[].class),eq("word"));
             when(converter.convert(any(byte[].class),eq("pdf"))).thenAnswer(call -> {
                 try (var doc = new XWPFDocument(new ByteArrayInputStream(call.getArgument(0)))) {
+                    for (String key : explanation.keySet()) assertEquals(cnnc, doc.getDocument().xmlText().contains("已保存说明_" + key));
                     var last = doc.getParagraphs().get(doc.getParagraphs().size()-1);
                     assertArrayEquals(flow, last.getRuns().get(0).getEmbeddedPictures().get(0).getPictureData().getData());
                 }

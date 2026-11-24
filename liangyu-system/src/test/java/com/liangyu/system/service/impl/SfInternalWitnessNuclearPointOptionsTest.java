@@ -235,7 +235,15 @@ class SfInternalWitnessNuclearPointOptionsTest
 
     private void form(String json)
     {
-        when(mapper.selectNuclearPlanFormJson(7L)).thenReturn(json);
+        // 完整来源计划含唯一业务工序序号，行ID仍由各用例控制。
+        JSONObject form = com.alibaba.fastjson2.JSON.parseObject(json);
+        int no = 0;
+        for (String group : List.of("processRows", "qualityRows"))
+        {
+            JSONArray rows = form.getJSONArray(group);
+            for (int i = 0; rows != null && i < rows.size(); i++) rows.getJSONObject(i).put("no", String.valueOf(++no));
+        }
+        when(mapper.selectNuclearPlanFormJson(7L)).thenReturn(form.toJSONString());
     }
 
     private void qualityRow(String b, String c, String remark)
