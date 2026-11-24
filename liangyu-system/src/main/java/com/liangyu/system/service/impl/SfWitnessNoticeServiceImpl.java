@@ -3106,10 +3106,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setNoticeDays(source.getNoticeDays());
         notice.setNoticeDate(source.getNoticeDate());
         notice.setWorkArea(source.getWorkAreaValue());
-        // 旧厂内计划的serialNo可能由手工填写；新通知只认原核电明细，其他来源留空。
+        // 工序序号定位原核电版本；缺失或非法的历史序号仅允许经旧关联唯一回溯，其他来源留空。
         notice.setSerialNo(Integer.valueOf(0).equals(source.getSourceType())
                 ? com.liangyu.system.utils.NuclearWitnessSequence.resolveInternal(
-                        witnessNoticeMapper.selectNuclearPlanFormJson(source.getSourcePlanId()), source.getSourcePlanId(), source.getSourceRowKey())
+                        witnessNoticeMapper.selectNuclearPlanFormJson(source.getSourcePlanId()), source.getSourcePlanId(), source.getSourceRowKey(), source.getSerialNo())
                 : null);
         notice.setIsAb(source.getIsAb());
         notice.setMatchOffset(source.getMatchOffset());

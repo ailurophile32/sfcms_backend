@@ -16,6 +16,7 @@ class NuclearWitnessSnapshotTest
     {
         var service=new SfWitnessNoticeServiceImpl();var mapper=mock(SfWitnessNoticeMapper.class);
         ReflectionTestUtils.setField(service,"witnessNoticeMapper",mapper);
+        ReflectionTestUtils.setField(service,"nuclearQualityPlanMapper",mock(com.liangyu.system.mapper.SfNuclearQualityPlanMapper.class));
         var factory=new SfInternalWitnessPlan();factory.setSourceType(0);factory.setSourcePlanId(5L);
         factory.setSourceRowKey("5:qualityRows:stable:B:unmatched:W");
         when(mapper.selectNuclearPlanFormJson(5L)).thenReturn("{\"qualityRows\":[{\"id\":\"stable\",\"no\":\"1.10.2\"}]}");
@@ -31,6 +32,27 @@ class NuclearWitnessSnapshotTest
         supplier.setSourceSnapshotJson("{\"sourceRow\":{\"no\":\"1.2.3\"}}");
         SfWitnessNotice supplied=ReflectionTestUtils.invokeMethod(service,"inheritSupplierSource",supplier);
         assertEquals("1.2.3",supplied.getSerialNo());assertNull(supplier.getSerialNo());
+        verify(mapper,never()).updateWitnessNotice(any());
+    }
+
+    @Test void noticeSourceAndReissueUseStoredOperationNumberAfterReimport()
+    {
+        var service = new SfWitnessNoticeServiceImpl(); var mapper = mock(SfWitnessNoticeMapper.class);
+        ReflectionTestUtils.setField(service,"witnessNoticeMapper",mapper);
+        ReflectionTestUtils.setField(service,"nuclearQualityPlanMapper",mock(com.liangyu.system.mapper.SfNuclearQualityPlanMapper.class));
+        var plan = new SfInternalWitnessPlan(); plan.setSourceType(0); plan.setSourcePlanId(5L); plan.setSerialNo("1.2");
+        plan.setSourceRowKey("5:qualityRows:old-id:B:unmatched:W");
+        when(mapper.selectNuclearPlanFormJson(5L)).thenReturn("{\"qualityRows\":[{\"id\":\"new-id\",\"no\":\"1.2\"}]}");
+        for (int i = 0; i < 2; i++)
+        {
+            var notice = new SfWitnessNotice();
+            ReflectionTestUtils.invokeMethod(service,"applySource",notice,plan);
+            assertEquals("1.2",notice.getSerialNo());
+        }
+        when(mapper.selectNuclearPlanFormJson(5L)).thenReturn("{\"qualityRows\":[{\"id\":\"old-id\",\"no\":\"2\"}]}");
+        assertThrows(com.liangyu.common.exception.ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(service,"applySource",new SfWitnessNotice(),plan));
+        assertEquals("1.2",plan.getSerialNo());
         verify(mapper,never()).updateWitnessNotice(any());
     }
 

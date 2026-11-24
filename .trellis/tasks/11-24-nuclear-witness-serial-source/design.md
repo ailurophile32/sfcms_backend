@@ -1,0 +1,9 @@
+# 实现设计
+
+用户确认方案见主任务。复用sf_internal_witness_plan.serial_no/source_plan_id/job_no/source_row_key/template_id/source_point_name/source_point_type与sf_nuclear_quality_plan.form_json，不新增表、字段、索引或JSON快照。
+
+共享NuclearWitnessSequence按原版本中数值分段等价的no建立唯一工序索引。保存的合法序号优先；历史空值/非法旧手写值只允许原行键唯一回溯，不更新历史。合法序号缺失不得借行键认作已改号工序。控制点及模板仍区分多任务；唯一候选兼容模板变化，多候选须精确匹配模板，否则明确阻断。可判断为同号或后序的未选计划跳过；必要前序和未知顺序异常阻断。所有检查在批次和流程写入前完成。
+
+核电质量计划规范化校验非空no的格式及唯一性。草稿允许未填序号，但作为见证来源时必须补齐。保存与流程saveIncoming在锁定原来源版本后比较工序定义；定义变更且存在有效厂内核电引用时要求升版。行ID、行位置和说明不参与身份比较，产品及模板类型参与。引用判断使用受source_plan_id/source_type/del_flag限定的EXISTS查询，不执行DDL或历史回填。
+
+旧版本原数据及通知取源使用同一规则；通知单普通保存保持只读快照。服务锁顺序与现有来源行锁、见证计划行锁不变。回退使用代码回退，无数据迁移。

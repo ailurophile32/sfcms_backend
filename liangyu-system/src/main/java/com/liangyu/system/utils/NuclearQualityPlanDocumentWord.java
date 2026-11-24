@@ -80,7 +80,11 @@ public final class NuclearQualityPlanDocumentWord
                 XWPFTable record = find(document, cnnc ? "更改时间" : "修改范围及依据");
                 fillRows(record, cnnc ? 1 : 2, rows(form, cnnc ? "revisionRows" : "modRows"),
                         cnnc ? new String[] {"rev","date","content","reason","person","remark"} : new String[] {"rev","date","section","page","scope"}, true);
-                if (cnnc) fillCnnc(document, data, rows(form, "qualityRows"), manual);
+                if (cnnc)
+                {
+                    fillCnncExplanation(document, form.getJSONObject(NuclearQualityPlanDdp.CONTENT));
+                    fillCnnc(document, data, rows(form, "qualityRows"), manual);
+                }
                 else fillCgn(document, data, rows(form, "processRows"), manual);
                 replaceProcessFlow(document, cnnc, NuclearQualityPlanFlowImage.read(form));
                 document.enforceUpdateFields();
@@ -95,6 +99,90 @@ public final class NuclearQualityPlanDocumentWord
             ServiceException wrapped = new ServiceException("完整质量计划Word生成失败，请核对模板结构");
             wrapped.initCause(error); throw wrapped;
         }
+    }
+
+    /** 六项正文取系统快照，标题/版次说明保留；按模板段落复制样式，让长内容自然分页。 */
+    private static void fillCnncExplanation(XWPFDocument document, JSONObject explanation)
+    {
+        String[] labels = {"编制目的", "编制依据", "适用范围", "管理部门", "实施要求", "见证要求", "版次说明"};
+        String[] keys = {"purpose", "basis", "scope", "management", "implementation", "witness"};
+        List<XWPFParagraph> headings = new ArrayList<>();
+        int position = cnncHeading(document, "质量计划编制实施说明", 0);
+        for (String label : labels)
+        {
+            position = cnncHeading(document, label, position + 1);
+            headings.add(document.getParagraphs().get(position));
+        }
+        String paragraphNamespace = "http://schemas.microsoft.com/office/word/2010/wordml";
+        var paragraphIds = new java.util.HashSet<String>();
+        var allParagraphs = ((org.w3c.dom.Element) document.getDocument().getBody().getDomNode()).getElementsByTagNameNS(
+                "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "p");
+        for (int i = 0; i < allParagraphs.getLength(); i++)
+            paragraphIds.add(((org.w3c.dom.Element) allParagraphs.item(i)).getAttributeNS(paragraphNamespace, "paraId").toUpperCase(java.util.Locale.ROOT));
+        int nextParagraphId = 1;
+        // 从后向前替换，章节范围始终由原模板标题限定，不把其他说明内容当成锚点。
+        for (int section = keys.length - 1; section >= 0; section--)
+        {
+            var paragraphs = document.getParagraphs();
+            var next = headings.get(section + 1);
+            var originals = new ArrayList<>(paragraphs.subList(paragraphs.indexOf(headings.get(section)) + 1, paragraphs.indexOf(next)));
+            if (originals.isEmpty()) throw new ServiceException("中核模板缺少说明正文样式：" + labels[section]);
+            var extraStyle = (org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP) originals.get(originals.size() - 1).getCTP().copy();
+            String content = explanation == null ? "" : value(explanation.get(keys[section]));
+            String[] lines = content.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+            for (int line = 0; line < lines.length; line++)
+            {
+                XWPFParagraph paragraph;
+                if (line < originals.size()) paragraph = originals.get(line);
+                else
+                {
+                    var cursor = next.getCTP().newCursor();
+                    try { paragraph = document.insertNewParagraph(cursor); }
+                    finally { cursor.dispose(); }
+                    if (extraStyle.isSetPPr())
+                    {
+                        paragraph.getCTP().setPPr(extraStyle.getPPr());
+                        if (paragraph.getCTP().getPPr().isSetSectPr()) paragraph.getCTP().getPPr().unsetSectPr();
+                    }
+                    var run = paragraph.createRun();
+                    if (extraStyle.sizeOfRArray() > 0 && extraStyle.getRArray(0).isSetRPr())
+                        run.getCTR().setRPr(extraStyle.getRArray(0).getRPr());
+                }
+                // WPS依赖唯一段落标识计算行位置，缺失时短正文可能与上一标题挤在同一行。
+                if (!((org.w3c.dom.Element) paragraph.getCTP().getDomNode()).hasAttributeNS(paragraphNamespace, "paraId"))
+                {
+                    String id;
+                    do { id = String.format(java.util.Locale.ROOT, "%08X", nextParagraphId++); } while (!paragraphIds.add(id));
+                    ((org.w3c.dom.Element) paragraph.getCTP().getDomNode()).setAttributeNS(paragraphNamespace, "w14:paraId", id);
+                }
+                String text = lines[line];
+                // Word自动编号不属于正文；兼容系统中手填/旧导入的同序号，避免导出成“2.1 2.1 …”。
+                if (paragraph.getNumID() != null)
+                    text = text.replaceFirst("^\\s*" + (section + 1) + "[.．]" + (line + 1)
+                            + "(?:\\s+|[、:：)）]\\s*|(?=\\p{IsHan}))", "");
+                NuclearQualityPlanCoverWord.setParagraph(paragraph, text);
+                if (text.isBlank() && paragraph.getNumID() != null) paragraph.setNumID(java.math.BigInteger.ZERO);
+            }
+            for (var paragraph : originals.subList(Math.min(lines.length, originals.size()), originals.size()))
+            {
+                // 分节属性控制页眉及页面方向，即使正文为空也不能随旧段落删除。
+                if (paragraph.getCTP().isSetPPr() && paragraph.getCTP().getPPr().isSetSectPr())
+                    NuclearQualityPlanCoverWord.setParagraph(paragraph, "");
+                else document.removeBodyElement(document.getBodyElements().indexOf(paragraph));
+            }
+        }
+    }
+
+    private static int cnncHeading(XWPFDocument document, String label, int start)
+    {
+        var paragraphs = document.getParagraphs();
+        for (int i = start; i < paragraphs.size(); i++)
+        {
+            String text = paragraphs.get(i).getText().replaceAll("(?U)[\\s\\p{Cf}]+", "")
+                    .replaceFirst("^[0-9０-９]+[、.．:：)）]?", "").replaceFirst("[:：]$", "");
+            if (text.equals(label)) return i;
+        }
+        throw new ServiceException("中核模板缺少说明位置：" + label);
     }
 
     private static void fillCnnc(XWPFDocument document, JSONObject data, JSONArray rows, boolean manual)
