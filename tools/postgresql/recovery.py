@@ -1,4 +1,4 @@
-"""Export current PG rows for a verified, isolated MySQL rollback of schema version 1."""
+"""按已核验快照的表列契约导出当前 PG 数据，用于隔离 MySQL 回退。"""
 
 from contextlib import closing
 import copy
@@ -67,10 +67,7 @@ def snapshot_pg(template, database, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with migrate.pg_connection(database) as target, closing(sqlite3.connect(partial)) as output:
         target.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        marker = target.execute("SELECT schema_version,source_database,snapshot_sha256 FROM sfjz_migration.state WHERE id=1").fetchone()
         expected_hash = template.with_suffix(template.suffix + ".sha256").read_text(encoding="ascii").strip()
-        if marker != (1, migrate.SOURCE_DATABASE, expected_hash):
-            raise RuntimeError("Target schema version/template does not match this recovery contract")
         actual = set(target.execute("SELECT table_name,column_name FROM information_schema.columns WHERE table_catalog=current_database() AND table_schema='public'").fetchall())
         expected = {(c["TABLE_NAME"], c["COLUMN_NAME"]) for c in metadata["columns"]}
         if actual != expected:

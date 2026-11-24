@@ -1,5 +1,7 @@
 # sfjzcms_temp 保留业务数据的增量补更
 
+2026-11-24 修订：已移除应用数据库启动门禁及迁移状态表依赖。下述 2026-11-08 的来源与执行记录保留为历史证据；旧启动核验脚本及其专用回滚清单已退役，不能作为当前启动要求。
+
 目标为 `47.113.184.171:5432/sfjzcms_temp`，当前只读核实为 PostgreSQL 18.6、UTF8，集群标识 `7694501293753637132`，数据库 OID `62652`。补更前应再次核对。若目标曾重建，重新确认来源、库身份及影响范围。
 
 ## 来源核验
@@ -28,7 +30,7 @@ SELECT current_database(), inet_server_addr(), inet_server_port(),
 
 | 批次 | 修改范围与验收 |
 | --- | --- |
-| 1 | 对现有 `sfjzcms_app` 只追加所缺的目标库权限，补库级时区和隔离级别，登记已审核迁移证据。保留密码、角色成员关系及现有 `CONNECT`。以实际应用账号登录，检查门禁、表与序列权限。 |
+| 1 | 对现有 `sfjzcms_app` 只追加所缺的目标库权限，补库级时区和隔离级别，核验依据保存在客户端回滚清单。保留密码、角色成员关系及现有 `CONNECT`。以实际应用账号登录检查表与序列权限，不登记数据库迁移标记。 |
 | 2 | 补页面样式的 3 条菜单权限和邮件模板 15，随后应用字段显示名和意见整改单改名。菜单 ID 使用目标库现有序列。应用级角色菜单分配由系统管理员按既有角色权限办理。验收管理员和普通用户的权限边界。 |
 | 3 | 只回填两类计划的 `imported_flag`、有效协议的 `decompose_status`、见证通知的 `stage/progress`。以停写后重算结果为准。复核确认 `factory_job_no_capacity` 当前仍是 `NOT NULL`，放宽约束需单独确认。 |
 | 4 | 传入旧实例兼容演练编号 `legacy_compat_ref`。只转换当前 RCA 与质量放行配置。之后由应用管理员核实本库办理人与管理员，使用现有服务保存、验证并发布新版。验收新版节点、冻结快照、既有实例原版本和待办跳转。 |
@@ -48,13 +50,9 @@ SELECT current_database(), inet_server_addr(), inet_server_port(),
 
 历史清理另列。旧 RCA 记录清理、见证通知经办人旧键移除、质量放行历史名称改写均不在本次 SQL 范围。
 
-## sfjzcms_temp 的开发启动核验
+## sfjzcms_temp 的历史开发启动核验（已退役）
 
-批次 2、3 完成后重新备份现库，在隔离 PostgreSQL 恢复并逐表对账。用 `psql -X -v ON_ERROR_STOP=1` 执行 [startup-forward.sql](startup-forward.sql)，传入目标库的 `system_id`、`database_oid`、当前归档的 `restore_sha256`、核验报告中的 `evidence_ref`、ISO 8601 格式的 `verified_at` 及已建立的受限 `rollback_dir`。需要目标库停写且无其他客户端连接。
-
-脚本在目标库登记 `sfjz_migration.restore_verification`，为现有 `sfjzcms_app` 补齐库内对象权限和库级会话设置。两类核验表均为应用角色只读。启动条件为仅 `dev` profile 激活、实际连接 `sfjzcms_temp`，并显式传入程序参数 `--sfjz.postgresql.temp-restore-sha256=<已核验的当前归档 SHA-256>`。继续检查 PostgreSQL 版本、业务字段和待办索引，原迁移校验仍适用于其他环境。
-
-开发数据源从 `BASE_DB_USERNAME`、`BASE_DB_PASSWORD` 读取账号凭据。首次验证限定回环地址并关闭 Quartz 和邮件。SQL 回滚使用 [rollback.sql](rollback.sql)，传入 `batch=1`、同一目标身份和正向执行生成的启动核验回滚清单。该清单只撤回新增核验表、授权差量和库级会话设置。
+原 `startup-forward.sql` 已删除，不再登记恢复核验记录，也不再要求启动摘要参数。当前权限补齐使用批次 1，回滚只使用当前正向脚本生成的清单；旧启动核验清单会被拒绝。开发数据源仍从 `BASE_DB_USERNAME`、`BASE_DB_PASSWORD` 读取账号凭据。以下为历史执行结果，不是当前操作步骤。
 
 本次对远程库登记一条恢复核验记录并补齐应用授权。启动前备份恢复后对账 81 张原有表、19,294 行。登记、授权和只读启动后再次核对，81 张表的内容摘要一致。隔离验证通过四种场景：默认关闭、混用 profile、摘要错误均被拦截，单独 `dev` 携带正确摘要返回 HTTP 200。远程只读启动用现有连接凭据并切换到 `sfjzcms_app`，应用返回 HTTP 200。备份目录内的 `remote-startup-verification.json` 记录本次启动摘要和 SQL 回滚清单路径。
 

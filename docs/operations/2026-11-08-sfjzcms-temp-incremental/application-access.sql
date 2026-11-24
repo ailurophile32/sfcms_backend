@@ -1,4 +1,4 @@
--- 复用应用角色的权限差量、库级会话设置及启动结构断言。
+-- 复用应用角色的权限差量、库级会话设置及本批操作所需的结构断言。
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sfjzcms_app' AND rolcanlogin)
@@ -23,20 +23,18 @@ BEGIN
        OR (SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='sys_workflow_task'
           AND indexname IN ('idx_workflow_task_user_deadline','idx_workflow_task_refresh_due_soon',
                             'idx_workflow_task_refresh_due')) <> 3 THEN
-        RAISE EXCEPTION '目标库不符合应用启动门禁的结构要求';
+        RAISE EXCEPTION '目标库不符合本批权限配置的结构前提';
     END IF;
 END $$;
 
 WITH required AS (
     SELECT 'SCHEMA' AS kind, quote_ident(nspname) AS obj, 'USAGE' AS privilege,
            has_schema_privilege('sfjzcms_app',oid,'USAGE') AS allowed
-    FROM pg_namespace WHERE nspname IN ('public','sfjz_migration')
+    FROM pg_namespace WHERE nspname='public'
     UNION ALL
     SELECT 'TABLE', format('public.%I',c.relname), v.privilege, has_table_privilege('sfjzcms_app',c.oid,v.privilege)
     FROM pg_class c CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) v(privilege)
     WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
-    UNION ALL
-    SELECT 'TABLE', 'sfjz_migration.state', 'SELECT', has_table_privilege('sfjzcms_app','sfjz_migration.state','SELECT')
     UNION ALL
     SELECT 'SEQUENCE', format('public.%I',c.relname), v.privilege, has_sequence_privilege('sfjzcms_app',c.oid,v.privilege)
     FROM pg_class c CROSS JOIN (VALUES ('USAGE'),('SELECT')) v(privilege)

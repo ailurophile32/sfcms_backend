@@ -323,6 +323,8 @@ def configure_local(database):
             # require RC and native concurrency verification, not a label match.
             cursor.execute(sql.SQL("ALTER ROLE sfjzcms_app IN DATABASE {} SET default_transaction_isolation='read committed'").format(sql.Identifier(database)))
     with pg_connection(database) as target:
+        # 公共 schema 的建表权限由角色配置维护，不依赖迁移核验步骤。
+        target.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         target.execute("GRANT USAGE ON SCHEMA public TO sfjzcms_app; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO sfjzcms_app; GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO sfjzcms_app; GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO sfjzcms_app;")
         target.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO sfjzcms_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO sfjzcms_app;")
     config["SFJ_PG_USERNAME"], config["SFJ_PG_PASSWORD"] = "sfjzcms_app", password
@@ -332,7 +334,7 @@ def configure_local(database):
 
 
 def seal_pg(path, database):
-    """Record a verified data snapshot, distinct from later application acceptance."""
+    """核验数据和触发器并输出本地报告，不向数据库登记迁移标记。"""
     connection, metadata = read_snapshot(path)
     with closing(connection), pg_connection(database) as target:
         report = verify_pg(connection, metadata, target)
@@ -341,10 +343,6 @@ def seal_pg(path, database):
             expected = len(metadata["triggers"]) + 3 * sum("on update" in c["EXTRA"].lower() for c in metadata["columns"])
             if cursor.fetchone()[0] != expected:
                 raise RuntimeError("Target trigger inventory is incomplete")
-            cursor.execute("CREATE SCHEMA IF NOT EXISTS sfjz_migration; REVOKE CREATE ON SCHEMA public FROM PUBLIC; CREATE TABLE IF NOT EXISTS sfjz_migration.state(id integer PRIMARY KEY CHECK(id=1),schema_version integer NOT NULL,source_database text NOT NULL,snapshot_sha256 text NOT NULL,data_verified boolean NOT NULL,verified_at timestamptz NOT NULL)")
-            digest = path.with_suffix(path.suffix + ".sha256").read_text(encoding="ascii").strip()
-            cursor.execute("INSERT INTO sfjz_migration.state VALUES(1,1,%s,%s,true,clock_timestamp()) ON CONFLICT(id) DO UPDATE SET schema_version=1,source_database=EXCLUDED.source_database,snapshot_sha256=EXCLUDED.snapshot_sha256,data_verified=true,verified_at=EXCLUDED.verified_at", (SOURCE_DATABASE, digest))
-            cursor.execute("GRANT USAGE ON SCHEMA sfjz_migration TO sfjzcms_app; GRANT SELECT ON sfjz_migration.state TO sfjzcms_app")
     (path.parent / f"verification-{database}.json").write_text(dumps(report), encoding="utf-8")
     print(dumps({"database": database, "data_verified": True, "application_acceptance": "pending"}))
 

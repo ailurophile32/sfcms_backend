@@ -10,8 +10,6 @@ DO $$ BEGIN RAISE EXCEPTION '需指定该批原始回滚清单 rollback_file'; E
 DO $$
 DECLARE
     b jsonb;
-    restore_evidence jsonb;
-    current_evidence jsonb;
     c record;
     t record;
     actual_hash text;
@@ -21,27 +19,13 @@ DECLARE
     restore_failed boolean;
 BEGIN
     SELECT manifest INTO STRICT b FROM pg_temp.sfjz_patch_backup;
+    -- 旧启动核验清单涉及已退役对象，不能当作当前业务或权限回滚清单执行。
     IF b->'scope' IS DISTINCT FROM (SELECT to_jsonb(s) FROM pg_temp.sfjz_patch_scope s)
        OR jsonb_typeof(b->'rows') IS DISTINCT FROM 'array'
        OR jsonb_typeof(b->'role_settings') IS DISTINCT FROM 'array'
-       OR jsonb_typeof(b->'revoke') IS DISTINCT FROM 'array' THEN
+       OR jsonb_typeof(b->'revoke') IS DISTINCT FROM 'array'
+       OR b ? 'restore_verification' THEN
         RAISE EXCEPTION '回滚清单与当前库、批次或执行账号不匹配';
-    END IF;
-
-    IF b ? 'restore_verification' THEN
-        restore_evidence := b->'restore_verification';
-        IF b#>>'{scope,batch}'<>'1' OR b->'rows'<>'[]'::jsonb
-           OR to_regclass('sfjz_migration.restore_verification') IS NULL THEN
-            RAISE EXCEPTION '恢复核验回滚清单或数据库状态不匹配';
-        END IF;
-        LOCK TABLE sfjz_migration.restore_verification IN ACCESS EXCLUSIVE MODE;
-        SELECT jsonb_build_object('row',to_jsonb(v),'acl',p.relacl::text,'owner',pg_get_userbyid(p.relowner))
-          INTO current_evidence
-          FROM sfjz_migration.restore_verification v
-          JOIN pg_class p ON p.oid='sfjz_migration.restore_verification'::regclass;
-        IF current_evidence IS DISTINCT FROM restore_evidence THEN
-            RAISE EXCEPTION '恢复核验记录或授权已修改，请核对后定向回退';
-        END IF;
     END IF;
 
     FOR c IN SELECT * FROM jsonb_to_recordset(b->'rows') AS r(
@@ -67,7 +51,7 @@ BEGIN
                 IF EXISTS (SELECT 1 FROM sys_mail_task WHERE mail_type=15) THEN
                     RAISE EXCEPTION '邮件模板 15 已关联任务，请保留模板并评审定向回退';
                 END IF;
-            ELSIF t.rel<>'sfjz_migration.state'::regclass THEN
+            ELSE
                 RAISE EXCEPTION '回滚清单包含未知的新增记录';
             END IF;
             EXECUTE format('DELETE FROM %s WHERE %I::text=$1',t.rel,t.pk) USING c.id;
@@ -118,9 +102,6 @@ BEGIN
         END LOOP;
     ELSIF b->'role_settings'<>'[]'::jsonb OR b->'revoke'<>'[]'::jsonb THEN
         RAISE EXCEPTION '业务批次的回滚清单包含授权';
-    END IF;
-    IF restore_evidence IS NOT NULL THEN
-        DROP TABLE sfjz_migration.restore_verification RESTRICT;
     END IF;
 END $$;
 

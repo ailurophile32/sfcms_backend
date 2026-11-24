@@ -31,10 +31,6 @@ BEGIN
         RAISE EXCEPTION '另一个业务重置正在执行';
     END IF;
     SELECT document INTO m FROM reset_manifest;
-    IF NOT EXISTS (SELECT 1 FROM sfjz_migration.state WHERE id=1 AND schema_version=1
-                   AND source_database='sfjzcms_dev' AND data_verified) THEN
-        RAISE EXCEPTION '既有 PostgreSQL 安装的迁移校验标记不完整';
-    END IF;
     FOR key IN SELECT jsonb_array_elements_text(m->'protected') LOOP
         IF to_regclass(format('public.%I',key)) IS NULL THEN
             RAISE EXCEPTION '缺少受保护系统表 %，请先完成对应系统升级',key;
@@ -50,8 +46,6 @@ BEGIN
         END IF;
         EXECUTE format('LOCK TABLE public.%I IN ACCESS EXCLUSIVE MODE',r.relname);
     END LOOP;
-    -- 迁移标记也锁定并纳入提交前一致性校验。
-    LOCK TABLE sfjz_migration.state IN ACCESS EXCLUSIVE MODE;
     FOR source IN SELECT * FROM jsonb_array_elements(m->'functions') LOOP
         existing := to_regprocedure(source->>'signature');
         IF existing IS NULL OR md5(pg_get_functiondef(existing)) <> source->>'digest' THEN
@@ -146,7 +140,6 @@ CREATE TEMP TABLE reset_protected_before(table_name text PRIMARY KEY,state jsonb
 INSERT INTO reset_protected_before
 SELECT t,pg_temp.reset_table_state(format('public.%I',t)::regclass,t='sys_menu')
 FROM reset_manifest CROSS JOIN LATERAL jsonb_array_elements_text(document->'protected') t;
-INSERT INTO reset_protected_before VALUES('sfjz_migration.state',pg_temp.reset_table_state('sfjz_migration.state'::regclass));
 
 CREATE FUNCTION pg_temp.reset_sequence_state(target oid) RETURNS jsonb LANGUAGE plpgsql AS $fn$
 DECLARE value jsonb; definition jsonb;
@@ -11772,8 +11765,7 @@ BEGIN
         RAISE EXCEPTION '流程 JSON 仍含环境身份绑定';
     END IF;
     FOR rec IN SELECT * FROM reset_protected_before LOOP
-        IF pg_temp.reset_table_state(CASE WHEN rec.table_name='sfjz_migration.state' THEN 'sfjz_migration.state'::regclass
-           ELSE format('public.%I',rec.table_name)::regclass END,rec.table_name='sys_menu') IS DISTINCT FROM rec.state THEN
+        IF pg_temp.reset_table_state(format('public.%I',rec.table_name)::regclass,rec.table_name='sys_menu') IS DISTINCT FROM rec.state THEN
             RAISE EXCEPTION '受保护表发生非授权变化：%',rec.table_name;
         END IF;
     END LOOP;

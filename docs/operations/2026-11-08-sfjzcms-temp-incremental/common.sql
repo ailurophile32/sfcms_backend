@@ -57,10 +57,8 @@ CREATE TEMP TABLE sfjz_patch_tables (
 SELECT batch='1' AS sfjz_b1, batch='2' AS sfjz_b2, batch='3' AS sfjz_b3, batch='4' AS sfjz_b4
 FROM pg_temp.sfjz_patch_scope \gset
 
-\if :sfjz_b1
-LOCK TABLE sfjz_migration.state IN SHARE ROW EXCLUSIVE MODE;
-INSERT INTO sfjz_patch_tables VALUES ('sfjz_migration.state', 'id', '{}', '{}');
-\elif :sfjz_b2
+-- 批次 1 只配置应用权限及会话设置，不跟踪或写入业务行。
+\if :sfjz_b2
 LOCK TABLE sys_menu, sys_role_menu, sys_form_code, sf_dict_type, sf_dict_data, sys_workflow_config,
            sys_table_column_default, sys_table_form_field_default, sys_notification_rule,
            sys_mail_template IN SHARE ROW EXCLUSIVE MODE;

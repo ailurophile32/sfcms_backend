@@ -42,12 +42,6 @@ BEGIN
     IF e.digest !~ '^[0-9a-f]{64}$' OR e.evidence_ref IS NULL THEN
         RAISE EXCEPTION '需提供已核实且对应目标库的快照 SHA-256 和迁移/恢复证据编号';
     END IF;
-    IF EXISTS (SELECT 1 FROM sfjz_migration.state WHERE id=1 AND
-               (schema_version<>1 OR source_database<>'sfjzcms_dev' OR NOT data_verified OR snapshot_sha256<>e.digest))
-       OR ((SELECT batch FROM pg_temp.sfjz_patch_scope)<>'1' AND
-           NOT EXISTS (SELECT 1 FROM sfjz_migration.state WHERE id=1)) THEN
-        RAISE EXCEPTION '目标库迁移校验记录不存在或与证据不一致';
-    END IF;
 END $$;
 
 SELECT pg_temp.sfjz_capture('pg_temp.sfjz_patch_before');
@@ -56,10 +50,6 @@ ON COMMIT DROP;
 
 \if :sfjz_b1
 \ir application-access.sql
-
-INSERT INTO sfjz_migration.state(id,schema_version,source_database,snapshot_sha256,data_verified,verified_at)
-SELECT 1,1,'sfjzcms_dev',digest,true,clock_timestamp() FROM pg_temp.sfjz_patch_evidence
-ON CONFLICT (id) DO NOTHING;
 
 \elif :sfjz_b2
 DO $$
@@ -619,8 +609,7 @@ BEGIN
         SELECT 1 FROM pg_temp.sfjz_patch_before b FULL JOIN pg_temp.sfjz_patch_after a USING(rel,id)
         JOIN pg_temp.sfjz_patch_tables t ON t.rel=coalesce(b.rel,a.rel)
         WHERE a.id IS NULL
-           OR (b.id IS NULL AND t.rel NOT IN ('sfjz_migration.state'::regclass,
-                                             'public.sys_menu'::regclass,'public.sys_mail_template'::regclass))
+           OR (b.id IS NULL AND t.rel NOT IN ('public.sys_menu'::regclass,'public.sys_mail_template'::regclass))
            OR (b.id IS NOT NULL AND a.id IS NOT NULL
                AND (b.row_data-t.fields) IS DISTINCT FROM (a.row_data-t.fields))
     ) THEN

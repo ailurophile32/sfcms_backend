@@ -6,7 +6,7 @@
 
 ## PostgreSQL 与迁移
 
-当前工作区使用 PostgreSQL。所需版本以 `PostgresqlDatabaseVerifier` 和部署配置为准，连接目标以本次方案及实际连接为准；配置文件不能代替已连接环境的核验。
+当前工作区使用 PostgreSQL。所需版本以部署配置和实际使用的 SQL 能力为准，连接目标以本次方案及实际连接为准；配置文件不能代替已连接环境的核验。应用不再设置数据库启动门禁，迁移核验由显式执行的工具及报告承担。
 
 - 使用 PostgreSQL 类型、标识符、`COMMENT ON`、`ON CONFLICT` 和对应系统目录。历史 MySQL 脚本只用于追溯，不能原样用于当前数据库。
 - JDK、Maven 和框架版本读取实际 POM 与部署环境；查询沿现有 MyBatis Mapper 维护。
