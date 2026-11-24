@@ -71,11 +71,17 @@ public class NuclearQualityPlanDocumentConverter
                 throw new ServiceException("文档排版引擎返回的文件不是有效Word");
             return bytes;
         }
-        catch (ServiceException error) { throw error; }
+        catch (ServiceException error)
+        { logConversionFailure(directory,format,error); throw error; }
         catch (InterruptedException error)
-        { Thread.currentThread().interrupt(); throw new ServiceException("文档转换已中断，请重试"); }
+        {
+            Thread.currentThread().interrupt();
+            logConversionFailure(directory,format,error);
+            throw new ServiceException("文档转换已中断，请重试");
+        }
         catch (Exception error)
         {
+            logConversionFailure(directory,format,error);
             ServiceException wrapped = new ServiceException("完整文档排版或PDF转换失败，请检查服务器Office能力或liangyu.document-converter.command配置");
             wrapped.initCause(error); throw wrapped;
         }
@@ -89,6 +95,29 @@ public class NuclearQualityPlanDocumentConverter
                 catch (Exception error) { org.slf4j.LoggerFactory.getLogger(getClass()).warn("文档转换临时目录清理失败：{}", directory, error); }
             }
         }
+    }
+
+    /** 清理临时目录前记录异常链及引擎输出，诊断读取失败不能覆盖原始异常。 */
+    private void logConversionFailure(Path directory, String format, Exception error)
+    {
+        String diagnostic = "（未生成排版引擎日志）";
+        try
+        {
+            if (directory != null && Files.isRegularFile(directory.resolve("engine.log")))
+            {
+                // 部分Windows引擎混用编码；用替换字符保留可读内容，避免解码异常掩盖真正错误。
+                String output = new String(Files.readAllBytes(directory.resolve("engine.log")),StandardCharsets.UTF_8);
+                diagnostic = output.substring(Math.max(0,output.length()-6000));
+            }
+        }
+        catch (Exception diagnosticError) { diagnostic = "读取排版引擎日志失败：" + diagnosticError; }
+        String os = System.getProperty("os.name", "");
+        String engine = command.isBlank()
+                ? (os.toLowerCase(Locale.ROOT).contains("win") ? "Windows COM: Word.Application / powershell.exe" : "soffice")
+                : command;
+        org.slf4j.LoggerFactory.getLogger(getClass()).error(
+                "完整文档转换失败：format={}，engine={}，os={}，user={}，directory={}，engineOutput={}",
+                format,engine,os,System.getProperty("user.name", ""),directory,diagnostic,error);
     }
 
     private ProcessBuilder office(String executable, Path directory, String format, Path output, Path input)
@@ -106,10 +135,9 @@ public class NuclearQualityPlanDocumentConverter
             if (!process.waitFor(120, TimeUnit.SECONDS)) throw new ServiceException("完整文档转换超过120秒，请重试或联系管理员检查排版引擎");
             if (process.exitValue() != 0)
             {
-                String diagnostic = Files.readString(directory.resolve("engine.log"), StandardCharsets.UTF_8);
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn("文档排版进程失败pid={} exit={} diagnostic={}", process.pid(), process.exitValue(),
-                        diagnostic.substring(Math.max(0,diagnostic.length()-6000)));
-                throw new ServiceException("完整文档排版失败，请检查模板及服务器排版引擎");
+                ServiceException error = new ServiceException("完整文档排版失败，请检查模板及服务器排版引擎");
+                error.initCause(new IllegalStateException("排版进程非正常退出：pid=" + process.pid() + "，exit=" + process.exitValue()));
+                throw error;
             }
         }
         finally
