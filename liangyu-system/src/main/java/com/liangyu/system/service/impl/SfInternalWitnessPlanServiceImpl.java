@@ -1205,13 +1205,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         String currentDuplicateKey = buildActiveKey(current);
         String currentActiveKey = current.getActiveKey();
         prepareForSave(plan, operName, false, current.getWitnessPointType());
-        if (hasOtherDuplicatePlan(plan, plan.getPlanId()))
-        {
-            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
-        }
         if (Objects.equals(currentDuplicateKey, buildActiveKey(plan)))
         {
+            // 已确认重复创建或历史同点计划可以维护非判重字段，保留各自唯一键。
             plan.setActiveKey(currentActiveKey);
+        }
+        else if (hasOtherDuplicatePlan(plan, plan.getPlanId()))
+        {
+            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
         }
         int rows;
         try
