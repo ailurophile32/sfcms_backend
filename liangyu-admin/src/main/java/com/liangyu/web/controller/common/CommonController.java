@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,6 +49,34 @@ public class CommonController
     private TemporaryDownloadService temporaryDownloads;
 
     private static final String FILE_DELIMITER = ",";
+
+    /** 登录用户下载固定操作手册，不接受客户端文件路径，也不开放整个 doc 目录。 */
+    @GetMapping("/manual")
+    public void manualDownload(HttpServletResponse response)
+    {
+        try
+        {
+            SecurityUtils.getUserId();
+            String fileName = "上发监造管理平台用户手册v1.1.pdf";
+            var manual = new ClassPathResource("doc/" + fileName);
+            if (!manual.exists())
+            {
+                throw new ServiceException("操作手册不存在，请联系管理员", HttpServletResponse.SC_NOT_FOUND);
+            }
+            try (var input = manual.getInputStream())
+            {
+                response.setHeader("Cache-Control", "no-store");
+                response.setContentType(MediaType.APPLICATION_PDF_VALUE);
+                response.setContentLengthLong(manual.contentLength());
+                FileUtils.setAttachmentResponseHeader(response, fileName);
+                input.transferTo(response.getOutputStream());
+            }
+        }
+        catch (Exception e)
+        {
+            throw fileFailure(response, e);
+        }
+    }
 
     /** 专用照片上传：真实解码并生成缩略图，原件与元数据随业务表单关联。 */
     @PostMapping("/upload/photo")

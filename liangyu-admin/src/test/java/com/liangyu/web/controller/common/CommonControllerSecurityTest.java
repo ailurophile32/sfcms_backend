@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URLDecoder;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -72,6 +75,31 @@ class CommonControllerSecurityTest
         assertFalse(Files.exists(file));
         mvc.perform(get("/common/download").param("fileName", "private.xlsx"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void manualRejectsAnonymousRequestsWithoutExposingThePdf() throws Exception
+    {
+        mvc.perform(get("/common/manual"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(header().doesNotExist("Content-Disposition"));
+    }
+
+    @Test void manualDownloadsTheExactPackagedPdfAndIgnoresClientFilePaths() throws Exception
+    {
+        login(101L);
+        var result = mvc.perform(get("/common/manual").param("fileName", "../../pom.xml").param("delete", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Content-Length", "33999516"))
+                .andReturn();
+        var response = result.getResponse();
+        assertEquals("78b5b1baf5ae717b769d29ce6bb434c3cc00aa45475a89ca8ec71cb680aee5a0",
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(response.getContentAsByteArray())));
+        String disposition = URLDecoder.decode(response.getHeader("Content-Disposition"), StandardCharsets.UTF_8);
+        assertTrue(disposition.startsWith("attachment;"));
+        assertTrue(disposition.contains("上发监造管理平台用户手册v1.1.pdf"));
     }
 
     @Test void genericDownloadAndAnonymousTextPreviewCannotBypassPrivateDirectories() throws Exception

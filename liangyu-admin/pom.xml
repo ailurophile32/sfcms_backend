@@ -60,6 +60,15 @@
                     <exclude>application-desktop.yml</exclude>
                 </excludes>
             </resource>
+            <!-- 操作手册源文件保留在根 doc；仅收录手册，禁止过滤 PDF 二进制内容。 -->
+            <resource>
+                <directory>${project.basedir}/../doc</directory>
+                <targetPath>doc</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>上发监造管理平台用户手册v1.1.pdf</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>
