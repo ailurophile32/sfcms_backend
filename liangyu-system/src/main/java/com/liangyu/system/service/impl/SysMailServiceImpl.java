@@ -302,9 +302,10 @@ public class SysMailServiceImpl implements ISysMailService
         SysMailTemplate template = trimmedTemplate(request, type);
         List<String> errors = MailTemplateRenderer.validate(type, template.getSubjectTemplate(),
                 template.getBodyTemplate(), template.getCardFields(), template.getCtaText());
-        // 与真实邮件使用同一链接规则：未配置站点地址时，预览同样显示“请登录上发监造 CMS 查看”。
+        // 与真实邮件使用同一链接和视觉主题规则：未配置站点地址时，预览同样显示“请登录上发监造 CMS 查看”。
         MailTemplateRenderer.RenderedMail mail = MailTemplateRenderer.render(template,
-                MailTemplateRenderer.sampleValues(), properties.entryLink("0".repeat(32)));
+                MailTemplateRenderer.sampleValues(), properties.entryLink("0".repeat(32)),
+                MailTemplateRenderer.toneOf(type, false));
         return new MailTemplatePreview(mail.subject(), mail.bodyHtml(), errors);
     }
 

@@ -193,7 +193,16 @@ class SysMailServiceImplTest
         request.setBodyTemplate("{{不存在}}");
         MailTemplatePreview withBase = service.previewTemplate(request);
         assertTrue(withBase.bodyHtml().contains("https://cms.example.com/notice-entry?k="));
+        assertTrue(withBase.bodyHtml().contains("background:#1f3a68;"));
+        assertFalse(withBase.bodyHtml().contains("【临期提醒】"));
         assertEquals(List.of("未知变量：不存在"), withBase.errors(), "预览照常渲染，同时返回保存时会拦截的问题");
+
+        SysMailTemplate dueSoon = template(MailType.TODO_DUE_SOON, "[临期] {{业务单号}} 待办将于 {{截止时间}} 到期");
+        dueSoon.setCardFields("[0,1,2,4]");
+        MailTemplatePreview dueSoonPreview = service.previewTemplate(dueSoon);
+        assertTrue(dueSoonPreview.bodyHtml().contains("background:#c25700;"));
+        assertTrue(dueSoonPreview.bodyHtml().contains("【临期提醒】"));
+        assertTrue(dueSoonPreview.bodyHtml().contains("background:#fff3db;"));
     }
 
     @Test

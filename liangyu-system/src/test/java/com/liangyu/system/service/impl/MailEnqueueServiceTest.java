@@ -150,7 +150,11 @@ class MailEnqueueServiceTest
         service.registerNewMessages(SCAN_START);
 
         assertEquals("[待办·临期] 工作联系单 GZ-1 待您办理", inserted.get(0).getSubject());
+        assertTrue(inserted.get(0).getBodyHtml().contains("background:#c25700;"));
+        assertTrue(inserted.get(0).getBodyHtml().contains("【临期提醒】"));
         assertEquals("[待办] 工作联系单 GZ-1 待您办理", inserted.get(1).getSubject());
+        assertTrue(inserted.get(1).getBodyHtml().contains("background:#1f3a68;"));
+        assertFalse(inserted.get(1).getBodyHtml().contains("【临期提醒】"));
     }
 
     @Test
@@ -325,6 +329,8 @@ class MailEnqueueServiceTest
         SysMailTask task = inserted.get(0);
         assertEquals(MailType.TODO_DUE_SOON.getCode(), task.getMailType());
         assertEquals(at(2026, 11, 4, 9, 0), task.getNextAttemptTime());
+        assertTrue(task.getBodyHtml().contains("background:#c25700;"));
+        assertTrue(task.getBodyHtml().contains("【临期提醒】"));
     }
 
     private static Date at(int year, int month, int day, int hour, int minute)

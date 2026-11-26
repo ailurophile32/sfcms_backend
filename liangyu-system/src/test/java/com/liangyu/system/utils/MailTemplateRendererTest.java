@@ -9,6 +9,7 @@ import com.liangyu.system.domain.SysMailTemplate;
 import com.liangyu.system.enums.MailCardField;
 import com.liangyu.system.enums.MailTemplateVariable;
 import com.liangyu.system.enums.MailType;
+import com.liangyu.system.utils.MailTemplateRenderer.MailVisualTone;
 import com.liangyu.system.utils.MailTemplateRenderer.RenderedMail;
 import java.util.EnumMap;
 import java.util.List;
@@ -42,6 +43,33 @@ class MailTemplateRendererTest
         assertFalse(mail.bodyHtml().contains(">发起人</td>"));
         assertTrue(mail.bodyHtml().contains("<a href=\"" + LINK + "\""));
         assertTrue(mail.bodyHtml().contains(">前往 CMS 办理</a>"));
+        assertTrue(mail.bodyHtml().contains("background:#1f3a68;"));
+        assertTrue(mail.bodyHtml().contains("background:#1677ff;"));
+        assertFalse(mail.bodyHtml().contains("【临期提醒】"));
+    }
+
+    @Test
+    void rendersWarningToneForDueSoonMail()
+    {
+        assertEquals(MailVisualTone.WARNING, MailTemplateRenderer.toneOf(MailType.TODO_DUE_SOON, false));
+        assertEquals(MailVisualTone.WARNING, MailTemplateRenderer.toneOf(MailType.WORKFLOW_TODO, true));
+        assertEquals(MailVisualTone.NORMAL, MailTemplateRenderer.toneOf(MailType.WORKFLOW_TODO, false));
+        assertEquals(MailVisualTone.NORMAL, MailTemplateRenderer.toneOf(MailType.TODO_OVERDUE, false));
+
+        RenderedMail mail = MailTemplateRenderer.render(
+                template("[临期] {{业务单号}} 待办将于 {{截止时间}} 到期", "{{收件人}}，您好：\n以下待办即将到期，请尽快办理。",
+                        "[0,1,2,4]", "前往 CMS 办理"),
+                MailTemplateRenderer.sampleValues(), LINK, MailVisualTone.WARNING);
+
+        assertTrue(mail.bodyHtml().contains("border:1px solid #ffd591;"));
+        assertTrue(mail.bodyHtml().contains("background:#c25700;color:#ffffff;padding:12px 20px;"));
+        assertTrue(mail.bodyHtml().contains(">临期提醒</span>"));
+        assertTrue(mail.bodyHtml().contains("border-left:4px solid #fa8c16;"));
+        assertTrue(mail.bodyHtml().contains("【临期提醒】该事项即将到达办理截止时间，请尽快处理。"));
+        assertTrue(mail.bodyHtml().contains("background:#fffaf2;border:1px solid #ffe7ba;"));
+        assertTrue(mail.bodyHtml().contains("<tr style=\"background:#fff3db;\"><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#86909c;white-space:nowrap;vertical-align:top;\">截止时间</td><td style=\"padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#c25700;font-weight:600;\">2026-10-24 17:00</td></tr>"));
+        assertFalse(mail.bodyHtml().contains("<tr style=\"background:#fff3db;\"><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#86909c;white-space:nowrap;vertical-align:top;\">业务单号</td>"));
+        assertTrue(mail.bodyHtml().contains("display:inline-block;background:#c25700;color:#ffffff;text-decoration:none;padding:8px 20px;border-radius:4px;font-weight:600;"));
     }
 
     @Test

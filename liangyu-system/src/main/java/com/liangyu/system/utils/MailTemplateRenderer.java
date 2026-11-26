@@ -53,6 +53,66 @@ public final class MailTemplateRenderer
     {
     }
 
+    /** 邮件视觉主题：普通邮件保持深蓝品牌基调，临期邮件采用高对比琥珀橙警告主题。 */
+    public enum MailVisualTone
+    {
+        NORMAL("#e5e6eb", "#1f3a68", null, null, null, null, null, null, null, null, "#fafbfc", "#eef0f3", null, null,
+                "#1677ff", "500"),
+        WARNING("#ffd591", "#c25700", "临期提醒", "#fff7e6", "#ad4e00", "#fff7e6", "#ffd591", "#fa8c16", "#ad4e00",
+                "【临期提醒】该事项即将到达办理截止时间，请尽快处理。", "#fffaf2", "#ffe7ba", "#fff3db", "#c25700",
+                "#c25700", "600");
+
+        private final String outerBorder;
+        private final String headerBg;
+        private final String headerBadgeText;
+        private final String headerBadgeBg;
+        private final String headerBadgeColor;
+        private final String bannerBg;
+        private final String bannerBorderBottom;
+        private final String bannerLeftAccent;
+        private final String bannerColor;
+        private final String bannerText;
+        private final String cardBg;
+        private final String cardBorder;
+        private final String dueRowBg;
+        private final String dueValueColor;
+        private final String ctaBg;
+        private final String ctaWeight;
+
+        MailVisualTone(String outerBorder, String headerBg, String headerBadgeText, String headerBadgeBg,
+                String headerBadgeColor, String bannerBg, String bannerBorderBottom, String bannerLeftAccent,
+                String bannerColor, String bannerText, String cardBg, String cardBorder, String dueRowBg,
+                String dueValueColor, String ctaBg, String ctaWeight)
+        {
+            this.outerBorder = outerBorder;
+            this.headerBg = headerBg;
+            this.headerBadgeText = headerBadgeText;
+            this.headerBadgeBg = headerBadgeBg;
+            this.headerBadgeColor = headerBadgeColor;
+            this.bannerBg = bannerBg;
+            this.bannerBorderBottom = bannerBorderBottom;
+            this.bannerLeftAccent = bannerLeftAccent;
+            this.bannerColor = bannerColor;
+            this.bannerText = bannerText;
+            this.cardBg = cardBg;
+            this.cardBorder = cardBorder;
+            this.dueRowBg = dueRowBg;
+            this.dueValueColor = dueValueColor;
+            this.ctaBg = ctaBg;
+            this.ctaWeight = ctaWeight;
+        }
+    }
+
+    /** 统一决定登记与预览的视觉主题：待办临期及发出即临期的流程待办使用警告色，其余保持默认样式。 */
+    public static MailVisualTone toneOf(MailType mailType, boolean dueSoonOnNotify)
+    {
+        if (mailType == MailType.TODO_DUE_SOON || dueSoonOnNotify)
+        {
+            return MailVisualTone.WARNING;
+        }
+        return MailVisualTone.NORMAL;
+    }
+
     /**
      * 校验管理员提交的模板，返回全部错误文案，空列表表示通过。
      * 长度按字符（码点）计算，与 MySQL varchar 的计数方式一致。
@@ -143,12 +203,20 @@ public final class MailTemplateRenderer
     }
 
     /**
-     * 用模板和变量值渲染邮件。缺少的变量按空字符串处理；卡片字段格式异常时不显示卡片，
+     * 用模板和变量值按默认视觉主题渲染邮件。缺少的变量按空字符串处理；卡片字段格式异常时不显示卡片，
      * 不因个别模板数据问题阻断发送。link 只接受 http/https，其他协议不生成可点击链接。
      */
     public static RenderedMail render(SysMailTemplate template, Map<MailTemplateVariable, String> values,
             String link)
     {
+        return render(template, values, link, MailVisualTone.NORMAL);
+    }
+
+    /** 按指定视觉主题渲染邮件；tone 为空时回退为默认主题。 */
+    public static RenderedMail render(SysMailTemplate template, Map<MailTemplateVariable, String> values,
+            String link, MailVisualTone tone)
+    {
+        MailVisualTone safeTone = tone == null ? MailVisualTone.NORMAL : tone;
         Map<MailTemplateVariable, String> safeValues = values == null ? Map.of() : values;
         String subject = cleanSubject(fill(template.getSubjectTemplate(), safeValues));
         String intro = escape(fill(template.getBodyTemplate(), safeValues)).replace("\r\n", "\n").replace("\n", "<br/>");
@@ -157,14 +225,14 @@ public final class MailTemplateRenderer
         html.append("<div style=\"background:#f0f2f5;padding:16px;font-family:-apple-system,'Segoe UI','PingFang SC',")
                 .append("'Microsoft YaHei',sans-serif;\">")
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" ")
-                .append("style=\"max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e6eb;")
-                .append("border-collapse:collapse;\">")
-                .append("<tr><td style=\"background:#1f3a68;color:#ffffff;padding:12px 20px;font-size:15px;")
-                .append("font-weight:600;\">上发监造 CMS</td></tr>")
-                .append("<tr><td style=\"padding:20px;font-size:14px;line-height:1.7;color:#1f2329;\">")
+                .append("style=\"max-width:600px;margin:0 auto;background:#ffffff;border:1px solid ")
+                .append(safeTone.outerBorder).append(";border-collapse:collapse;\">");
+        appendHeader(html, safeTone);
+        appendBanner(html, safeTone);
+        html.append("<tr><td style=\"padding:20px;font-size:14px;line-height:1.7;color:#1f2329;\">")
                 .append("<p style=\"margin:0 0 12px;\">").append(intro).append("</p>");
-        appendCard(html, fields == null ? List.of() : fields, safeValues);
-        appendLink(html, template.getCtaText(), link);
+        appendCard(html, fields == null ? List.of() : fields, safeValues, safeTone);
+        appendLink(html, template.getCtaText(), link, safeTone);
         html.append("</td></tr>")
                 .append("<tr><td style=\"padding:12px 20px;background:#fafbfc;border-top:1px solid #eef0f3;")
                 .append("font-size:12px;color:#86909c;\">").append(escape(FOOTER)).append("</td></tr>")
@@ -245,17 +313,59 @@ public final class MailTemplateRenderer
         return singleLine.substring(0, singleLine.offsetByCodePoints(0, SUBJECT_MAX_LENGTH));
     }
 
+    private record CardRow(String label, String value, boolean highlight)
+    {
+    }
+
+    private static void appendHeader(StringBuilder html, MailVisualTone tone)
+    {
+        html.append("<tr><td style=\"background:").append(tone.headerBg)
+                .append(";color:#ffffff;padding:12px 20px;font-size:15px;font-weight:600;\">");
+        if (tone.headerBadgeText == null)
+        {
+            html.append("上发监造 CMS");
+        }
+        else
+        {
+            // 用嵌套表格替代 flex，确保 Outlook 等企业邮箱客户端左右对齐不坍塌。
+            html.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" ")
+                    .append("style=\"border-collapse:collapse;\"><tr>")
+                    .append("<td style=\"color:#ffffff;font-size:15px;font-weight:600;\">上发监造 CMS</td>")
+                    .append("<td align=\"right\" style=\"white-space:nowrap;\">")
+                    .append("<span style=\"display:inline-block;background:").append(tone.headerBadgeBg)
+                    .append(";color:").append(tone.headerBadgeColor)
+                    .append(";font-size:12px;font-weight:600;padding:2px 8px;border-radius:3px;\">")
+                    .append(escape(tone.headerBadgeText)).append("</span></td></tr></table>");
+        }
+        html.append("</td></tr>");
+    }
+
+    private static void appendBanner(StringBuilder html, MailVisualTone tone)
+    {
+        if (tone.bannerText == null)
+        {
+            return;
+        }
+        html.append("<tr><td style=\"background:").append(tone.bannerBg)
+                .append(";border-bottom:1px solid ").append(tone.bannerBorderBottom)
+                .append(";border-left:4px solid ").append(tone.bannerLeftAccent)
+                .append(";padding:8px 16px;font-size:13px;font-weight:600;color:").append(tone.bannerColor)
+                .append(";\">").append(escape(tone.bannerText)).append("</td></tr>");
+    }
+
     /** 业务类型固定排第一行，其余按卡片字段编码顺序；空值不占行。 */
     private static void appendCard(StringBuilder html, List<MailCardField> fields,
-            Map<MailTemplateVariable, String> values)
+            Map<MailTemplateVariable, String> values, MailVisualTone tone)
     {
-        List<String[]> rows = new ArrayList<>();
-        addRow(rows, MailTemplateVariable.BUSINESS_NAME.getLabel(), values.get(MailTemplateVariable.BUSINESS_NAME));
+        List<CardRow> rows = new ArrayList<>();
+        addRow(rows, MailTemplateVariable.BUSINESS_NAME.getLabel(), values.get(MailTemplateVariable.BUSINESS_NAME),
+                false);
         for (MailCardField field : MailCardField.values())
         {
             if (fields.contains(field))
             {
-                addRow(rows, field.getLabel(), values.get(field.getVariable()));
+                boolean highlight = field == MailCardField.DUE_TIME && tone.dueValueColor != null;
+                addRow(rows, field.getLabel(), values.get(field.getVariable()), highlight);
             }
         }
         if (rows.isEmpty())
@@ -263,26 +373,31 @@ public final class MailTemplateRenderer
             return;
         }
         html.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" ")
-                .append("style=\"margin:12px 0 18px;background:#fafbfc;border:1px solid #eef0f3;border-collapse:collapse;\">");
-        for (String[] row : rows)
+                .append("style=\"margin:12px 0 18px;background:").append(tone.cardBg)
+                .append(";border:1px solid ").append(tone.cardBorder).append(";border-collapse:collapse;\">");
+        for (CardRow row : rows)
         {
-            html.append("<tr><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #eef0f3;color:#86909c;")
-                    .append("white-space:nowrap;vertical-align:top;\">").append(escape(row[0])).append("</td>")
-                    .append("<td style=\"padding:7px 12px;border-bottom:1px solid #eef0f3;\">")
-                    .append(escape(row[1])).append("</td></tr>");
+            html.append(row.highlight() && tone.dueRowBg != null
+                    ? "<tr style=\"background:" + tone.dueRowBg + ";\">" : "<tr>")
+                    .append("<td style=\"width:96px;padding:7px 12px;border-bottom:1px solid ").append(tone.cardBorder)
+                    .append(";color:#86909c;white-space:nowrap;vertical-align:top;\">")
+                    .append(escape(row.label())).append("</td>")
+                    .append("<td style=\"padding:7px 12px;border-bottom:1px solid ").append(tone.cardBorder).append(";")
+                    .append(row.highlight() ? "color:" + tone.dueValueColor + ";font-weight:600;" : "")
+                    .append("\">").append(escape(row.value())).append("</td></tr>");
         }
         html.append("</table>");
     }
 
-    private static void addRow(List<String[]> rows, String label, String value)
+    private static void addRow(List<CardRow> rows, String label, String value, boolean highlight)
     {
         if (!isBlank(value))
         {
-            rows.add(new String[] { label, value });
+            rows.add(new CardRow(label, value, highlight));
         }
     }
 
-    private static void appendLink(StringBuilder html, String cta, String link)
+    private static void appendLink(StringBuilder html, String cta, String link, MailVisualTone tone)
     {
         if (link == null || !(link.startsWith("https://") || link.startsWith("http://")))
         {
@@ -290,8 +405,9 @@ public final class MailTemplateRenderer
             return;
         }
         String safeLink = escape(link);
-        html.append("<a href=\"").append(safeLink).append("\" style=\"display:inline-block;background:#1677ff;")
-                .append("color:#ffffff;text-decoration:none;padding:8px 20px;border-radius:4px;font-weight:500;\">")
+        html.append("<a href=\"").append(safeLink).append("\" style=\"display:inline-block;background:")
+                .append(tone.ctaBg).append(";color:#ffffff;text-decoration:none;padding:8px 20px;border-radius:4px;")
+                .append("font-weight:").append(tone.ctaWeight).append(";\">")
                 .append(escape(cta)).append("</a>")
                 .append("<p style=\"margin:14px 0 0;font-size:12px;color:#86909c;\">按钮无法打开时，请复制链接到浏览器：<br/>")
                 .append(safeLink).append("</p>");
