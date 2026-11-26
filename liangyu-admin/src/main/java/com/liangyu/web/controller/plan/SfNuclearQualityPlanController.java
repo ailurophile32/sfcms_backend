@@ -19,6 +19,7 @@ import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.service.SfNuclearQualityPlanDocumentService;
 import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
+import com.liangyu.system.utils.SupplierBusinessScope;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -85,8 +86,11 @@ public class SfNuclearQualityPlanController extends BaseController
     /** 分页查询质量计划并返回当前流程摘要。 */
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:nuclearQualityPlan:list') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/list")
-    public TableDataInfo list(SfNuclearQualityPlan plan)
+    public TableDataInfo list(SfNuclearQualityPlan plan,
+            @RequestParam(defaultValue = "false") boolean onlyMine)
     {
+        // 仅供方列表支持创建人筛选；归属从登录会话取得并覆盖客户端内部参数。
+        plan.getParams().put("ledgerCreatorUserId", SupplierBusinessScope.supplier() && onlyMine ? getUserId() : null);
         startNuclearQualityPlanListPage(plan);
         List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan, SecurityUtils.getUserId());
         return getDataTable(list);
@@ -95,8 +99,9 @@ public class SfNuclearQualityPlanController extends BaseController
     private void startNuclearQualityPlanListPage(SfNuclearQualityPlan plan)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        String orderBy = SfNuclearQualityPlanOrderBy.resolveListOrderBy(
-                pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
+        String column = pageDomain.getOrderByColumn();
+        String orderBy = SupplierBusinessScope.supplier() && "productType".equals(column) ? ""
+                : SfNuclearQualityPlanOrderBy.resolveListOrderBy(column, pageDomain.getIsAsc());
         // 覆盖客户端内部参数；排序由 Mapper 输出，避免分页插件再次解析。
         plan.getParams().put("pageOrderBy", orderBy);
         PageUtils.startPage("");
@@ -218,6 +223,25 @@ public class SfNuclearQualityPlanController extends BaseController
         planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
         return getDataTable(planService.selectVersionHistory(planId, SecurityUtils.getUserId(),
                 TableSupport.buildPageRequest()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:manualComplete')")
+    @PostMapping("/{planId}/manualComplete/check")
+    public AjaxResult checkManualComplete(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
+    {
+        planService.checkManualComplete(planId, plan, getUsername(), SecurityUtils.getUserId());
+        return success();
+    }
+
+    @Log(title = "厂内核电质量计划手动完成", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:manualComplete')")
+    @PostMapping("/{planId}/manualComplete")
+    public AjaxResult manualComplete(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
+    {
+        return success(planService.manualComplete(planId, plan, getUsername(), operatorDisplayName(),
+                SecurityUtils.getUserId()));
     }
 
     /** 保存本阶段内容并发起或推进流程。 */

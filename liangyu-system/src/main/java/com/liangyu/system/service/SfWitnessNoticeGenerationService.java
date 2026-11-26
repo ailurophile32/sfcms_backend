@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.Objects;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.hssf.record.UnknownRecord;
@@ -133,12 +132,15 @@ public class SfWitnessNoticeGenerationService
     public GeneratedDocument generateDocument(SfWitnessNotice notice, Integer templateType, Map<String, String> aliases)
     {
         if (notice == null) throw new ServiceException("通知单生成内容不能为空");
-        validateAliases(aliases);
         WitnessNoticeTemplateType selected = templateType == null ? null : WitnessNoticeTemplateType.fromCode(templateType);
         SourceMaterial material = loadSource(notice);
         WitnessNoticeTemplateType outputType = selected == null ? material.detected() : selected;
         if (outputType == null) throw new ServiceException("无法识别通知单模板类型，请手动选择模板");
-        validateTemplateAliases(aliases, outputType);
+        // 历史纯生成调用允许无效槽位的空别名；全局配置保存仍严格校验全部键。
+        if (aliases != null && aliases.size() > 250) throw new ServiceException("导出别名最多支持250个字段");
+        WitnessNoticeAliasFields.validate(aliases == null ? null : aliases.entrySet().stream()
+                .filter(entry -> !text(entry.getValue()).isEmpty())
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)), outputType);
         SfInternalWitnessPlan source = material.internal();
         SfSupplierWitnessPlan supplierSource = material.supplier();
         SfNuclearQualityPlan plan = material.plan();
@@ -490,32 +492,6 @@ public class SfWitnessNoticeGenerationService
         return text(value).isEmpty() ? original : value;
     }
 
-    /** 不接受模板没有的字段，避免输入被静默忽略或多个字段争用一个槽位。 */
-    private static void validateTemplateAliases(Map<String, String> aliases, WitnessNoticeTemplateType template)
-    {
-        if (aliases == null) return;
-        Set<String> supported = Set.of("notice_entry.componentName", "notice_entry.supplierName",
-                "notice_entry.serialNo", "notice_entry.witnessPoint", "notice_entry.witnessLocation",
-                "notice_entry.witnessDate", "notice_entry.onsiteContacts", "notice_entry.contactPhone", "cust_attend.remark");
-        for (var entry : aliases.entrySet())
-            if (!text(entry.getValue()).isEmpty() && !supported.contains(entry.getKey())
-                    && !(template == WitnessNoticeTemplateType.CGN && "notice_entry.noticeNo".equals(entry.getKey())))
-                throw new ServiceException("所选模板不支持导出别名字段：" + entry.getKey());
-    }
-
-    /** 限制请求规模与键格式；别名是普通文字，不能绑定到业务字段或执行模板表达式。 */
-    private static void validateAliases(Map<String, String> aliases)
-    {
-        if (aliases == null) return;
-        if (aliases.size() > 250) throw new ServiceException("导出别名最多支持250个字段");
-        for (var entry : aliases.entrySet())
-        {
-            if (entry.getKey() == null || !entry.getKey().matches("(?:notice_entry|cust_attend|int_attend|exec_entry|notice_close)\\.[a-zA-Z0-9_.]{1,100}"))
-                throw new ServiceException("导出别名字段无效");
-            if (entry.getValue() != null && (entry.getValue().length() > 500 || entry.getValue().chars().anyMatch(c -> c < 32 && c != '\n' && c != '\t')))
-                throw new ServiceException("导出别名不能超过500字或包含控制字符");
-        }
-    }
     private static String first(String... values)
     {
         for (String value : values) if (!text(value).isEmpty()) return text(value);

@@ -19,6 +19,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateTime" column="update_time" />
         <result property="staffNames" column="staff_names" />
         <result property="staffCount" column="staff_count" />
+        <result property="qualityNames" column="quality_names" />
     </resultMap>
 
     <resultMap type="com.liangyu.system.domain.SfWorkAreaStaffUser" id="SfWorkAreaStaffUserResult">
@@ -45,6 +46,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ), w.work_area) as work_area_label,
                w.sort_order, w.status, w.remark, w.create_user_id, w.del_flag,
                w.create_by, w.create_time, w.update_by, w.update_time,
+               (select string_agg(coalesce(nullif(u.nick_name, ''), u.user_name, cast(q.user_id as text)), '、' order by q.user_id)
+                from sf_work_area_quality_user q left join sys_user u on u.user_id = q.user_id
+                where q.config_id = w.config_id) as quality_names,
                (
                    select string_agg(CAST(coalesce(u.nick_name, u.user_name) AS text), '、' ORDER BY u.rel_id)
                    from sf_work_area_staff_user u
@@ -80,6 +84,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                       )
                 )
             </if>
+            <if test="qualityKeyword != null and qualityKeyword != ''">
+                AND exists (
+                    select 1 from sf_work_area_quality_user q join sys_user u on u.user_id = q.user_id
+                    where q.config_id = w.config_id and (u.nick_name like ('%' || #{qualityKeyword} || '%')
+                        or u.user_name like ('%' || #{qualityKeyword} || '%'))
+                )
+            </if>
             <if test="filter != null and filter != ''">
                 AND (
                     w.work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -95,6 +106,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                               d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                               or d.dict_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
+                    )
+                    or exists (
+                        select 1 from sf_work_area_quality_user q join sys_user u on u.user_id = q.user_id
+                        where q.config_id = w.config_id and (u.nick_name like ('%' || #{filter} || '%')
+                            or u.user_name like ('%' || #{filter} || '%'))
                     )
                     or w.remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or case w.status when '0' then '启用' when '1' then '停用' else w.status end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -124,6 +140,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.pageOrderBy == 'work_area_label desc NULLS LAST'">order by work_area_label desc NULLS LAST</when>
             <when test="params.pageOrderBy == 'staff_names asc NULLS FIRST'">order by staff_names asc NULLS FIRST</when>
             <when test="params.pageOrderBy == 'staff_names desc NULLS LAST'">order by staff_names desc NULLS LAST</when>
+            <when test="params.pageOrderBy == 'quality_names asc NULLS FIRST'">order by quality_names asc NULLS FIRST</when>
+            <when test="params.pageOrderBy == 'quality_names desc NULLS LAST'">order by quality_names desc NULLS LAST</when>
             <when test="params.pageOrderBy == 'staff_count asc NULLS FIRST'">order by staff_count asc NULLS FIRST</when>
             <when test="params.pageOrderBy == 'staff_count desc NULLS LAST'">order by staff_count desc NULLS LAST</when>
             <when test="params.pageOrderBy == 'w.status asc NULLS FIRST'">order by w.status asc NULLS FIRST</when>
@@ -320,4 +338,33 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         group by ref.work_area, ref.module_name
     </select>
 
+    <select id="selectQualityUsersByConfigId" resultMap="SfWorkAreaStaffUserResult">
+        select q.config_id, q.user_id, u.user_name, u.nick_name, d.dept_name
+        from sf_work_area_quality_user q
+        left join sys_user u on u.user_id = q.user_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        where q.config_id = #{configId}
+        order by q.user_id
+    </select>
+
+    <select id="selectActiveQualityUsersByWorkArea" resultMap="SfWorkAreaStaffUserResult">
+        select q.config_id, q.user_id, u.user_name, u.nick_name, d.dept_name
+        from sf_work_area_staff w
+        join sf_work_area_quality_user q on q.config_id = w.config_id
+        join sys_user u on u.user_id = q.user_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        where w.work_area = #{workArea} and w.del_flag = '0' and w.status = '0'
+          and u.del_flag = '0' and u.status = '0' and u.active_flag = 'Y'
+        order by q.user_id
+    </select>
+
+    <delete id="deleteQualityUsersByConfigIds">
+        delete from sf_work_area_quality_user where config_id in
+        <foreach collection="array" item="configId" open="(" separator="," close=")">#{configId}</foreach>
+    </delete>
+
+    <insert id="insertQualityUsers">
+        insert into sf_work_area_quality_user (config_id, user_id) values
+        <foreach collection="userIds" item="userId" separator=",">(#{configId}, #{userId})</foreach>
+    </insert>
 </mapper>

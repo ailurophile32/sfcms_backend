@@ -222,6 +222,21 @@ public class SfWitnessNoticeClassificationMapperTest
         }
     }
 
+    @Test
+    void priorExecutionCountsNewCloseStageButNotSavedMergedDraft() throws Exception
+    {
+        try (var stmt = session.getConnection().createStatement())
+        {
+            stmt.execute("insert into sf_witness_notice(notice_id,internal_plan_id,stage,status,witness_result,del_flag,is_nuclear,supplier_witness) values(90,500,2,1,1,'0',0,0)");
+        }
+        assertFalse(mapper.hasPriorInternalExecution(500L, 91L));
+        try (var stmt = session.getConnection().createStatement())
+        { stmt.execute("update sf_witness_notice set stage=3 where notice_id=90"); }
+        session.clearCache();
+        assertTrue(mapper.hasPriorInternalExecution(500L, 91L));
+        assertFalse(mapper.hasPriorInternalExecution(500L, 90L));
+    }
+
     /** 仅为内存库补齐 PostgreSQL 时钟函数，不连接业务库。 */
     public static Timestamp clockTimestamp()
     {

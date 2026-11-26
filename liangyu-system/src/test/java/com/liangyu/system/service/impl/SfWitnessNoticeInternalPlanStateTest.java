@@ -94,31 +94,31 @@ class SfWitnessNoticeInternalPlanStateTest
     @Test
     void unqualifiedNoticeDisplaysEndedStageWithFullProgress()
     {
-        java.util.Map<Integer, String> labels = java.util.Map.of(3, "见证执行信息录入");
+        java.util.Map<Integer, String> labels = java.util.Map.of(2, "内部出席安排及见证执行");
         SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
-        failed.setStage(3);
-        failed.setProgress(60);
-        failed.setCurrentNodeName("见证执行信息录入");
+        failed.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.EXECUTION.getCode());
+        failed.setProgress(50);
+        failed.setCurrentNodeName("内部出席安排及见证执行");
         ReflectionTestUtils.invokeMethod(service, "fillLabels", failed, labels);
         org.junit.jupiter.api.Assertions.assertEquals("不合格结束", failed.getStageLabel());
         org.junit.jupiter.api.Assertions.assertEquals(100, failed.getProgress());
-        org.junit.jupiter.api.Assertions.assertEquals(3, failed.getStage());
+        org.junit.jupiter.api.Assertions.assertEquals(com.liangyu.system.enums.SfWitnessNoticeStage.EXECUTION.getCode(), failed.getStage());
 
         SfWitnessNotice running = notice(16L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-RUNNING");
-        running.setStage(3);
-        running.setProgress(60);
+        running.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.EXECUTION.getCode());
+        running.setProgress(50);
         ReflectionTestUtils.invokeMethod(service, "fillLabels", running, labels);
-        org.junit.jupiter.api.Assertions.assertEquals("见证执行信息录入", running.getStageLabel());
-        org.junit.jupiter.api.Assertions.assertEquals(60, running.getProgress());
+        org.junit.jupiter.api.Assertions.assertEquals("内部出席安排及见证执行", running.getStageLabel());
+        org.junit.jupiter.api.Assertions.assertEquals(50, running.getProgress());
     }
 
     @Test
     void endedBatchMembersDoNotBlockRemainingNotices()
     {
         SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
-        failed.setStage(3);
+        failed.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.EXECUTION.getCode());
         SfWitnessNotice active = notice(16L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-ACTIVE");
-        active.setStage(4);
+        active.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.CLOSE.getCode());
         ReflectionTestUtils.invokeMethod(service, "requireBatchAligned", java.util.List.of(failed, active));
         org.junit.jupiter.api.Assertions.assertTrue(SfWitnessNoticeStatus.terminalStatuses().contains(4));
     }
@@ -230,7 +230,7 @@ class SfWitnessNoticeInternalPlanStateTest
         for (int result : java.util.List.of(1, 2, 3))
         {
             SfWitnessNotice first = notice(20L, 1, "FIRST");
-            first.setStage(4);
+            first.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.CLOSE.getCode());
             first.setWitnessResult(result);
             ReflectionTestUtils.invokeMethod(service, "initializeInternalCloseFields", first);
             org.junit.jupiter.api.Assertions.assertEquals(result == 1 ? 1 : 2, first.getWitnessStatus());
@@ -238,7 +238,7 @@ class SfWitnessNoticeInternalPlanStateTest
         }
         when(mapper.hasPriorInternalExecution(PLAN_ID, 21L)).thenReturn(true);
         SfWitnessNotice repeated = notice(21L, 1, "REPEATED");
-        repeated.setStage(4);
+        repeated.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.CLOSE.getCode());
         repeated.setWitnessResult(1);
         ReflectionTestUtils.invokeMethod(service, "initializeInternalCloseFields", repeated);
         org.junit.jupiter.api.Assertions.assertEquals(2, repeated.getWitnessStatus());
@@ -248,7 +248,7 @@ class SfWitnessNoticeInternalPlanStateTest
     void closeDefaultsPreserveManualChoicesAfterRejectionAndResubmission()
     {
         SfWitnessNotice notice = notice(22L, 1, "MANUAL");
-        notice.setStage(4);
+        notice.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.CLOSE.getCode());
         notice.setWitnessResult(2);
         notice.setWitnessStatus(1);
         notice.setIsOverPoint(1);
@@ -262,7 +262,7 @@ class SfWitnessNoticeInternalPlanStateTest
     void onlyInternalCloseNodeCanChangeAuditFields()
     {
         SfWitnessNotice stored = notice(23L, 1, "SECURITY");
-        stored.setStage(3);
+        stored.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.EXECUTION.getCode());
         stored.setWitnessStatus(2);
         stored.setIsOverPoint(0);
         SfWitnessNotice forged = new SfWitnessNotice();
@@ -271,7 +271,7 @@ class SfWitnessNoticeInternalPlanStateTest
         ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, stored);
         org.junit.jupiter.api.Assertions.assertEquals(2, forged.getWitnessStatus());
         org.junit.jupiter.api.Assertions.assertEquals(0, forged.getIsOverPoint());
-        stored.setStage(4);
+        stored.setStage(com.liangyu.system.enums.SfWitnessNoticeStage.CLOSE.getCode());
         forged.setWitnessStatus(1);
         forged.setIsOverPoint(1);
         ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, stored);

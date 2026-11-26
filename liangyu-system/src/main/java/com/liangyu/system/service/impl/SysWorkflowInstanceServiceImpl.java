@@ -708,6 +708,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("请先配置并启用对应业务流程");
         }
+        if (BusinessFormKey.isWitnessNotice(formKey))
+            com.liangyu.system.utils.WitnessNoticeWorkflowContract.requireNodes(readNodes(config.getConfigJson()));
         requireQualityReleaseNodeContract(formKey, config.getConfigJson());
         if (BusinessFormKey.RCA.code().equals(formKey)) SfRcaStage.requireWorkflowNodes(readNodes(config.getConfigJson()));
         if (isCnncQualityPlanChange(formKey))
@@ -734,7 +736,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 || BusinessFormKey.QUALITY_RELEASE.code().equals(formKey)
                         && !config.getVersion().equals(published.getVersion());
         // 运行时查询也可能在本类内部调用本方法；经代理进入发布事务，行锁必须覆盖主记录与快照写入。
-        return configChanged ? transactionalWorkflowService.getObject().publishWorkflowConfigSnapshot(config, createBy) : published;
+        SysWorkflowConfigSnapshot effective = configChanged
+                ? transactionalWorkflowService.getObject().publishWorkflowConfigSnapshot(config, createBy) : published;
+        if (BusinessFormKey.isWitnessNotice(formKey))
+            com.liangyu.system.utils.WitnessNoticeWorkflowContract.requireNodes(readNodes(effective.getConfigSnapshot()));
+        return effective;
     }
 
     /** 直接发布和自动发布同样只接收十节点契约，不把旧配置转换为运行时兼容流程。 */
@@ -1256,6 +1262,84 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         createCcNotificationTasks(instance, nodes.getJSONObject(0), 0, instance.getCurrentNodeRound(),
                 WorkflowCcTiming.NODE_ENTERED);
         return instance;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void initializeWitnessProjectManagerInvitation(Long instanceId, Long operatorUserId, String updateBy)
+    {
+        rememberWitnessProjectManager(instanceId, null, "", operatorUserId, updateBy);
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        JSONObject manager = snapshot.getJSONObject("witnessProjectManager");
+        manager.put("mode", WitnessNoticeSupplementSupport.MANUAL);
+        manager.put("invited", false);
+        manager.put("invitationVersion", 0);
+        instance.setConfigSnapshot(snapshot.toJSONString());
+        persistWorkflowInstance(instance);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateWitnessProjectManagerInvitation(Long instanceId, Integer expectedNodeRound, Integer invitationVersion,
+            String action, Long managerUserId, String managerUserName, Long operatorUserId, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        JSONObject manager = WitnessNoticeSupplementSupport.invitation(instance);
+        if (!BusinessFormKey.isWitnessNotice(instance.getFormKey()) || !WitnessNoticeSupplementSupport.isManual(instance)
+                || !WitnessNoticeSupplementSupport.isActive(instance)
+                || !Objects.equals(expectedNodeRound, instance.getCurrentNodeRound())
+                || invitationVersion == null || invitationVersion != manager.getIntValue("invitationVersion"))
+            throw new ServiceException("项目经理邀请已变化，请刷新后重试");
+        boolean invited = WitnessNoticeSupplementSupport.isInvited(instance);
+        if ("submit".equals(action))
+        {
+            if (!invited || !WitnessNoticeSupplementSupport.containsUser(instance, operatorUserId))
+                throw new ServiceException("当前用户没有有效的项目经理协填邀请");
+            SysWorkflowTask owned = safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)).stream()
+                    .filter(task -> WitnessNoticeSupplementSupport.TASK_ACTION.equals(task.getActionCode())
+                            && Objects.equals(task.getAssigneeUserId(), operatorUserId)
+                            && (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
+                                || Integer.valueOf(WorkflowTaskStatus.DONE.getCode()).equals(task.getTaskStatus())))
+                    .findFirst().orElseThrow(() -> new ServiceException("项目经理协填待办已失效"));
+            if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(owned.getTaskStatus()))
+            {
+                owned.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+                owned.setOperateTime(new Date());
+                owned.setUpdateBy(updateBy);
+                persistWorkflowTask(owned);
+            }
+            return;
+        }
+        requirePendingTask(instance, operatorUserId);
+        if ("invite".equals(action))
+        {
+            if (invited) throw new ServiceException("请先撤回当前邀请再重新选择项目经理");
+            if (managerUserId == null || selectWorkflowAssigneeUsers(List.of(managerUserId)).size() != 1)
+                throw new ServiceException("请选择有效的项目经理");
+            manager.put("userId", managerUserId);
+            manager.put("userName", managerUserName);
+            manager.put("invited", true);
+            manager.put("nodeRound", instance.getCurrentNodeRound());
+        }
+        else if ("withdraw".equals(action))
+        {
+            if (!invited) throw new ServiceException("当前没有可撤回的项目经理邀请");
+            for (SysWorkflowTask task : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
+                if (WitnessNoticeSupplementSupport.TASK_ACTION.equals(task.getActionCode())
+                        && (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
+                            || Integer.valueOf(WorkflowTaskStatus.DONE.getCode()).equals(task.getTaskStatus())))
+                    cancelTask(task, "项目经理邀请已撤回", updateBy);
+            manager.put("invited", false);
+        }
+        else throw new ServiceException("不支持的项目经理邀请操作");
+        manager.put("invitationVersion", manager.getIntValue("invitationVersion") + 1);
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        snapshot.put("witnessProjectManager", manager);
+        instance.setConfigSnapshot(snapshot.toJSONString());
+        instance.setUpdateBy(updateBy);
+        persistWorkflowInstance(instance);
+        if ("invite".equals(action)) createWitnessSupplementTasks(instance);
     }
 
     /** 与节点1保存及推进共用实例行锁和批量写上下文，显式空选择覆盖旧人选。 */
@@ -4834,17 +4918,34 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         if (!BusinessFormKey.isWitnessNotice(instance.getFormKey())
                 || !WitnessNoticeSupplementSupport.isActive(instance)) return;
+        if (WitnessNoticeSupplementSupport.isManual(instance) && !WitnessNoticeSupplementSupport.isInvited(instance)) return;
         Long managerUserId = WitnessNoticeSupplementSupport.projectManagerUserId(instance);
         if (managerUserId == null) return;
         Set<Long> requested = new LinkedHashSet<>(List.of(managerUserId));
+        Map<Long, SysWorkflowTask> reusable = new LinkedHashMap<>();
         for (SysWorkflowTask old : safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)))
             if (WitnessNoticeSupplementSupport.TASK_ACTION.equals(old.getActionCode()))
-                requested.remove(old.getAssigneeUserId());
+            {
+                if (WitnessNoticeSupplementSupport.isManual(instance)
+                        && Integer.valueOf(WorkflowTaskStatus.CANCELLED.getCode()).equals(old.getTaskStatus()))
+                    reusable.put(old.getAssigneeUserId(), old);
+                else requested.remove(old.getAssigneeUserId());
+            }
         if (requested.isEmpty()) return;
         List<SysWorkflowTask> tasks = new ArrayList<>();
         // 项目经理后来停用时不阻断主流程；只为当前有效的指派人员创建待办。
         for (SysUser user : selectWorkflowAssigneeUsers(new ArrayList<>(requested)))
         {
+            SysWorkflowTask previous = reusable.get(user.getUserId());
+            if (previous != null)
+            {
+                reactivateCurrentNodeTask(previous, instance, user, WorkflowSignMode.OR_SIGN.getCode(),
+                        WitnessNoticeSupplementSupport.TASK_ACTION, WitnessNoticeSupplementSupport.TASK_REMARK,
+                        emptyTaskDeadline(new Date()), instance.getUpdateBy());
+                previous.setNoticeEnabled(1);
+                workflowTaskMapper.reactivateWorkflowTask(previous);
+                continue;
+            }
             SysWorkflowTask task = new SysWorkflowTask();
             task.setInstanceId(instance.getInstanceId());
             task.setRecordType(RECORD_TYPE_CC_NOTICE);
@@ -4877,6 +4978,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (!WitnessNoticeSupplementSupport.TASK_ACTION.equals(task.getActionCode())
                     || !Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())) continue;
             task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+            if (WitnessNoticeSupplementSupport.isManual(instance)) task.setOperateTime(new Date());
             task.setUpdateBy(updateBy);
             persistWorkflowTask(task);
         }

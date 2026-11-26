@@ -43,5 +43,14 @@ public interface SfWorkAreaStaffMapper
 
     int deleteWorkAreaStaffUsersByConfigIds(Long[] configIds);
 
+    List<SfWorkAreaStaffUser> selectQualityUsersByConfigId(Long configId);
+
+    /** 按启用工区配置查询当前有效的质控人员，不按姓名匹配用户。 */
+    List<SfWorkAreaStaffUser> selectActiveQualityUsersByWorkArea(String workArea);
+
+    int deleteQualityUsersByConfigIds(Long[] configIds);
+
+    int insertQualityUsers(@Param("configId") Long configId, @Param("userIds") List<Long> userIds);
+
     List<Map<String, Object>> selectWorkAreaReferenceSummary(List<String> workAreas);
 }

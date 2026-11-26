@@ -21,7 +21,7 @@ class SupplierNuclearPlanImportServiceTest
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private SupplierNuclearPlanImportService service;
     private final MockMultipartFile file = new MockMultipartFile("file", "计划.docx", "application/octet-stream", new byte[] {1, 2});
-    private static final String METADATA = "{\"projectName\":\"漳州\",\"productType\":\"冷却器\",\"planTitle\":\"质量计划\",\"planNo\":\"CN01\",\"revision\":\"B\"}";
+    private static final String METADATA = "{\"projectName\":\"漳州\",\"planTitle\":\"质量计划\",\"planNo\":\"CN01\",\"revision\":\"B\"}";
 
     @BeforeEach void setup()
     {
@@ -43,12 +43,13 @@ class SupplierNuclearPlanImportServiceTest
     {
         JSONObject preview = service.preview(file, 1L);
         assertEquals("B", preview.getJSONObject("fields").getString("revision"));
+        assertFalse(preview.getJSONObject("fields").containsKey("productType"));
         verify(plans, never()).insertNuclearQualityPlan(any(), anyString(), anyLong());
         String token = preview.getString("previewToken");
         JSONObject result = service.confirm(file, token, METADATA, 1L, "operator");
         assertEquals(12L, result.getLong("planId"));
         assertSame(result, service.confirm(file, token, METADATA, 1L, "operator"));
-        verify(plans).insertNuclearQualityPlan(argThat(plan -> plan.getWorkflowInstanceId() == null
+        verify(plans).insertNuclearQualityPlan(argThat(plan -> plan.getWorkflowInstanceId() == null && plan.getProductType() == null
             && JSON.parseObject(plan.getFormJson()).getJSONArray("qualityRows").size() == 1
             && "原文目的".equals(JSON.parseObject(plan.getFormJson()).getJSONObject("ddpExplanation").getString("purpose"))
             && plan.getAttachmentJson().contains("计划.docx")), eq("operator"), eq(1L));

@@ -131,7 +131,7 @@ class SfWitnessNoticeProjectManagerTest
     }
 
     @Test
-    void creationFromInternalTaskKeepsSelectedManagerAndDropsUnrelatedFormKeys()
+    void creationFromInternalTaskEnablesManualInvitationAndDropsOldManager()
     {
         var mapper = mock(com.liangyu.system.mapper.SfWitnessNoticeMapper.class);
         service.setWitnessNoticeMapper(mapper);
@@ -142,8 +142,8 @@ class SfWitnessNoticeProjectManagerTest
         var incoming = notice(0, "{\"projectManagerUserId\":7,\"projectManagerUserName\":\"伪造姓名\",\"forgedFutureField\":true}");
         var created = (SfWitnessNotice) ReflectionTestUtils.invokeMethod(service, "insertWorkflowTaskEntry", source, incoming, "handler");
         var form = JSON.parseObject(created.getFormJson());
-        assertEquals(7L, form.getLong("projectManagerUserId"));
-        assertEquals("真实经理", form.getString("projectManagerUserName"));
+        assertNull(form.getLong("projectManagerUserId"));
+        assertEquals("manual", form.getString("projectManagerInviteMode"));
         assertFalse(form.containsKey("forgedFutureField"));
         verify(mapper).insertWitnessNotice(created);
     }
@@ -158,4 +158,20 @@ class SfWitnessNoticeProjectManagerTest
         assertEquals("真实经理", JSON.parseObject(valid.getFormJson()).getString("projectManagerUserName"));
     }
 
+
+    @Test
+    void newModeOnlyAllowsUninvitedSecondNodeSelectionAndCannotBeDowngraded()
+    {
+        var stored = notice(1, "{\"projectManagerInviteMode\":\"manual\",\"projectManagerUserId\":7}");
+        var updated = notice(1, "{\"projectManagerUserId\":null}");
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", updated, stored);
+        assertEquals("manual", JSON.parseObject(updated.getFormJson()).getString("projectManagerInviteMode"));
+        assertNull(JSON.parseObject(updated.getFormJson()).getLong("projectManagerUserId"));
+        stored.setStage(0);
+        assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service, "mergeStableFields", notice(0, "{\"projectManagerUserId\":9}"), stored));
+        var legacy = notice(0, "{}");
+        var forged = notice(0, "{\"projectManagerInviteMode\":\"manual\"}");
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, legacy);
+        assertFalse(JSON.parseObject(forged.getFormJson()).containsKey("projectManagerInviteMode"));
+    }
 }

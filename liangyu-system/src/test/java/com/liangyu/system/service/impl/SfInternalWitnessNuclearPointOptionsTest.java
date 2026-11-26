@@ -63,6 +63,7 @@ class SfInternalWitnessNuclearPointOptionsTest
         var snapshot = new SfInternalWitnessPlan();
         snapshot.setSourcePlanId(7L);
         snapshot.setProductType("核电转子");
+        snapshot.setComponentName("转子");
         when(mapper.selectNuclearPlanSnapshot(7L)).thenReturn(snapshot);
         ReflectionTestUtils.setField(service, "internalWitnessPlanMapper", mapper);
         ReflectionTestUtils.setField(service, "nuclearQualityPlanMapper", nuclear);
@@ -80,6 +81,59 @@ class SfInternalWitnessNuclearPointOptionsTest
             ((SfInternalWitnessPlan) call.getArgument(0)).setPlanId(100L);
             return 1;
         });
+    }
+
+    @Test
+    void singleControlPointExpandsOnlyCompleteMatchesAndKeepsOriginalSequenceAndComponent()
+    {
+        qualityRow("W", "", "原备注");
+        SfWitnessPointTemplate first = template(1L), second = template(2L);
+        second.setPlanProcessName("另一个关联工序");
+        when(templates.selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子", "转子检查"))
+                .thenReturn(List.of(first, second));
+        var points = service.selectNuclearPointOptions(7L);
+        assertEquals(2, points.size());
+        assertEquals(List.of("1", "1"), points.stream().map(SfInternalWitnessPlan::getSerialNo).toList());
+        assertEquals(List.of("转子", "转子"), points.stream().map(SfInternalWitnessPlan::getComponentName).toList());
+        assertEquals(List.of("标准工序", "另一个关联工序"), points.stream().map(SfInternalWitnessPlan::getPlanProcessName).toList());
+        assertEquals(2, points.stream().map(SfInternalWitnessPlan::getSourceRowKey).distinct().count());
+    }
+
+    @Test
+    void unmatchedComponentSurvivesPreviewAndPersistenceWithoutCreatingDictionaryOrTemplate()
+    {
+        qualityRow("W", "", "原备注");
+        mapper.selectNuclearPlanSnapshot(7L).setComponentName("新来源部件");
+        var point = service.selectNuclearPointOptions(7L).get(0);
+        assertEquals("新来源部件", point.getComponentName());
+        assertEquals("", point.getPlanProcessName());
+        assertEquals("", point.getPlanProcessValue());
+        assertEquals("转子检查", point.getWitnessPointName());
+        assertEquals(null, point.getTemplateId());
+        var request = request(point.getSourceRowKey());
+        var preview = service.previewNuclearPlans(request).get(0);
+        assertEquals("新来源部件", preview.getComponentName());
+        request.setSelectedCandidateKeys(List.of(preview.getCandidateKey()));
+        assertEquals(1, service.createFromNuclearPlans(request, "tester", false));
+        var saved = ArgumentCaptor.forClass(SfInternalWitnessPlan.class);
+        verify(mapper).insertInternalWitnessPlan(saved.capture());
+        assertEquals("新来源部件", saved.getValue().getComponentName());
+        assertEquals("", saved.getValue().getPlanProcessName());
+        assertEquals("1", saved.getValue().getSerialNo());
+        verify(templates, never()).selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子", "转子检查");
+    }
+
+    @Test
+    void missingComponentDoesNotRelaxTemplateMatchingOrDropSourcePoint()
+    {
+        qualityRow("H", "", "");
+        mapper.selectNuclearPlanSnapshot(7L).setComponentName(null);
+        var points = service.selectNuclearPointOptions(7L);
+        assertEquals(1, points.size());
+        assertEquals("", points.get(0).getComponentName());
+        assertEquals("H", points.get(0).getWitnessPointType());
+        assertEquals("", points.get(0).getPlanProcessName());
+        verify(templates, never()).selectNuclearTemplatesByProductTypeAndProcess(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -109,7 +163,7 @@ class SfInternalWitnessNuclearPointOptionsTest
         qualityRow("W/H", "W", "原备注");
         if (matched)
         {
-            when(templates.selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子检查"))
+            when(templates.selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子", "转子检查"))
                     .thenReturn(List.of(template(1L), template(2L)));
         }
 
@@ -174,7 +228,7 @@ class SfInternalWitnessNuclearPointOptionsTest
         assertEquals(SfInternalWitnessMatchStatus.UNMATCHED.getCode(), excludedOption.getMatchStatus());
         assertEquals(SfInternalWitnessMatchStatus.MATCHED.getCode(), bOption.getMatchStatus());
         assertEquals(SfInternalWitnessMatchStatus.MATCHED.getCode(), iiOption.getMatchStatus());
-        verify(templates, never()).selectNuclearTemplatesByProductTypeAndProcess(anyString(), anyString());
+        verify(templates, never()).selectNuclearTemplatesByProductTypeAndProcess(anyString(), anyString(), anyString());
     }
 
     @ParameterizedTest

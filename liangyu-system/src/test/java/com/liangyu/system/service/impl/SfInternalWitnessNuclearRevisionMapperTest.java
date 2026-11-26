@@ -36,6 +36,12 @@ class SfInternalWitnessNuclearRevisionMapperTest
         {
             String querySql = configuration.getMappedStatement(namespace + query, false).getBoundSql(Map.of()).getSql();
             assertTrue(querySql.contains("p.revision as nuclear_plan_revision"));
+            assertTrue(querySql.contains("jsonb_extract_path_text"));
+            assertTrue(querySql.contains("when 0 then 'process' when 1 then 'componentName'"));
+            assertTrue(querySql.contains("as component_name"));
+            assertTrue(configuration.getMappedStatement(namespace + query, false).getResultMaps().get(0)
+                    .getResultMappings().stream().anyMatch(mapping -> "componentName".equals(mapping.getProperty())
+                            && "component_name".equals(mapping.getColumn())));
         }
     }
 }

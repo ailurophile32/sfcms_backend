@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfWitnessNoticeExportAliasConfigMapper">
+    <resultMap id="Config" type="com.liangyu.system.domain.SfWitnessNoticeExportAliasConfig">
+        <id property="templateType" column="template_type"/>
+        <result property="aliasesJson" column="aliases_json"/>
+        <result property="version" column="version"/>
+    </resultMap>
+    <select id="selectAll" resultMap="Config">
+        SELECT template_type, aliases_json::text AS aliases_json, version
+        FROM sf_witness_notice_export_alias_config WHERE del_flag = '0' ORDER BY template_type
+    </select>
+    <select id="selectByType" resultMap="Config">
+        SELECT template_type, aliases_json::text AS aliases_json, version
+        FROM sf_witness_notice_export_alias_config
+        WHERE template_type = #{templateType} AND del_flag = '0'
+    </select>
+    <!-- 首次保存才创建；并发初始化不覆盖另一用户已提交的配置。 -->
+    <insert id="insertIfAbsent">
+        INSERT INTO sf_witness_notice_export_alias_config (template_type, create_user_id, update_user_id)
+        VALUES (#{templateType}, #{userId}, #{userId}) ON CONFLICT (template_type) DO NOTHING
+    </insert>
+    <!-- 单条 CAS 更新同时修改内容、版本和审计，不允许丢失他人的配置。 -->
+    <update id="updateAliases">
+        UPDATE sf_witness_notice_export_alias_config
+        SET aliases_json = CAST(#{aliasesJson} AS jsonb), version = version + 1,
+            update_user_id = #{userId}, update_time = CURRENT_TIMESTAMP
+        WHERE template_type = #{templateType} AND version = #{expectedVersion} AND del_flag = '0'
+    </update>
+</mapper>

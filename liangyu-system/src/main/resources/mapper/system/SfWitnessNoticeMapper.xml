@@ -179,7 +179,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             n.del_flag = '0'
             <if test="categoryType != null">and n.category_type = #{categoryType}</if>
             <if test="params.supplementViewerId != null">
-                and cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{params.supplementViewerId} as text)
+                and (cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{params.supplementViewerId} as text) and (coalesce(cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'mode', '') &lt;&gt; 'manual' or cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'invited' = 'true'))
             </if>
             and not exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id
                 and newer.revision_no > n.revision_no and newer.del_flag = '0')
@@ -741,13 +741,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_by = #{updateBy}, update_time = localtimestamp
         from facts where p.plan_id = facts.plan_id
     </update>
-    <!-- 每张通知最多贡献一次尝试，排除仅暂存结论、软删和终止通知。 -->
+    <!-- 新版审核关闭阶段为3；每张通知最多贡献一次尝试，排除仅暂存结论、软删和终止通知。 -->
     <select id="hasPriorInternalExecution" resultType="boolean">
         select exists (
             select 1 from sf_witness_notice
             where internal_plan_id = #{internalPlanId} and supplier_plan_id is null
               and notice_id != #{noticeId} and del_flag = '0' and status != 3
-              and (stage &gt;= 4 or status = 4) and witness_result in (1, 2, 3)
+              and (stage &gt;= 3 or status = 4) and witness_result in (1, 2, 3)
         )
     </select>
     <select id="selectNoticeVersions" resultMap="SfWitnessNoticeResult">

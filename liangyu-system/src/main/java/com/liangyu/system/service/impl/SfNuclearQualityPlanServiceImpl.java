@@ -392,7 +392,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void applyCurrentViewOrder(SfNuclearQualityPlan query, String orderByColumn, String isAsc)
     {
         String requestedColumn = trimToNull(orderByColumn);
-        if (requestedColumn == null)
+        if (requestedColumn == null || SupplierBusinessScope.supplier() && "productType".equals(requestedColumn))
         {
             return;
         }
@@ -445,8 +445,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> registry = new LinkedHashMap<>();
         registry.put("template", registeredColumn("template", "模板", 90,
             plan -> templateLabel(plan.getTemplateType())));
-        registry.put("productType", registeredColumn("productType", "产品类型", 140,
-            SfNuclearQualityPlan::getProductType));
+        if (!SupplierBusinessScope.supplier())
+            registry.put("productType", registeredColumn("productType", "产品类型", 140,
+                SfNuclearQualityPlan::getProductType));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfNuclearQualityPlan::getProjectName));
         registry.put("planTitle", registeredColumn("planTitle", "计划名称", 260,
@@ -925,6 +926,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
             Integer pageSize)
     {
+        if (SupplierBusinessScope.supplier()) return List.of();
         return witnessPointTemplateMapper.selectTemplateProductTypeOptions(
                 OptionSearchUtils.normalizeKeyword(keyword), trim(selectedValue),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
@@ -952,6 +954,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             form.put("review", new JSONObject());
             plan.setFormJson(form.toJSONString());
         }
+        plan.setCompletionMode(0);
+        plan.setManualCompletedBy(null);
+        plan.setManualCompletedName(null);
+        plan.setManualCompletedAt(null);
         // 新建只保存业务草稿，不提前创建流程实例。
         if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
         {
@@ -1034,7 +1040,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
         draft.setPlanScope(source.getPlanScope());
         draft.setTemplateType(source.getTemplateType());
-        draft.setProductType(source.getProductType());
+        draft.setProductType(SupplierBusinessScope.supplier() ? "" : source.getProductType());
         draft.setProjectName(source.getProjectName());
         draft.setPlanTitle(source.getPlanTitle());
         draft.setPlanNo(source.getPlanNo());
@@ -1128,7 +1134,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         assertDraftVisible(old, userId, operName);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
-        copy.setProductType(old.getProductType());
+        copy.setProductType(SupplierBusinessScope.supplier() ? "" : old.getProductType());
         copy.setProjectName(old.getProjectName());
         copy.setPlanTitle(StringUtils.defaultString(old.getPlanTitle()) + " - 副本");
         copy.setSubject(old.getSubject());
@@ -1139,6 +1145,58 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
         return copy;
+    }
+
+    /** 预检只在内存合并当前输入，不暂存，不创建流程或办理人。 */
+    @Override
+    @Transactional(readOnly = true)
+    public void checkManualComplete(Long planId, SfNuclearQualityPlan incoming, String operName, Long userId)
+    {
+        SfNuclearQualityPlan current = requireExisting(planId);
+        requireManualComplete(current, operName, userId);
+        prepareManualCompletion(current, incoming);
+    }
+
+    private void requireManualComplete(SfNuclearQualityPlan current, String operName, Long userId)
+    {
+        if (SupplierBusinessScope.supplier()) throw new ServiceException("供方核电质量计划不支持手动完成");
+        assertDraftVisible(current, userId, operName);
+        if (!current.getCanManualComplete()) throw new ServiceException(current.getManualCompleteDisabledReason());
+    }
+
+    private SfNuclearQualityPlan prepareManualCompletion(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming)
+    {
+        requireExpectedStage(current, incoming);
+        SfNuclearQualityPlan candidate = incoming == null ? current : incoming;
+        if (incoming != null)
+        {
+            incoming.setPlanId(current.getPlanId());
+            mergeStableFields(incoming, current);
+            // 手动完成不允许通过请求切换模板或伪造流程/版本身份。
+            incoming.setTemplateType(current.getTemplateType());
+            normalize(incoming);
+            protectReferencedWitnessSource(current, incoming);
+        }
+        validateCurrentStageSubmission(current, candidate);
+        return candidate;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfNuclearQualityPlan manualComplete(Long planId, SfNuclearQualityPlan incoming, String operName,
+            String operatorDisplayName, Long userId)
+    {
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireManualComplete(current, operName, userId);
+        SfNuclearQualityPlan candidate = prepareManualCompletion(current, incoming);
+        candidate.setUpdateBy(operName);
+        if (incoming != null && planMapper.updateNuclearQualityPlan(candidate) != 1)
+            throw new ServiceException("质量计划保存失败，请刷新后重试");
+        candidate.setManualCompletedBy(userId);
+        candidate.setManualCompletedName(first(operatorDisplayName, operName));
+        if (planMapper.manualCompleteNuclearQualityPlan(candidate) != 1)
+            throw new ServiceException("质量计划状态已变化，请刷新后重试");
+        return selectNuclearQualityPlanById(planId, userId, operName);
     }
 
     @Override
@@ -1402,6 +1460,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException(label + "业务状态为“已关闭”，当前流程没有可验证的完结映射，不能删除");
         }
+        if (plan.isManuallyCompleted() && Integer.valueOf(STATUS_COMPLETED).equals(status)
+                && plan.getWorkflowInstanceId() == null) return;
         String businessStatus = statusLabel(status);
         if (plan.getWorkflowInstanceId() == null)
         {
@@ -1619,7 +1679,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean sameIncomingContent(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming)
     {
         return Objects.equals(current.getTemplateType(), incoming.getTemplateType())
-                && Objects.equals(current.getProductType(), incoming.getProductType())
+                && (SupplierBusinessScope.supplier() || Objects.equals(current.getProductType(), incoming.getProductType()))
                 && Objects.equals(current.getProjectName(), incoming.getProjectName())
                 && Objects.equals(current.getPlanTitle(), incoming.getPlanTitle())
                 && Objects.equals(current.getPlanNo(), incoming.getPlanNo())
@@ -1762,6 +1822,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void mergeStableFields(SfNuclearQualityPlan target, SfNuclearQualityPlan old)
     {
+        target.setCompletionMode(old.getCompletionMode());
+        target.setManualCompletedBy(old.getManualCompletedBy());
+        target.setManualCompletedName(old.getManualCompletedName());
+        target.setManualCompletedAt(old.getManualCompletedAt());
         // fastjson默认序列化省略null；合并前记录显式删除，避免后续部分正文合并将旧图恢复。
         JSONObject requestedForm = readForm(target.getFormJson());
         boolean clearFlowImage = requestedForm.containsKey(NuclearQualityPlanFlowImage.FIELD)
@@ -1948,7 +2012,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         plan.setProjectName(trimToNull(plan.getProjectName()));
-        plan.setProductType(trimToNull(plan.getProductType()));
+        plan.setProductType(SupplierBusinessScope.supplier() ? null : trimToNull(plan.getProductType()));
         plan.setPlanTitle(trimToNull(plan.getPlanTitle()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setSubject(trimToNull(plan.getSubject()));
@@ -1960,9 +2024,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         BusinessTextNormalizer.normalizeBean(plan);
         plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
-        // 缺失产品类型按空串保存，提交入口另行要求业务必填。
-        plan.setProductType(trim(plan.getProductType()));
-        validateProductType(plan.getProductType());
+        // 供方不再维护产品类型；厂内继续校验。历史供方值由更新 Mapper 保留。
+        plan.setProductType(SupplierBusinessScope.supplier() ? "" : trim(plan.getProductType()));
+        if (!SupplierBusinessScope.supplier()) validateProductType(plan.getProductType());
         JSONObject form = readForm(plan.getFormJson());
         if (!SupplierBusinessScope.supplier())
             com.liangyu.system.utils.NuclearWitnessSequence.validateSource(form.toJSONString(), false);
@@ -2279,7 +2343,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     /** 新增前只计可编辑业务内容，完整保留半填行；系统流程快照不参与空白判定。 */
     private boolean hasDraftContent(SfNuclearQualityPlan plan)
     {
-        if (first(plan.getProductType(), plan.getProjectName(), plan.getPlanTitle(), plan.getSubject(),
+        if (first(SupplierBusinessScope.supplier() ? null : plan.getProductType(), plan.getProjectName(), plan.getPlanTitle(), plan.getSubject(),
                 plan.getRevision(), plan.getRemark()) != null) return true;
         JSONObject form = readForm(plan.getFormJson());
         JSONObject data = form.getJSONObject("data");
@@ -3942,7 +4006,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void validateSupplierRegistration(SfNuclearQualityPlan plan)
     {
         validateProjectAndPlanNo(plan);
-        if (StringUtils.isBlank(plan.getProductType())) throw new ServiceException("请填写产品类型");
         if (StringUtils.isBlank(plan.getRevision())) throw new ServiceException("请填写版本号");
         JSONObject form = readForm(plan.getFormJson());
         JSONArray rows = form.getJSONArray(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()) ? "processRows" : "qualityRows");

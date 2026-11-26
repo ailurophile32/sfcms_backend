@@ -112,6 +112,27 @@ class SfNuclearQualityPlanDocumentServiceTest
         { assertTrue(document.getDocument().xmlText().contains("签名人员5")); }
     }
 
+    @ParameterizedTest @ValueSource(ints={0,1})
+    void manualCoverHasBlankCurrentSignaturesAndKeepsNormalHistoricalValidation(int template) throws Exception
+    {
+        current.setCompletionMode(1); current.setWorkflowInstanceId(null); current.setTemplateType(template);
+        if (template==1) Files.write(source,template(true));
+        current.setAttachmentJson("[{\"kind\":\"import\",\"fileName\":\"/profile/upload/source.doc\"}]");
+        completeHistory(template);
+        JSONObject form=JSON.parseObject(current.getFormJson());
+        form.getJSONObject("data").remove(NuclearQualityPlanWorkflowSignatures.RECORDS);
+        if (template==1) form.put("revisionRows",JSON.parseArray("[{\"rev\":\"A\"},{\"rev\":\"B\"}]"));
+        current.setFormJson(form.toJSONString());
+        var check=service.check(12L,8L,"user"); assertTrue(check.allowed(),check.reason()+check.warnings());
+        var output=new MockHttpServletResponse(); service.exportDocument(12L,8L,"user",output);
+        assertTrue(output.getContentAsByteArray().length>0);
+        var history=mapper.selectNuclearQualityPlanById(11L);
+        var old=JSON.parseObject(history.getFormJson()); old.getJSONObject("data").remove(NuclearQualityPlanWorkflowSignatures.RECORDS);
+        history.setFormJson(old.toJSONString());
+        assertFalse(service.check(12L,8L,"user").allowed());
+        assertThrows(ServiceException.class,()->service.exportDocument(12L,8L,"user",new MockHttpServletResponse()));
+    }
+
     @Test void oversizedEngineeringCodeIsBlockedByCheckAndDirectDownload()
     {
         JSONObject form = JSON.parseObject(current.getFormJson());
@@ -516,9 +537,10 @@ class SfNuclearQualityPlanDocumentServiceTest
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"true,0","false,0","true,1","false,1"})
-    void completeDocumentSupportsOriginalAndManualRoutesAndKeepsSourceUnchanged(boolean cnnc, int scope) throws Exception
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"true,0,false","false,0,false","true,1,false","false,1,false","true,0,true","false,0,true"})
+    void completeDocumentSupportsOriginalAndManualRoutesAndKeepsSourceUnchanged(boolean cnnc, int scope, boolean manualCompletion) throws Exception
     {
+        if (manualCompletion) { current.setCompletionMode(1); current.setWorkflowInstanceId(null); }
         var oldData=JSON.parseObject(current.getFormJson()).getJSONObject("data");
         var form=com.liangyu.system.utils.NuclearQualityPlanDocumentWordTest.form(cnnc);
         var explanation = new JSONObject();

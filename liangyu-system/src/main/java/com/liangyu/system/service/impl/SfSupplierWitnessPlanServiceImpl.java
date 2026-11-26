@@ -649,10 +649,6 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             throw new ServiceException("请选择待发通知单状态的供方见证计划");
         }
         requireEditable(plan);
-        if (plan.getPlannedWitnessDate() == null)
-        {
-            throw new ServiceException("计划见证日期不能为空");
-        }
         validateSupplierDictionaries(plan);
         return plan;
     }

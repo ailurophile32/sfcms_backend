@@ -86,6 +86,30 @@ class SfWorkAreaStaffServiceImplTest
         assertEquals(101L, workAreaStaff.getCreateUserId());
     }
 
+    @Test
+    void qualityUsersAreIndependentOptionalAndDeduplicated()
+    {
+        var workArea = new SfWorkAreaStaff(); workArea.setWorkArea("试装");
+        workArea.setStaffUserIds(List.of(9L)); workArea.setQualityUserIds(List.of(9L, 9L));
+        service.insertWorkAreaStaff(workArea);
+        assertEquals(List.of(9L), workArea.getQualityUserIds());
+        var mapper = (SfWorkAreaStaffMapper) org.springframework.test.util.ReflectionTestUtils.getField(service, "workAreaStaffMapper");
+        org.mockito.Mockito.verify(mapper).insertQualityUsers(1L, List.of(9L));
+        workArea.setConfigId(null); workArea.setQualityUserIds(List.of());
+        service.insertWorkAreaStaff(workArea);
+        assertEquals(List.of(), workArea.getQualityUserIds());
+    }
+
+    @Test
+    void invalidQualityAccountRejectsSave()
+    {
+        var workArea = new SfWorkAreaStaff(); workArea.setWorkArea("试装");
+        workArea.setStaffUserIds(List.of(9L)); workArea.setQualityUserIds(List.of(999L));
+        var error = org.junit.jupiter.api.Assertions.assertThrows(com.liangyu.common.exception.ServiceException.class,
+                () -> service.insertWorkAreaStaff(workArea));
+        org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains("质控人员[999]"));
+    }
+
     private void setField(String name, Object value) throws Exception
     {
         Field field = SfWorkAreaStaffServiceImpl.class.getDeclaredField(name);

@@ -1,0 +1,9 @@
+{
+  "id": "nuclear-plan-manual-complete",
+  "name": "nuclear-plan-manual-complete",
+  "title": "厂内核电质量计划手动完成",
+  "status": "completed",
+  "createdAt": "2026-11-26",
+  "assignee": "codex",
+  "priority": "P2"
+}

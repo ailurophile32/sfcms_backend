@@ -597,8 +597,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             case SUPPLIER_WITNESS_NOTICE:
                 sections.add(section("notice_entry", "见证通知信息录入", true));
                 sections.add(section("cust_attend", "客户出席人员安排", true));
-                sections.add(section("int_attend", "内部出席人员安排", true));
-                sections.add(section("exec_entry", "见证执行信息录入", true));
+                sections.add(section("exec_entry", "内部出席安排及见证执行", true));
                 sections.add(section("notice_close", "审核关闭", true));
                 break;
             case INTERNAL_WITNESS_PLAN:
@@ -717,10 +716,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     array("notice_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, false, null, new JSONArray()));
             nodes.add(node("客户出席人员安排", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("cust_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("内部出席人员安排", "填报", "制造质控", WorkflowOperatorStrategy.ROLE,
-                    array("int_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("见证执行信息录入", "填报", "制造质控", WorkflowOperatorStrategy.ROLE,
-                    array("exec_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("内部出席安排及见证执行", "填报", "制造质控", WorkflowOperatorStrategy.ROLE,
+                    array("exec_entry"), array("submit", "withdraw", "transfer", "communicate", "cc", "upload"), false, 5, false, null, new JSONArray()));
             nodes.add(node("审核关闭", "审批", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("notice_close"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
             nodes.add(node("完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
@@ -1257,6 +1254,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             validateRcaNodes(config, nodes);
         }
+        if (BusinessFormKey.isWitnessNotice(formKey))
+            com.liangyu.system.utils.WitnessNoticeWorkflowContract.requireNodes(nodes);
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
         boolean firstNonEndNodeSeen = false;

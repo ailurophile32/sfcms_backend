@@ -31,7 +31,7 @@ public class SupplierNuclearPlanImportService
     private final ImportConfirmationMac mac = new ImportConfirmationMac();
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private static final long TTL = 10 * 60 * 1000L;
-    private static final List<String> FIELDS = List.of("projectName", "productType", "planTitle", "planNo", "revision");
+    private static final List<String> FIELDS = List.of("projectName", "planTitle", "planNo", "revision");
 
     public SupplierNuclearPlanImportService(SfNuclearQualityPlanServiceImpl plans, PlatformTransactionManager manager)
     {
@@ -46,13 +46,12 @@ public class SupplierNuclearPlanImportService
         JSONObject data = parsed.getJSONObject("data");
         JSONObject fields = new JSONObject();
         fields.put("projectName", data.getString("projectName"));
-        fields.put("productType", parsed.getIntValue("templateType") == 0 ? data.getString("process") : data.getString("partName"));
         fields.put("planTitle", data.getString("planTitle"));
         fields.put("planNo", first(data.getString("qualityPlanNo"), data.getString("internalFileNo")));
         fields.put("revision", NuclearQualityPlanRevision.resolve(parsed.getInteger("templateType"), parsed.toJSONString(), null));
         parsed.remove("sanitizedSourceBase64");
         parsed.put("fields", fields);
-        parsed.put("warnings", List.of("请核对识别结果；缺少的项目名称、产品类型、编号或版本需补齐后入库。章节标题已忽略。"));
+        parsed.put("warnings", List.of("请核对识别结果；缺少的项目名称、编号或版本需补齐后入库。章节标题已忽略。"));
         pending.entrySet().removeIf(entry -> entry.getValue().expires < System.currentTimeMillis());
         if (pending.size() >= 1000) throw new ServiceException("待确认导入较多，请稍后重试");
         String token = UUID.randomUUID().toString();
@@ -78,7 +77,7 @@ public class SupplierNuclearPlanImportService
             Object raw = fields.get(key);
             if (raw != null && !(raw instanceof String)) throw new ServiceException("导入字段必须为文本");
             String value = raw == null ? "" : ((String) raw).strip();
-            int limit = key.equals("revision") ? 50 : key.equals("productType") || key.equals("planNo") ? 100 : key.equals("planTitle") ? 300 : 200;
+            int limit = key.equals("revision") ? 50 : key.equals("planNo") ? 100 : key.equals("planTitle") ? 300 : 200;
             if (value.length() > limit) throw new ServiceException(key + "长度不能超过" + limit);
             normalized.put(key, value);
         }
@@ -115,12 +114,11 @@ public class SupplierNuclearPlanImportService
             SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
             plan.setTemplateType(parsed.getInteger("templateType"));
             plan.setProjectName(normalized.getString("projectName"));
-            plan.setProductType(normalized.getString("productType"));
             plan.setPlanTitle(normalized.getString("planTitle"));
             plan.setPlanNo(normalized.getString("planNo"));
             plan.setRevision(normalized.getString("revision"));
-            if (plan.getProjectName().isBlank() || plan.getProductType().isBlank() || plan.getPlanNo().isBlank() || plan.getRevision().isBlank())
-                throw new ServiceException("请补齐项目名称、产品类型、质量计划编号和版本");
+            if (plan.getProjectName().isBlank() || plan.getPlanNo().isBlank() || plan.getRevision().isBlank())
+                throw new ServiceException("请补齐项目名称、质量计划编号和版本");
             byte[] safeBytes;
             try { safeBytes = parsed.containsKey("sanitizedSourceBase64") ? Base64.getDecoder().decode(parsed.getString("sanitizedSourceBase64")) : file.getBytes(); }
             catch (Exception error) { throw new ServiceException("Word文件读取失败"); }

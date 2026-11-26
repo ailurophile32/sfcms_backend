@@ -54,12 +54,35 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 业务状态使用 NuclearQualityPlanStatus 数值编码。 */
     private Integer status;
 
+    /** 完成来源：0常规，1手动完成；仅由服务端维护。 */
+    private Integer completionMode;
+    private Long manualCompletedBy;
+    private String manualCompletedName;
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    private java.util.Date manualCompletedAt;
+
+    public boolean isManuallyCompleted() { return Integer.valueOf(1).equals(completionMode); }
+
+    /** 仅表示记录资格，接口和按钮另行校验独立权限及数据访问权。 */
+    public boolean getCanManualComplete()
+    {
+        return planId != null && !Integer.valueOf(1).equals(planScope) && !getHistorical()
+                && Integer.valueOf(0).equals(status) && Integer.valueOf(1).equals(stage)
+                && workflowInstanceId == null && !isManuallyCompleted();
+    }
+
+    public String getManualCompleteDisabledReason()
+    {
+        return getCanManualComplete() ? "" : planId == null ? "请先暂存" : "仅从未提交的节点1草稿可以手动完成";
+    }
+
     /** SQL 根据当前节点及流程是否已发起派生，同时作为独立筛选参数，不落业务表。 */
     private Integer displayStatus;
 
     public String getDisplayStatusLabel()
     {
         if (Integer.valueOf(1).equals(planScope)) return "已入库";
+        if (isManuallyCompleted() && Integer.valueOf(3).equals(status)) return "手动完成";
         if (displayStatus != null)
         {
             return com.liangyu.system.enums.NuclearQualityPlanDisplayStatus.fromCode(displayStatus).getLabel();
@@ -83,6 +106,7 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
     public String getWorkflowEntryLabel()
     {
+        if (isManuallyCompleted()) return null;
         return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
     }
 

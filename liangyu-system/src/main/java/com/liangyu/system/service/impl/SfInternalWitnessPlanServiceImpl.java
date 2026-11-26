@@ -4035,10 +4035,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         String process = StringUtils.trimToEmpty(firstText(row, processKey, "processName", "process",
                 "processContent", "processDescription", "procedureName", "operationName",
                 "工序名称", "工序描述", "制造工序/物料"));
-        List<SfWitnessPointTemplate> templates = StringUtils.isBlank(process)
+        String componentName = StringUtils.trimToEmpty(snapshot.getComponentName());
+        List<SfWitnessPointTemplate> templates = StringUtils.isAnyBlank(productType, componentName, process)
                 ? List.of()
                 : templateCache.computeIfAbsent(process,
-                        key -> witnessPointTemplateMapper.selectNuclearTemplatesByProductTypeAndProcess(productType, key));
+                        key -> witnessPointTemplateMapper.selectNuclearTemplatesByProductTypeAndProcess(productType, componentName, key));
         String rowIdentity = StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"),
                 String.valueOf(rowIndex + 1));
         if (templates != null && !templates.isEmpty())
@@ -4057,6 +4058,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
                             rowIdentity, sourceCode, text(template.getTemplateId()), pointType));
                     applyTemplateSnapshot(plan, template);
+                    // 部件始终是来源计划正文的名称快照，不由模板覆盖。
+                    plan.setComponentName(componentName);
                     plan.setWitnessPointName(process);
                     plan.setWitnessPointType(pointType);
                     plan.setSourcePointType(pointType);
@@ -4084,7 +4087,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
                     rowIdentity, sourceCode, "unmatched", pointType));
             plan.setTemplateId(null);
-            plan.setComponentName("");
+            plan.setComponentName(componentName);
             plan.setPlanProcessValue("");
             plan.setPlanProcessName("");
             plan.setWitnessPointValue("");

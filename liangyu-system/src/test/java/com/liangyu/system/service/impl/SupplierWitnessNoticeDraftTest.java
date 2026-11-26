@@ -63,7 +63,9 @@ class SupplierWitnessNoticeDraftTest
         when(codes.nextCode(any(), anyString())).thenReturn("GF-TEST-1");
         ReflectionTestUtils.setField(service, "formCodeService", codes);
         source = new SfSupplierWitnessPlan(); source.setPlanId(1L); source.setPlanStatus(2); source.setVersion(3);
-        source.setJobNo("JOB-1"); source.setComponentName("部件"); source.setPlannedWitnessDate(new Date());
+        // 固定来源日期，避免系统日期超过夹具的见证结束日期后导致关联用例失败。
+        source.setJobNo("JOB-1"); source.setComponentName("部件");
+        source.setPlannedWitnessDate(java.sql.Date.valueOf("2026-11-25"));
         source.setWitnessPoint("检查"); source.setSourcePlanId(10L); source.setSourceRowKey("row:unmatched");
         source.setSourceSnapshotJson("{\"planId\":10,\"sourceRowKey\":\"row:unmatched\",\"procedure\":\"检查\","
                 + "\"witnessPointOrigin\":\"quality-plan-text\",\"matchStatus\":\"unmatched\"}");
@@ -86,10 +88,35 @@ class SupplierWitnessNoticeDraftTest
         assertEquals(1L, draft.getSupplierPlanId());
         assertEquals(3, draft.getSupplierPlanVersion());
         assertEquals(source.getPlannedWitnessDate(), draft.getWitnessDate());
+        assertEquals(source.getPlannedWitnessDate(), draft.getPlannedWitnessDate());
         assertEquals("检查", source.getWitnessPoint());
         assertEquals(snapshot, source.getSourceSnapshotJson());
         verify(sourceService).bindCreatedNotice(1L, 20L, "GF-TEST-1", "tester", 7L);
         verify(plans, never()).updateSupplierWitnessPlan(any());
+    }
+
+    @Test void createsDraftWithoutInventingDatesWhenSourceDateIsMissing()
+    {
+        source.setPlannedWitnessDate(null);
+        source.setNoticeDate(null);
+        SfWitnessNotice draft = service.createFromSupplierPlan(1L, "tester", 7L);
+        assertEquals(1L, draft.getSupplierPlanId());
+        assertNull(draft.getPlannedWitnessDate());
+        assertNull(draft.getWitnessDate());
+        assertNull(draft.getNoticeDate());
+        assertNull(source.getPlannedWitnessDate());
+        verify(notices).insertWitnessNotice(draft);
+        verify(sourceService).bindCreatedNotice(1L, 20L, "GF-TEST-1", "tester", 7L);
+        verify(plans, never()).updateSupplierWitnessPlan(any());
+    }
+
+    @Test void missingDateDoesNotBypassPlanStatusValidation()
+    {
+        source.setPlannedWitnessDate(null);
+        source.setPlanStatus(3);
+        assertEquals("请选择待发通知单状态的供方见证计划", assertThrows(ServiceException.class,
+                () -> service.createFromSupplierPlan(1L, "tester", 7L)).getMessage());
+        verify(notices, never()).insertWitnessNotice(any());
     }
 
     @Test void linkingSourceUsesTheSameIncompleteDraftValues()
