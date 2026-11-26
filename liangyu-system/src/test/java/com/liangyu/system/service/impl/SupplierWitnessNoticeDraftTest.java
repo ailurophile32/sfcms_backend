@@ -9,24 +9,33 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.ExportViewSnapshot;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.mapper.SfSupplierWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISysFormCodeService;
+import com.liangyu.system.service.ISysTableColumnPreferenceService;
+import java.io.ByteArrayInputStream;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** 供方通知与厂内一致：草稿可待完善，正式提交必须选择有效字典值；来源计划不被改写。 */
+/** 供方通知不再填写工序，见证点仍须有效字典值；来源计划及未操作历史值不被改写。 */
 class SupplierWitnessNoticeDraftTest
 {
     private final SfWitnessNoticeServiceImpl service = spy(new SfWitnessNoticeServiceImpl());
@@ -132,12 +141,13 @@ class SupplierWitnessNoticeDraftTest
         assertEquals("检查", source.getWitnessPoint());
     }
 
-    @Test void validSourceDictionaryCodesAreInheritedUnchanged()
+    @Test void validWitnessPointIsInheritedWithoutSupplierProcess()
     {
         source.setWitnessPoint("W1"); source.setPlanProcess("P1");
         SfWitnessNotice draft = service.createFromSupplierPlan(1L, "tester", 7L);
         assertEquals("W1", draft.getWitnessPoint());
-        assertEquals("P1", draft.getPlanProcess());
+        assertEquals("", draft.getPlanProcess());
+        assertEquals("P1", source.getPlanProcess());
     }
 
     @Test void openingAnExistingDraftDoesNotClearSelectionsMadeByTheUser()
@@ -149,16 +159,15 @@ class SupplierWitnessNoticeDraftTest
         assertEquals("W1", draft.getWitnessPoint());
         assertEquals("P1", draft.getPlanProcess());
         verify(notices, times(1)).insertWitnessNotice(any());
+        verify(notices, never()).updateWitnessNotice(any());
     }
 
-    @Test void missingDictionaryFieldsBlockSubmissionUntilBothAreSelected()
+    @Test void missingWitnessPointBlocksSubmissionButProcessIsNotRequired()
     {
         SfWitnessNotice draft = completeNotice();
         draft.setWitnessPoint(""); draft.setPlanProcess("");
         assertEquals("请填写见证点", validationFailure(draft));
         draft.setWitnessPoint("W1");
-        assertEquals("请填写工序名称", validationFailure(draft));
-        draft.setPlanProcess("P1");
         assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
     }
 
@@ -167,7 +176,9 @@ class SupplierWitnessNoticeDraftTest
         SfWitnessNotice draft = completeNotice(); draft.setWitnessPoint("检查");
         assertTrue(validationFailure(draft).contains("见证点"));
         draft.setWitnessPoint("W1"); draft.setPlanProcess("标准工序");
-        assertTrue(validationFailure(draft).contains("工序"));
+        ReflectionTestUtils.invokeMethod(service, "normalize", draft);
+        assertEquals("", draft.getPlanProcess());
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
     }
 
     @Test void dictionaryDisabledAfterDraftCreationBlocksSubmission()
@@ -181,7 +192,7 @@ class SupplierWitnessNoticeDraftTest
         assertEquals("请选择有效的见证点", validationFailure(draft));
         when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(point()));
         when(dictionaries.selectDictDataByDictType("plan_process")).thenReturn(List.of());
-        assertEquals("请选择有效的工序名称", validationFailure(draft));
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
     }
 
     @Test void factorySubmissionKeepsItsExistingValidation()
@@ -189,6 +200,75 @@ class SupplierWitnessNoticeDraftTest
         SfWitnessNotice draft = completeNotice(); draft.setCategoryType(0);
         draft.setWitnessPoint("厂内原值"); draft.setPlanProcess("厂内原值");
         assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
+        ReflectionTestUtils.invokeMethod(service, "normalize", draft);
+        assertEquals("厂内原值", draft.getPlanProcess());
+        draft.setPlanProcess("");
+        assertEquals("请填写工序名称", validationFailure(draft));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1, 2, 3})
+    void savingAnySupplierStageClearsLegacyOrForgedProcess(int stage)
+    {
+        SfWitnessNotice draft = completeNotice(); draft.setNoticeId(20L); draft.setStage(stage);
+        draft.setInternalAttendJson("{\"qualityDefaultsApplied\":true}");
+        ReflectionTestUtils.invokeMethod(service, "normalize", draft);
+        assertEquals("", draft.getPlanProcess());
+        draft.setPlanProcess("旧客户端伪造工序");
+        when(notices.updateWitnessNotice(draft)).thenReturn(1);
+        assertEquals(1, (Integer) ReflectionTestUtils.invokeMethod(service, "persistWitnessNotice", draft));
+        assertEquals("", draft.getPlanProcess());
+        verify(notices).updateWitnessNotice(draft);
+    }
+
+    @Test void linkedLegacySupplierDoesNotRequireProcessOrChangeClassification()
+    {
+        SfWitnessNotice draft = completeNotice(); draft.setCategoryType(0); draft.setSupplierPlanId(1L);
+        ReflectionTestUtils.invokeMethod(service, "normalize", draft);
+        assertEquals("", draft.getPlanProcess());
+        assertEquals(0, draft.getCategoryType());
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1, 2, 3})
+    void savingAnyFactoryStageKeepsProcess(int stage)
+    {
+        SfWitnessNotice draft = completeNotice(); draft.setCategoryType(0); draft.setStage(stage);
+        draft.setInternalAttendJson("{\"qualityDefaultsApplied\":true}");
+        ReflectionTestUtils.invokeMethod(service, "normalize", draft);
+        ReflectionTestUtils.invokeMethod(service, "persistWitnessNotice", draft);
+        assertEquals("P1", draft.getPlanProcess());
+        verify(notices).updateWitnessNotice(draft);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void currentViewExcelKeepsSavedProcessWithoutReadingSource(boolean supplier) throws Exception
+    {
+        var httpRequest = new MockHttpServletRequest();
+        httpRequest.setServletPath(supplier ? "/planManagement/supplierWitnessNotice/export" : "/planManagement/witnessNotice/export");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(httpRequest));
+        SfWitnessNotice notice = completeNotice(); notice.setNoticeId(20L); notice.setCategoryType(supplier ? 1 : 0);
+        if (supplier) notice.setSupplierPlanId(1L); else notice.setInternalPlanId(10L);
+        ReflectionTestUtils.invokeMethod(service, "normalize", notice);
+        doReturn(List.of(notice)).when(service).selectWitnessNoticeList(any());
+        ReflectionTestUtils.setField(service, "currentViewExportColumnTitleResolver",
+                new CurrentViewExportColumnTitleResolver(mock(ISysTableColumnPreferenceService.class)));
+        var column = new ExportViewColumn(); column.setColumnKey("planProcess");
+        var view = new ExportViewSnapshot(); view.setColumns(List.of(column));
+        view.setTableName(supplier ? "plan-supplier-witness-notice" : "plan-witness-notice");
+        var request = new SfWitnessNoticeCurrentViewExportRequest(); request.setScope(CurrentViewExportScope.ALL); request.setView(view);
+        var response = new MockHttpServletResponse();
+        service.exportCurrentView(response, request);
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("工序名称", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals(supplier ? "" : "P1", new DataFormatter().formatCellValue(sheet.getRow(1).getCell(0)));
+        }
+        verify(notices, never()).selectSupplierWitnessPlanById(anyLong());
+        verify(notices, never()).selectInternalWitnessPlanById(anyLong());
     }
 
     private String validationFailure(SfWitnessNotice notice)
@@ -207,7 +287,8 @@ class SupplierWitnessNoticeDraftTest
         var notice = new SfWitnessNotice(); notice.setCategoryType(1); notice.setProductType(1); notice.setStage(0);
         notice.setJobNo("JOB-1"); notice.setComponentName("部件");
         notice.setWitnessPoint("W1"); notice.setPlanProcess("P1");
-        notice.setWitnessDate(new Date()); notice.setNoticeDate(new Date()); notice.setWorkArea("AREA-1");
+        notice.setWitnessDate(java.sql.Date.valueOf("2026-11-25"));
+        notice.setNoticeDate(java.sql.Date.valueOf("2026-11-25")); notice.setWorkArea("AREA-1");
         notice.setFormJson("{\"witnessLocation\":\"见证地点\",\"witnessEndDate\":\"2026-11-25\"}");
         return notice;
     }

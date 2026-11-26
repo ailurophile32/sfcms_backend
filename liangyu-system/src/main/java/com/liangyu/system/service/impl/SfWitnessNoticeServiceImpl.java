@@ -164,6 +164,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         notice.setBatchItems(null);
         syncClassificationFlags(notice);
+        clearSupplierPlanProcess(notice);
         return notice;
     }
 
@@ -1326,6 +1327,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 已持有完整批次行锁时只保存最终值，普通保存继续立即写库并保留返回行数校验。 */
     private int persistWitnessNotice(SfWitnessNotice notice)
     {
+        clearSupplierPlanProcess(notice);
         initializeInternalQualityDefaults(notice);
         syncClassificationFlags(notice);
         Map<Long, SfWitnessNotice> current = batchWriteNotices.get();
@@ -3238,9 +3240,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setPlanBasis(source.getPlanBasis());
         notice.setComponentName(source.getComponentName());
         notice.setSupplierName(source.getSupplierName());
-        // 与厂内通知一样只继承字典编码；未匹配原文留在来源计划，草稿留空供用户补选。
-        notice.setPlanProcess(dictLabelMap(PLAN_PROCESS_DICT).containsKey(source.getPlanProcess())
-                ? source.getPlanProcess() : null);
+        // 供方通知不再带入工序；见证点仍只继承有效字典编码，原文留在来源计划。
         notice.setWitnessPoint(dictLabelMap(WITNESS_POINT_DICT).containsKey(source.getWitnessPoint())
                 ? source.getWitnessPoint() : null);
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
@@ -3785,14 +3785,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             requireText(notice.getJobNo(), "项目工号");
             requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessLocation"), "见证地点");
             requireText(notice.getWitnessPoint(), "见证点");
-            requireText(notice.getPlanProcess(), "工序名称");
+            if (notice.getSupplierPlanId() == null
+                    && !Objects.equals(notice.getCategoryType(), SfWitnessNoticePlanSourceType.SUPPLIER.getCode()))
+                requireText(notice.getPlanProcess(), "工序名称");
             // 草稿可待完善；正式提交不可把来源原文或失效值伪装成供方字典编码。
             if (Objects.equals(notice.getCategoryType(), SfWitnessNoticePlanSourceType.SUPPLIER.getCode()))
             {
                 if (!dictLabelMap(WITNESS_POINT_DICT).containsKey(notice.getWitnessPoint()))
                     throw new ServiceException("请选择有效的见证点");
-                if (!dictLabelMap(PLAN_PROCESS_DICT).containsKey(notice.getPlanProcess()))
-                    throw new ServiceException("请选择有效的工序名称");
             }
             requireValue(notice.getWitnessDate(), "见证日期");
             requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessEndDate"), "见证结束日期");
@@ -4119,6 +4119,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setAttachmentJson(files.toJSONString());
     }
 
+    /** 写入及预览时清空供方工序，来源关联兼容旧分类；读取历史单据时不迁移原值。 */
+    private void clearSupplierPlanProcess(SfWitnessNotice notice)
+    {
+        if (notice.getSupplierPlanId() != null
+                || Objects.equals(notice.getCategoryType(), SfWitnessNoticePlanSourceType.SUPPLIER.getCode()))
+            notice.setPlanProcess("");
+    }
+
     private void normalize(SfWitnessNotice notice)
     {
         syncClassificationFlags(notice);
@@ -4134,6 +4142,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setComponentName(trim(notice.getComponentName()));
         notice.setSupplierName(trim(notice.getSupplierName()));
         notice.setPlanProcess(trim(notice.getPlanProcess()));
+        clearSupplierPlanProcess(notice);
         notice.setWitnessPoint(trim(notice.getWitnessPoint()));
         notice.setWorkArea(trim(notice.getWorkArea()));
         notice.setSerialNo(trim(notice.getSerialNo()));

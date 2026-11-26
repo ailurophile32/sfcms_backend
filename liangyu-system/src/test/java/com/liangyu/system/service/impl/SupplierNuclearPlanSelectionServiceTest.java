@@ -40,6 +40,54 @@ class SupplierNuclearPlanSelectionServiceTest
         assertNull(points.get(0).getString("planProcess"));
         assertEquals("A", points.get(0).getString("nuclearPlanRevision"));
         assertEquals("检查", points.get(0).getString("witnessPoint"));
+        assertEquals("部件", points.get(0).getString("componentName"));
+    }
+
+    @Test void cnncComponentNameComesFromBodyForCandidatesPreviewAndCreate()
+    {
+        source.setTemplateType(1);
+        source.setSubject("计划摘要物料");
+        source.setFormJson("""
+                {"data":{"componentName":"氢气冷却器制造","materialName":"物料名称",
+                          "partName":"零件名称","equipmentName":"设备名称"},
+                 "qualityRows":[{"no":"6","procedure":"冷却器水压试验","pointB":"W"}]}
+                """);
+        var point = service.points(10L).get(0);
+        assertEquals("氢气冷却器制造", point.getString("componentName"));
+        var request = request(point.getString("sourceRowKey"));
+        var preview = service.preview(request).get(0);
+        assertEquals("氢气冷却器制造", preview.getComponentName());
+        assertEquals("氢气冷却器制造", JSON.parseObject(preview.getSourceSnapshotJson()).getString("componentName"));
+        preview.setComponentName("客户端物料名称");
+        request.setItems(List.of(preview));
+        when(plans.insert(any(), anyString(), anyLong(), anyBoolean())).thenReturn(1);
+        assertEquals(1, service.create(request, "operator", 1L));
+        var saved = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.SfSupplierWitnessPlan.class);
+        verify(plans).insert(saved.capture(), eq("operator"), eq(1L), eq(false));
+        assertEquals("氢气冷却器制造", saved.getValue().getComponentName());
+        assertEquals("氢气冷却器制造", JSON.parseObject(saved.getValue().getSourceSnapshotJson()).getString("componentName"));
+    }
+
+    @Test void cnncMissingOrBlankComponentNeverFallsBackToMaterialOrSubject()
+    {
+        source.setTemplateType(1);
+        source.setSubject("计划摘要物料");
+        for (String data : List.of("", "\"data\":{\"materialName\":\"物料名称\",\"partName\":\"零件名称\",\"equipmentName\":\"设备名称\"},",
+                "\"data\":{\"componentName\":null,\"materialName\":\"物料名称\"},",
+                "\"data\":{\"componentName\":\"   \",\"materialName\":\"物料名称\"},"))
+        {
+            source.setFormJson("{" + data + "\"qualityRows\":[{\"procedure\":\"检查\",\"pointB\":\"W\"}]}");
+            var point = service.points(10L).get(0);
+            assertEquals("", point.getString("componentName"));
+            var request = request(point.getString("sourceRowKey"));
+            var preview = service.preview(request).get(0);
+            assertTrue(preview.getComponentName() == null || preview.getComponentName().isBlank());
+            preview.setComponentName("客户端补填物料名称");
+            request.setItems(List.of(preview));
+            var error = assertThrows(ServiceException.class, () -> service.create(request, "operator", 1L));
+            assertTrue(error.getMessage().contains("缺少部件名称"));
+        }
+        verifyNoInteractions(plans);
     }
 
     @Test void previewAcceptsExternalJobAndFreezesSourceVersionWithoutCreatingDictionary()
@@ -146,7 +194,7 @@ class SupplierNuclearPlanSelectionServiceTest
         {
             source.setTemplateType(type);
             source.setFormJson(type == 0 ? "{\"processRows\":[{\"no\":\"1.10.2\",\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}"
-                    : "{\"qualityRows\":[{\"procedure\":\"检查\",\"pointB\":\"W\"}]}");
+                    : "{\"data\":{\"componentName\":\"部件\"},\"qualityRows\":[{\"procedure\":\"检查\",\"pointB\":\"W\"}]}");
             var request = request(service.points(10L).get(0).getString("sourceRowKey"));
             var plan = service.preview(request).get(0);
             assertNull(plan.getPlanProcess()); assertEquals("检查", plan.getWitnessPoint());

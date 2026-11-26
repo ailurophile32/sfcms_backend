@@ -128,6 +128,28 @@ public class SfWitnessNoticeClassificationMapperTest
     }
 
     @Test
+    void listDetailAndExportUseNoticeProcessEvenWhenSupplierSourceHasAnotherValue() throws Exception
+    {
+        try (var statement = session.getConnection().createStatement())
+        {
+            statement.execute("create table sf_supplier_witness_plan (plan_id bigint, plan_process varchar(100))");
+            statement.execute("insert into sf_supplier_witness_plan values (100, 'SOURCE_PROCESS')");
+            statement.execute("update sf_witness_notice set supplier_plan_id = 100, plan_process = '' where notice_id = 12");
+            statement.execute("update sf_witness_notice set plan_process = 'FACTORY_PROCESS' where notice_id = 10");
+        }
+        assertEquals("", mapper.selectWitnessNoticeById(12L).getPlanProcess());
+        assertEquals("FACTORY_PROCESS", mapper.selectWitnessNoticeById(10L).getPlanProcess());
+        var query = new SfWitnessNotice();
+        for (boolean export : new boolean[] {false, true})
+        {
+            query.getParams().put("exportSummary", export);
+            var rows = mapper.selectWitnessNoticeList(query);
+            assertEquals("", rows.stream().filter(row -> row.getNoticeId() == 12L).findFirst().orElseThrow().getPlanProcess());
+            assertEquals("FACTORY_PROCESS", rows.stream().filter(row -> row.getNoticeId() == 10L).findFirst().orElseThrow().getPlanProcess());
+        }
+    }
+
+    @Test
     void filtersAndBothSortPathsUseClassificationBeforePagination() throws Exception
     {
         SfWitnessNotice query = new SfWitnessNotice();

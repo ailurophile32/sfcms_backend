@@ -69,6 +69,10 @@ public class SupplierNuclearPlanSelectionService
     {
         JSONObject form = JSON.parseObject(source.getFormJson());
         boolean cgn = Integer.valueOf(0).equals(source.getTemplateType());
+        JSONObject data = form.getJSONObject("data");
+        // 中核部件只取正文“零部件名称”，不回退到物料名称或计划摘要。
+        String componentName = cgn ? source.getSubject()
+                : StringUtils.trimToEmpty(data == null ? null : data.getString("componentName"));
         JSONArray rows = form.getJSONArray(cgn ? "processRows" : "qualityRows");
         List<JSONObject> result = new ArrayList<>();
         if (rows == null) return result;
@@ -97,7 +101,7 @@ public class SupplierNuclearPlanSelectionService
                 point.put("witnessPointOrigin", "quality-plan-text");
                 // 沿用既有原文快照契约，供方保存据此验证来源而不要求字典编码。
                 point.put("matchStatus", "unmatched");
-                point.put("componentName", source.getSubject());
+                point.put("componentName", componentName);
                 point.put("sourceRow", row);
                 String remark = row.getString(cgn ? "annotation" : "remark");
                 if (!cgn && row.getString("pointC") != null && row.getString("pointC").matches(".*[WHwh].*"))

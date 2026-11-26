@@ -56,13 +56,14 @@ class SupplierNuclearSourceTextTest
             source.setPlanId(10L); source.setPlanScope(1); source.setStatus(3); source.setTemplateType(type);
             source.setSubject("来源部件");
             source.setFormJson(type == 0 ? "{\"processRows\":[{\"desc\":\"检查（原文）\",\"notificationPoint2\":\"W\"}]}"
-                    : "{\"qualityRows\":[{\"procedure\":\"检查（原文）\",\"pointB\":\"W\"}]}");
+                    : "{\"data\":{\"componentName\":\"来源部件\",\"materialName\":\"来源物料\"},\"qualityRows\":[{\"procedure\":\"检查（原文）\",\"pointB\":\"W\"}]}");
             when(sources.selectNuclearQualityPlanById(10L)).thenReturn(source);
             var request = new com.liangyu.system.service.SupplierNuclearPlanSelectionService.Request();
             request.setSourcePlanId(10L); request.setSourceRowKeys(List.of(selection.points(10L).get(0).getString("sourceRowKey")));
             request.setJobNos(List.of("J1"));
             var plan = selection.preview(request).get(0);
             assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+            assertEquals("来源部件", plan.getComponentName());
             assertEquals("检查(原文)", plan.getWitnessPoint());
             assertEquals("", plan.getPlanProcess());
             assertEquals("", plan.getProductType());

@@ -77,6 +77,36 @@ class SfWitnessNoticeGenerationServiceTest
         assertEquals(WitnessNoticeTemplateType.REGULAR.getCode(), service.prepare(notice).get("detectedTemplateType"));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void supplierDocumentsNeverFillProcessFromSource(int templateType) throws Exception
+    {
+        var source = new com.liangyu.system.domain.SfSupplierWitnessPlan();
+        source.setPlanProcess("SOURCE_PROCESS_MUST_STAY_OUT");
+        source.setWitnessPoint("INSPECTION");
+        when(notices.selectSupplierWitnessPlanById(8L)).thenReturn(source);
+        var notice = new SfWitnessNotice(); notice.setSupplierPlanId(8L); notice.setCategoryType(1);
+        notice.setProductType(SfWitnessProductClass.NUCLEAR.getCode());
+        notice.setPlanProcess(""); notice.setWitnessPoint("INSPECTION"); notice.setComponentName("COMPONENT");
+        var document = service.generateDocument(notice, templateType);
+        if (templateType == WitnessNoticeTemplateType.CGN.getCode())
+        {
+            try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(document.bytes())))
+            {
+                var formatter = new org.apache.poi.ss.usermodel.DataFormatter();
+                for (var sheet : workbook) for (var row : sheet) for (var cell : row)
+                    assertFalse(formatter.formatCellValue(cell).contains("SOURCE_PROCESS_MUST_STAY_OUT"));
+            }
+        }
+        else try (var word = new HWPFDocument(new ByteArrayInputStream(document.bytes())))
+        {
+            assertFalse(word.getRange().text().contains("SOURCE_PROCESS_MUST_STAY_OUT"));
+            assertTrue(word.getRange().text().contains("COMPONENT"));
+        }
+        assertEquals("", notice.getPlanProcess());
+        assertEquals("SOURCE_PROCESS_MUST_STAY_OUT", source.getPlanProcess());
+    }
+
     @ParameterizedTest(name = "广核字体统一黑色，手选模板={0}")
     @NullSource
     @ValueSource(ints = { 1 })
