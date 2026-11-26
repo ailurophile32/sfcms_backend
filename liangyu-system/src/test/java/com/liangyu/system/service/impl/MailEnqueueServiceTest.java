@@ -333,6 +333,25 @@ class MailEnqueueServiceTest
         assertTrue(task.getBodyHtml().contains("【临期提醒】"));
     }
 
+    @Test
+    void rendersDueTimeAsDateAndSendTimeWithSeconds()
+    {
+        SysMailTemplate todoTemplate = template(MailType.WORKFLOW_TODO);
+        todoTemplate.setBodyTemplate("发送于 {{发送时间}}，截止 {{截止时间}}");
+        todoTemplate.setCardFields("[4]");
+        when(mapper.selectMailTemplates()).thenReturn(List.of(todoTemplate));
+        MailSourceCandidate candidate = workflowCandidate(21L, 0, null, null);
+        candidate.setOccurrenceTime(at(2026, 11, 4, 9, 8));
+        candidate.setDueDate(at(2026, 11, 8, 0, 0));
+        stubWorkflow(query -> query.getScanType() == MailScanType.WORKFLOW_TASK.getCode() ? List.of(candidate) : List.of());
+
+        service.registerNewMessages(SCAN_START);
+
+        String body = inserted.get(0).getBodyHtml();
+        assertTrue(body.contains("发送于 2026-11-04 09:08:00，截止 2026-11-08"), body);
+        assertTrue(body.contains(">2026-11-08</td>"), body);
+    }
+
     private static Date at(int year, int month, int day, int hour, int minute)
     {
         return Date.from(LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant());

@@ -1,5 +1,6 @@
 package com.liangyu.system.domain.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.core.domain.BaseEntity;
 import java.util.Date;
 import lombok.Data;
@@ -25,6 +26,7 @@ public class SfWitnessNoticeCandidatePlan extends BaseEntity
     private String witnessPointName;
     /** 核电明细序号，只读展示。 */
     private String serialNo;
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date plannedWitnessDate;
     private String ownerName;
 

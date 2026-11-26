@@ -1062,7 +1062,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         JSONObject sign = signJson(change);
         sign.put(signNameKey, trim(operName));
-        sign.put(signDateKey, DateUtils.dateTime());
+        // 保存精确到秒的办理时间，避免前端流程签字区回显假零点 00:00:00。
+        sign.put(signDateKey, DateUtils.getTime());
         change.setSignJson(sign.toJSONString());
     }
 

@@ -222,7 +222,7 @@ public class MailEnqueueService
         values.put(MailTemplateVariable.CURRENT_NODE, candidate.getNodeName());
         values.put(MailTemplateVariable.INITIATOR, candidate.getInitiatorName());
         values.put(MailTemplateVariable.DUE_TIME, format(DateUtils.YYYY_MM_DD, candidate.getDueDate()));
-        values.put(MailTemplateVariable.SEND_TIME, format("yyyy-MM-dd HH:mm", candidate.getOccurrenceTime()));
+        values.put(MailTemplateVariable.SEND_TIME, format(DateUtils.YYYY_MM_DD_HH_MM_SS, candidate.getOccurrenceTime()));
         // 发出即临期的待办不会再有单独的临期邮件（见扫描 1 的条件），标题与正文视觉主题一并按临期提醒渲染。
         boolean dueSoonOnNotify = scanType == MailScanType.WORKFLOW_TASK
                 && Boolean.TRUE.equals(candidate.getDueSoonOnNotify());

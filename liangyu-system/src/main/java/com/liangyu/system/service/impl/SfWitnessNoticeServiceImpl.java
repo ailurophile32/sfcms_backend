@@ -3667,7 +3667,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         JSONObject data = parseJsonObject(notice.getAuditJson(), "审核信息");
         data.put("reviewer", trim(operName));
-        data.put("reviewDate", DateUtils.dateTime());
+        // 保存精确到秒的审核办理时间，与流程签字展示口径一致。
+        data.put("reviewDate", DateUtils.getTime());
         notice.setAuditJson(data.toJSONString());
     }
 

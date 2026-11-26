@@ -37,7 +37,7 @@ class MailTemplateRendererTest
         assertTrue(mail.bodyHtml().contains("张伟，您好：<br/>请办理。"));
         assertTrue(mail.bodyHtml().contains(">业务类型</td>"));
         assertTrue(mail.bodyHtml().contains(">GZLXD-2026-0412</td>"));
-        assertTrue(mail.bodyHtml().contains(">2026-10-24 17:00</td>"));
+        assertTrue(mail.bodyHtml().contains(">2026-10-24</td>"));
         // 未勾选的字段不出现在卡片里。
         assertFalse(mail.bodyHtml().contains(">事项摘要</td>"));
         assertFalse(mail.bodyHtml().contains(">发起人</td>"));
@@ -67,7 +67,7 @@ class MailTemplateRendererTest
         assertTrue(mail.bodyHtml().contains("border-left:4px solid #fa8c16;"));
         assertTrue(mail.bodyHtml().contains("【临期提醒】该事项即将到达办理截止时间，请尽快处理。"));
         assertTrue(mail.bodyHtml().contains("background:#fffaf2;border:1px solid #ffe7ba;"));
-        assertTrue(mail.bodyHtml().contains("<tr style=\"background:#fff3db;\"><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#86909c;white-space:nowrap;vertical-align:top;\">截止时间</td><td style=\"padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#c25700;font-weight:600;\">2026-10-24 17:00</td></tr>"));
+        assertTrue(mail.bodyHtml().contains("<tr style=\"background:#fff3db;\"><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#86909c;white-space:nowrap;vertical-align:top;\">截止时间</td><td style=\"padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#c25700;font-weight:600;\">2026-10-24</td></tr>"));
         assertFalse(mail.bodyHtml().contains("<tr style=\"background:#fff3db;\"><td style=\"width:96px;padding:7px 12px;border-bottom:1px solid #ffe7ba;color:#86909c;white-space:nowrap;vertical-align:top;\">业务单号</td>"));
         assertTrue(mail.bodyHtml().contains("display:inline-block;background:#c25700;color:#ffffff;text-decoration:none;padding:8px 20px;border-radius:4px;font-weight:600;"));
     }

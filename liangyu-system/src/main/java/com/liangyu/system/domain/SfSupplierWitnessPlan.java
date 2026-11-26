@@ -1,5 +1,6 @@
 package com.liangyu.system.domain;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
@@ -96,6 +97,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     private String witnessPointLabel;
 
     @Excel(name = "计划见证日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date plannedWitnessDate;
 
@@ -103,6 +105,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     private Integer noticeDays;
 
     @Excel(name = "提前通知日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date noticeDate;
 
@@ -143,6 +146,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     private String purchaseOwnerName;
 
     @Excel(name = "产品入库日期", importAliases = {"产品入库期"}, dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date productStorageDate;
 
@@ -163,6 +167,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     private String currentNoticeNo;
     private Integer noticeVersion;
 
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date actualWitnessDate;
 

@@ -256,8 +256,8 @@ public final class MailTemplateRenderer
         values.put(MailTemplateVariable.SUMMARY, "关于主泵电机定子线圈耐压试验见证点调整");
         values.put(MailTemplateVariable.CURRENT_NODE, "监造确认");
         values.put(MailTemplateVariable.INITIATOR, "李娜");
-        values.put(MailTemplateVariable.DUE_TIME, "2026-10-24 17:00");
-        values.put(MailTemplateVariable.SEND_TIME, "2026-10-22 10:15");
+        values.put(MailTemplateVariable.DUE_TIME, "2026-10-24");
+        values.put(MailTemplateVariable.SEND_TIME, "2026-10-22 10:15:00");
         return values;
     }
 

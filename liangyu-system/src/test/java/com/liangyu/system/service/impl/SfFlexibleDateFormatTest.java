@@ -9,6 +9,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.SfDispatchPlan;
+import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.SfWitnessNotice;
+import java.text.SimpleDateFormat;
+import java.util.TimeZone;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 验证通用日期工具类及反序列化器对日常日期格式的增强解析与安全拦截能力。
@@ -95,5 +101,34 @@ class SfFlexibleDateFormatTest
         Date date2 = FlexibleDateDeserializer.parse("24/2/29", ZoneId.systemDefault());
         assertNotNull(date2);
         assertEquals("2024-02-29", DateUtils.dateTime(date2));
+    }
+
+    @Test
+    void shouldSerializePureDateFieldsWithoutTimeWhileAcceptingLegacyDateTimeInput() throws Exception
+    {
+        SimpleDateFormat globalFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        globalFormat.setTimeZone(TimeZone.getTimeZone("GMT+8"));
+        JsonMapper mapper = JsonMapper.builder()
+            .defaultDateFormat(globalFormat)
+            .defaultTimeZone(TimeZone.getTimeZone("GMT+8"))
+            .build();
+
+        SfDispatchPlan plan = mapper.readValue("{\"meetingDate\":\"2026-05-31 00:00:00\"}", SfDispatchPlan.class);
+        assertEquals("2026-05-31", DateUtils.dateTime(plan.getMeetingDate()));
+        String planJson = mapper.writeValueAsString(plan);
+        assertTrue(planJson.contains("\"meetingDate\":\"2026-05-31\""), "meetingDate 应序列化为纯日期: " + planJson);
+
+        SfSupervisionAgreement agreement = mapper.readValue("{\"scheduleP1\":\"2026-06-15 00:00:00\"}", SfSupervisionAgreement.class);
+        assertEquals("2026-06-15", DateUtils.dateTime(agreement.getScheduleP1()));
+        String agreementJson = mapper.writeValueAsString(agreement);
+        assertTrue(agreementJson.contains("\"scheduleP1\":\"2026-06-15\""), "scheduleP1 应序列化为纯日期: " + agreementJson);
+
+        SfWitnessNotice notice = mapper.readValue(
+            "{\"plannedWitnessDate\":\"2026-07-01\",\"noticeDate\":\"2026-06-25\",\"customerAttendDate\":\"2026-07-02\"}",
+            SfWitnessNotice.class);
+        String noticeJson = mapper.writeValueAsString(notice);
+        assertTrue(noticeJson.contains("\"plannedWitnessDate\":\"2026-07-01\""), noticeJson);
+        assertTrue(noticeJson.contains("\"noticeDate\":\"2026-06-25\""), noticeJson);
+        assertTrue(noticeJson.contains("\"customerAttendDate\":\"2026-07-02\""), noticeJson);
     }
 }

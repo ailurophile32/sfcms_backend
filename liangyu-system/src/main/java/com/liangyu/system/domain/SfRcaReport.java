@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import com.liangyu.system.enums.SfRcaStage;
@@ -30,6 +31,7 @@ public class SfRcaReport extends BaseEntity
     private String workContactNo;
     private Long compilerUserId;
     private String compilerUserName;
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date compileDate;
     private String problemDescription;

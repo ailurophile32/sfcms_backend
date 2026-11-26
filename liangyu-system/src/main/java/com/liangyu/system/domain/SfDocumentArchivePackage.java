@@ -1,12 +1,15 @@
 package com.liangyu.system.domain;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * 资料归档包当前态。
@@ -36,8 +39,12 @@ public class SfDocumentArchivePackage extends BaseEntity
     @Excel(name = "部件名称")
     private String componentName;
     @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date planStartDate;
     @Excel(name = "计划结束日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date planEndDate;
     @Excel(name = "见证点数")
     private Integer witnessPointCount;

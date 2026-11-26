@@ -1,13 +1,16 @@
 package com.liangyu.system.domain;
 
 import java.util.Date;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * 部套件计划工序明细对象 sf_component_plan_detail。
@@ -66,11 +69,15 @@ public class SfComponentPlanDetail extends BaseEntity
     /** 开工日期 */
     @Excel(name = "开工日期", dateFormat = "yyyy-MM-dd")
     @NotNull(message = "开工日期不能为空")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date startDate;
 
     /** 完工日期 */
     @Excel(name = "完工日期", dateFormat = "yyyy-MM-dd")
     @NotNull(message = "完工日期不能为空")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date finishDate;
 
     /** 工区 */

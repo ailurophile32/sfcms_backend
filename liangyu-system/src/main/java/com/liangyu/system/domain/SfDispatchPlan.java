@@ -2,6 +2,7 @@ package com.liangyu.system.domain;
 
 import java.util.Date;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
@@ -48,6 +49,7 @@ public class SfDispatchPlan extends BaseEntity
 
     /** 会议日期，导入时默认取导入日期。 */
     @Excel(name = "会议日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date meetingDate;
 

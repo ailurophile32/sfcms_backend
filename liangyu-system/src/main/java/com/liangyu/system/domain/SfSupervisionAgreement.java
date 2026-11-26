@@ -1,9 +1,11 @@
 package com.liangyu.system.domain;
 
 import java.util.Date;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.annotation.Excel.Type;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import com.liangyu.system.enums.BusinessYesNo;
 import jakarta.validation.constraints.Max;
@@ -11,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * 监造协议台账对象 sf_supervision_agreement。
@@ -47,6 +50,8 @@ public class SfSupervisionAgreement extends BaseEntity
 
     /** 排产情况（P1） */
     @Excel(name = "排产情况（P1）", dateFormat = "yyyy-MM-dd", comment = "填写日期格式 yyyy-MM-dd。")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date scheduleP1;
 
     /** 见证点模板产品类型 */

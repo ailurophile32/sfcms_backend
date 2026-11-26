@@ -4,6 +4,7 @@ import com.liangyu.system.enums.BusinessYesNo;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
@@ -101,11 +102,13 @@ public class SfWitnessNotice extends BaseEntity
     @Excel(name = "见证点")
     private String witnessPoint;
 
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date plannedWitnessDate;
 
     /** 节点1见证日期范围开始日期；实际执行日期独立保存在 executionJson。 */
     @Excel(name = "见证日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date witnessDate;
 
@@ -113,6 +116,7 @@ public class SfWitnessNotice extends BaseEntity
     private Integer noticeDays;
 
     /** 提前通知日期 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date noticeDate;
 
@@ -141,6 +145,7 @@ public class SfWitnessNotice extends BaseEntity
     private Boolean canEditProjectManagerSupplement;
     private String internalAttendJson;
 
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date customerAttendDate;
 

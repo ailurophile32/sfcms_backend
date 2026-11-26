@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import com.alibaba.fastjson2.JSONArray;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.Type;
@@ -76,12 +77,15 @@ public class SfInternalWitnessPlan extends BaseEntity
     private String matchedPlanSourceLabel;
 
     /** 候选实际匹配的计划开工日期，仅用于候选展示和部套件见证日期计算。 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date planStartDate;
 
     /** 候选实际匹配的计划完工日期，仅用于候选展示和生产调度见证日期计算。 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date planFinishDate;
 
     /** 匹配计划的日期基数：调度完工/部套件开工，仅供预览，不落库。 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date matchedPlanBaseDate;
 
     /** 见证点模板ID */
@@ -159,6 +163,7 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 计划见证日期 */
     @Excel(name = "计划见证日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date plannedWitnessDate;
 
@@ -168,6 +173,7 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 提前通知日期 */
     @Excel(name = "提前通知日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date noticeDate;
 
@@ -241,6 +247,7 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 见证通知日期 */
     @Excel(name = "见证通知日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date witnessNoticeDate;
 

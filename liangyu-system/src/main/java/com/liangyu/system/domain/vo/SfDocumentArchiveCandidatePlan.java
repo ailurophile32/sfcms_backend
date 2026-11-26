@@ -1,5 +1,6 @@
 package com.liangyu.system.domain.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.util.Date;
 import lombok.Data;
 
@@ -19,7 +20,9 @@ public class SfDocumentArchiveCandidatePlan
     private String projectTypeLabel;
     private String equipmentType;
     private String componentName;
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date planStartDate;
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date planEndDate;
     private Integer witnessPointCount;
     private Integer expectedFileCount;

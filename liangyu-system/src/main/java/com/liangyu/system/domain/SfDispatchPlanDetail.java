@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import java.util.Date;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.annotation.Excel.Type;
@@ -60,11 +61,13 @@ public class SfDispatchPlanDetail extends BaseEntity
 
     /** 计划开始日期 */
     @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date planStartDate;
 
     /** 计划完工日期 */
     @Excel(name = "计划完工日期", dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date planFinishDate;
 
