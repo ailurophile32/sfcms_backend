@@ -42,12 +42,15 @@ class WitnessSupplementNoticeContentTest
                         + "business_no varchar, business_id bigint, node_code varchar, node_name varchar, remark varchar, form_name varchar, flow_name varchar)");
                 sql.execute("insert into sys_workflow_task values(1,4,2,'attachmentUpload','JZTZ-TEST',1,'NODE_2','客户出席人员安排','','见证通知','见证通知流程')");
                 sql.execute("insert into sys_workflow_task values(2,6,2,'attachmentUpload','QMJZ-TEST',2,'APPROVAL_CLOSE','审核关闭','','质量监装放行','放行流程')");
+                sql.execute("insert into sys_workflow_task values(3,1,2,'deptHeadNotice','GZLX-TEST',3,'stage1_info','信息录入','关于【J-001】的工作联系单','工作联系单','工作联系单审批流')");
             }
             var params = new java.util.HashMap<String, Object>(Map.of("rcaFormKey", 8, "ccNoticeRecordType", 2,
                     "taskRecordType", 0, "internalWitnessPlanFormKey", 3, "id", 1));
             assertEquals("JZTZ-TEST邀请填写「项目经理意见及附件」", session.selectOne("contentTest.render", params));
             params.put("id", 2);
             assertEquals("QMJZ-TEST邀请上传「放行单附件」", session.selectOne("contentTest.render", params));
+            params.put("id", 3);
+            assertEquals("工作联系单 GZLX-TEST（关于【J-001】的工作联系单） 已发起，请及时查看", session.selectOne("contentTest.render", params));
         }
     }
 }

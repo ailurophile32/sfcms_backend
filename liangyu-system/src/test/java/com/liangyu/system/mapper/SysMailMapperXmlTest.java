@@ -92,6 +92,8 @@ class SysMailMapperXmlTest
         assertTrue(todo.contains("not exists ( select 1 from sys_mail_task mt"));
         assertTrue(todo.contains("mt.occurrence_time = t.notify_time"));
         assertTrue(todo.contains("邀请填写「组织原因分析」"), "摘要应复用铃铛文案片段");
+        assertTrue(todo.contains("left join sf_work_contact wc on i.form_key = 1 and wc.contact_id = i.business_id and wc.del_flag = '0'"));
+        assertTrue(todo.contains("base.action_code = 'deptHeadNotice'"));
         assertFalse(todo.contains("t.notify_time > ? or"), "首页不带翻页条件");
 
         String dueSoon = sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(MailScanType.TODO_DUE_SOON, new Date()));

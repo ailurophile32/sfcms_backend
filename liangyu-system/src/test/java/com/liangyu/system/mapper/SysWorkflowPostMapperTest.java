@@ -2,6 +2,7 @@ package com.liangyu.system.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.liangyu.system.domain.DeptPostUserCandidate;
 import com.liangyu.system.domain.WorkflowPostOption;
 import com.liangyu.system.domain.WorkflowPostUser;
 import java.util.List;
@@ -116,5 +117,20 @@ class SysWorkflowPostMapperTest
         List<WorkflowPostOption> posts = mapper.selectWorkflowPostOptions(null, List.of(14L, 15L), null, null);
         assertEquals(List.of(WorkflowPostOption.groupKey(1L, null, "工程师"), WorkflowPostOption.groupKey(null, "X1", "主管")),
                 posts.stream().map(WorkflowPostOption::getKey).toList());
+    }
+
+    @Test
+    void deptPostUserCandidatesOnlyReturnCurrentDepartmentActivePostsAndNormalUsers() throws Exception
+    {
+        sql("insert into sys_hrp_post values (20,'部长','H1',1,'0'),(21,'部长兼总工','H1',1,'0'),"
+                + "(22,'部长','H1',1,'1'),(23,'部长','H2',2,'0')");
+        sql("insert into sys_user values (200,'m1','张部长',20,'0','0','Y'),(201,'m2','李未激活',21,'0','0','N'),"
+                + "(202,'m3','停用人',20,'1','0','Y'),(203,'m4','已删人',20,'0','203','Y'),"
+                + "(204,'m5','停用岗人',22,'0','0','Y'),(205,'m6','他部部长',23,'0','0','Y')");
+
+        List<DeptPostUserCandidate> candidates = mapper.selectDeptPostUserCandidates(1L, "部长");
+
+        assertEquals(List.of(200L, 201L), candidates.stream().map(DeptPostUserCandidate::getUserId).toList());
+        assertEquals(List.of("Y", "N"), candidates.stream().map(DeptPostUserCandidate::getActiveFlag).toList());
     }
 }

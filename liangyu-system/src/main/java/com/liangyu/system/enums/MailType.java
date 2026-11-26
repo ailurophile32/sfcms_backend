@@ -52,7 +52,10 @@ public enum MailType
             false, "RCA_MEASURE_FILL_COMPLETED"),
     /** 见证通知工区填写节点逾期后，只读通知监造协议台账负责人 A。 */
     WITNESS_NOTICE_AREA_OVERDUE(16, "见证通知工区逾期", Group.REMINDER, "见证通知工区填写节点进入逾期阶段时，通知负责人A",
-            false, SysNotificationRuleCode.WITNESS_NOTICE_AREA_OVERDUE.name());
+            false, SysNotificationRuleCode.WITNESS_NOTICE_AREA_OVERDUE.name()),
+    /** 工作联系单第1节点信息录入成功发起或更换事业部重提后，只读通知涉及事业部部长。 */
+    WORK_CONTACT_DEPT_HEAD_NOTICE(17, "工作联系单发起通知", Group.NOTICE, "工作联系单第1节点信息录入成功发起后，通知涉及事业部负责人",
+            true, null);
 
     private final int code;
 

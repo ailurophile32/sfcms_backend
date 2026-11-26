@@ -14,6 +14,7 @@ import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview;
 
 /**
  * 工作联系单草稿 Service。
@@ -27,6 +28,9 @@ public interface ISfWorkContactService
 {
     /** 获取信息录入页面元数据；输入无，输出分类和启用部门候选，约束为不返回供方数据源。 */
     Map<String, Object> selectWorkContactMeta();
+
+    /** 预览所选涉及事业部下匹配到的部长通知人员及未激活人员，仅用于页面提示，不阻断提交。 */
+    WorkContactDeptHeadPreview previewDeptHeadNotification(Long deptId);
 
     /** 查询草稿列表；输入查询条件和当前用户，输出推导状态后的未删除草稿，约束为不启动流程。 */
     List<SfWorkContact> selectWorkContactList(SfWorkContact contact, String currentUsername, Long currentUserId);

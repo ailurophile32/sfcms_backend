@@ -2082,6 +2082,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (!Objects.equals(nodeRound, task.getNodeRound()) || !Objects.equals(recordType, task.getRecordType())
                     || !Objects.equals(pendingStatus, task.getTaskStatus())
                     || (excludeTaskId != null && excludeTaskId.equals(task.getTaskId()))
+                    || "deptHeadNotice".equals(task.getActionCode())
                     || (preserveCc && "cc".equals(task.getActionCode()))) continue;
             task.setTaskStatus(taskStatus);
             task.setRemark(remark);

@@ -180,7 +180,7 @@ public class MailEnqueueService
         {
             case WORKFLOW_TASK -> List.of(MailType.WORKFLOW_TODO, MailType.WORKFLOW_TRANSFER, MailType.RCA_ASSIST,
                     MailType.ATTACHMENT_COOPERATION, MailType.WORKFLOW_CC, MailType.ISSUE_NOTICE,
-                    MailType.WORKFLOW_FINISHED);
+                    MailType.WORKFLOW_FINISHED, MailType.WORK_CONTACT_DEPT_HEAD_NOTICE);
             case TODO_DUE_SOON -> List.of(MailType.TODO_DUE_SOON);
             case TODO_OVERDUE -> List.of(MailType.TODO_OVERDUE);
             case BUSINESS_NOTIFICATION -> Stream.of(MailType.values()).filter(type -> type.getRuleCode() != null)

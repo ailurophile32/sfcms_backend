@@ -24,6 +24,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="postName"    column="post_name"     />
     </resultMap>
 
+    <resultMap type="com.liangyu.system.domain.DeptPostUserCandidate" id="DeptPostUserCandidateResult">
+        <result property="userId"      column="user_id"       />
+        <result property="userName"    column="user_name"     />
+        <result property="nickName"    column="nick_name"     />
+        <result property="deptId"      column="dept_id"       />
+        <result property="postName"    column="post_name"     />
+        <result property="activeFlag"  column="active_flag"   />
+    </resultMap>
+
     <select id="selectWorkflowPostOptions" resultMap="WorkflowPostOptionResult">
         select hp.post_id, hp.post_name, hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end as hrp_dept_code,
                d.dept_name, hp.status
@@ -118,5 +127,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and coalesce(u.active_flag, '') &lt;&gt; 'Y'
           and <include refid="postGroupCondition"/>
         order by hp.dept_id NULLS LAST, trim(hp.post_name), u.user_id
+    </select>
+
+    <!-- 严格按本部门查询启用岗位及正常在职用户，由上层按有条件模糊规则筛选正部长并区分激活状态。 -->
+    <select id="selectDeptPostUserCandidates" resultMap="DeptPostUserCandidateResult">
+        select u.user_id, u.user_name, u.nick_name, hp.dept_id, trim(hp.post_name) as post_name, u.active_flag
+        from sys_hrp_post hp
+        inner join sys_user u on u.post_id = hp.post_id
+        where hp.dept_id = #{deptId}
+          and hp.status = '0'
+          and hp.post_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+          and u.del_flag = '0'
+          and u.status = '0'
+        order by u.user_id
     </select>
 </mapper>

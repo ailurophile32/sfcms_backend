@@ -352,6 +352,27 @@ class MailEnqueueServiceTest
         assertTrue(body.contains(">2026-11-08</td>"), body);
     }
 
+    @Test
+    void registersWorkContactDeptHeadNoticeWithNoTitleAndEntryLink()
+    {
+        MailSourceCandidate deptHeadNotice = workflowCandidate(31L, 2, "deptHeadNotice", "关于【QA2026】的工作联系单");
+        deptHeadNotice.setBusinessNo("GZLX-2026-001");
+        deptHeadNotice.setSummary("关于【QA2026】的工作联系单");
+        deptHeadNotice.setInitiatorName("李娜");
+        stubWorkflow(query -> query.getScanType() == MailScanType.WORKFLOW_TASK.getCode()
+                ? List.of(deptHeadNotice) : List.of());
+
+        service.registerNewMessages(SCAN_START);
+
+        assertEquals(1, inserted.size());
+        SysMailTask task = inserted.get(0);
+        assertEquals(MailType.WORK_CONTACT_DEPT_HEAD_NOTICE.getCode(), task.getMailType());
+        assertEquals("GZLX-2026-001", task.getBusinessNo());
+        assertTrue(task.getBodyHtml().contains("GZLX-2026-001"));
+        assertTrue(task.getBodyHtml().contains("关于【QA2026】的工作联系单"));
+        assertTrue(task.getBodyHtml().contains("https://cms.example.com/notice-entry?k=" + task.getEntryKey()));
+    }
+
     private static Date at(int year, int month, int day, int hour, int minute)
     {
         return Date.from(LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant());

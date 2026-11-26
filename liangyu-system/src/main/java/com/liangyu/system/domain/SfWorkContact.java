@@ -5,6 +5,7 @@ import java.util.List;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.core.domain.BaseEntity;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -135,6 +136,9 @@ public class SfWorkContact extends BaseEntity
 
     /** 当前流程实例的任务历史，仅用于详情页展示办理意见、办理人和办理时间。 */
     private List<SysWorkflowTask> workflowTaskHistory;
+
+    /** 本工作联系单已发送的涉及事业部负责人通知快照，仅用于详情展示，不落业务表。 */
+    private List<WorkContactDeptHeadPreview.UserSummary> deptHeadNotices;
 
     /** 当前用户是否可以编辑草稿或办理当前节点。 */
     private Boolean canEdit;

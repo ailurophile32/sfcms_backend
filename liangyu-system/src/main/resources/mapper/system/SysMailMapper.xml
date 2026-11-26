@@ -243,7 +243,11 @@
                base.due_soon_on_notify, base.instance_id, base.form_key, base.business_id, base.business_no,
                coalesce(base.form_name, base.flow_name) as business_name, base.node_name, base.initiator_name,
                base.due_date,
-               <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.taskNoticeContent"/> as summary
+               case when base.form_key = 1 and base.record_type = #{ccNoticeRecordType} and base.action_code = 'deptHeadNotice'
+                    then coalesce(nullif(trim(coalesce(base.work_contact_subject, '')), ''),
+                                  nullif(trim(coalesce(base.remark, '')), ''),
+                                  <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.taskNoticeContent"/>)
+                    else <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.taskNoticeContent"/> end as summary
         from (
             select t.task_id, t.assignee_user_id,
                    coalesce(nullif(u.nick_name, ''), t.assignee_user_name) as recipient_name,
@@ -262,11 +266,13 @@
                      and t.due_soon_time &lt;= t.notify_time) as due_soon_on_notify,
                    t.instance_id, i.form_key, i.business_id, i.business_no, i.flow_name,
                    m.menu_name as form_name,
+                   wc.subject as work_contact_subject,
                    coalesce(nullif(iu.nick_name, ''), i.create_by) as initiator_name,
                    <!-- due_time 是逾期开始时刻（次日 00:00），展示最后可办理的那一天。 -->
                    case when t.due_time is null then null else date(t.due_time - interval '1 second') end as due_date
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+            left join sf_work_contact wc on i.form_key = 1 and wc.contact_id = i.business_id and wc.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
             left join sys_user u on u.user_id = t.assignee_user_id
             left join sys_user iu on iu.user_id = i.create_user_id and iu.del_flag = '0'

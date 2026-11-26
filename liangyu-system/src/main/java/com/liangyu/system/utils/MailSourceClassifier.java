@@ -59,6 +59,7 @@ public final class MailSourceClassifier
             case "analysisFill", "measureFill" -> MailType.RCA_ASSIST;
             case "attachmentUpload" -> MailType.ATTACHMENT_COOPERATION;
             case "issueNotice" -> MailType.ISSUE_NOTICE;
+            case "deptHeadNotice" -> MailType.WORK_CONTACT_DEPT_HEAD_NOTICE;
             // 铃铛把其他通知型记录都按抄送展示，邮件保持一致。
             default -> CC_FLOW_FINISHED_REMARK.equals(candidate.getRemark()) ? MailType.WORKFLOW_FINISHED
                     : MailType.WORKFLOW_CC;
