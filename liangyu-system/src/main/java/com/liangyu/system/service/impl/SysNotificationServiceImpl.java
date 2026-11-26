@@ -139,6 +139,11 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         for (SysNotificationRule rule : rules)
         {
             SysNotificationRuleCode code = parseRuleCode(rule.getRuleCode());
+            if (code == SysNotificationRuleCode.WITNESS_ADVANCE_INTERNAL && rule.getAdvanceDays() == null)
+            {
+                // 存量库尚未回填该列时按默认 0 天兜底，避免页面保存其他规则时误报空值。
+                rule.setAdvanceDays(code.getAdvanceDays());
+            }
             rule.setRecipients(recipients.getOrDefault(rule.getRuleId(), Collections.emptyList()));
             rule.setIntegrated(code.isIntegrated());
         }
@@ -914,7 +919,9 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private boolean usesAdvanceDays(SysNotificationRuleCode code)
     {
-        return code == SysNotificationRuleCode.TODO_DUE_SOON || isRcaAssistFillTimeout(code);
+        return code == SysNotificationRuleCode.TODO_DUE_SOON
+                || code == SysNotificationRuleCode.WITNESS_ADVANCE_INTERNAL
+                || isRcaAssistFillTimeout(code);
     }
 
     private boolean isRcaAssistFillTimeout(SysNotificationRuleCode code)

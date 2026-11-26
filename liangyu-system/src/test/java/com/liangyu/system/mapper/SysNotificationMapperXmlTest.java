@@ -73,6 +73,40 @@ class SysNotificationMapperXmlTest
         }
     }
 
+    @Test
+    void internalAdvanceSubtractsRuleAdvanceDaysFromNoticeDateWithoutAffectingUnlinkedNotice() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        Map<String, Object> reconcileParams = reconcileParams();
+        reconcileParams.put("businessId", 10L);
+        reconcileParams.put("pendingNotificationStatus", 0);
+        reconcileParams.put("internalAdvancePlanStatuses", List.of(2));
+        String reconcileSql = sql(configuration, "reconcileInternalAdvance", reconcileParams);
+        assertTrue(reconcileSql.contains("DATE(p.notice_date)"));
+        assertTrue(reconcileSql.contains("GREATEST(COALESCE(r.advance_days, 0), 0)"));
+        assertTrue(reconcileSql.contains("INTERVAL '1 day'"));
+        assertTrue(reconcileSql.contains("COALESCE(r.send_time, '08:00:00')"));
+
+        Map<String, Object> syncParams = reconcileParams();
+        syncParams.put("planIds", List.of(10L));
+        syncParams.put("pendingNotificationStatus", 0);
+        syncParams.put("internalAdvancePlanStatuses", List.of(2));
+        syncParams.put("cancelledNotificationStatus", 3);
+        syncParams.put("openNotificationStatuses", List.of(0, 1));
+        syncParams.put("unlinkedNoticePlanStatus", 2);
+        syncParams.put("resolvedNotificationStatus", 2);
+        String syncSql = sql(configuration, "syncInternalPlanNotifications", syncParams);
+        assertTrue(syncSql.contains("GREATEST(COALESCE(r.advance_days, 0), 0)"));
+
+        Map<String, Object> unlinkedParams = reconcileParams();
+        unlinkedParams.put("businessId", 10L);
+        unlinkedParams.put("pendingNotificationStatus", 0);
+        unlinkedParams.put("unlinkedNoticePlanStatus", 2);
+        String unlinkedSql = sql(configuration, "reconcileUnlinkedNotice", unlinkedParams);
+        assertTrue(unlinkedSql.contains("COALESCE(w.send_time, '08:00:00')"));
+        assertFalse(unlinkedSql.contains("w.advance_days"));
+    }
+
     private Map<String, Object> reconcileParams()
     {
         Map<String, Object> params = baseParams();

@@ -462,8 +462,9 @@
           close_reason = NULL, close_time = NULL, update_by = 'reconcile'
     </sql>
 
+    <!-- 在计划自身提前通知日期基础上，按规则统一提前通知天数再向前扣减自然日；历史空值兜底按 0 天（当日）处理。 -->
     <sql id="internalAdvanceTriggerTime">
-        (CAST(DATE(p.notice_date) AS date) + CAST(COALESCE(r.send_time, '08:00:00') AS time))
+        (CAST((CAST(DATE(p.notice_date) AS timestamp) - CAST(GREATEST(COALESCE(r.advance_days, 0), 0) AS double precision) * INTERVAL '1 day') AS date) + CAST(COALESCE(r.send_time, '08:00:00') AS time))
     </sql>
 
     <sql id="dueSoonTriggerTime">
