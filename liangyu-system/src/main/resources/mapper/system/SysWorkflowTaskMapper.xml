@@ -5,7 +5,7 @@
         select exists (
             select 1 from sys_workflow_instance i
             where i.form_key = #{formKey} and i.del_flag = '0'
-              and cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text)
+              and (cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text) and (coalesce(cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'mode', '') &lt;&gt; 'manual' or cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'invited' = 'true'))
         )
     </select>
     <resultMap type="com.liangyu.system.domain.SysWorkflowTask" id="SysWorkflowTaskResult">
@@ -1128,7 +1128,7 @@
                 or exists (select 1 from sys_workflow_config c where c.form_key = 4 and c.status = 0
                     and c.manager_user_id = #{userId} and c.del_flag = '0')
                 <if test="includeSupplement">
-                or cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text)
+                or (cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'userId' = cast(#{userId} as text) and (coalesce(cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'mode', '') &lt;&gt; 'manual' or cast(i.config_snapshot as jsonb)-&gt;'witnessProjectManager'-&gt;&gt;'invited' = 'true'))
                 </if>
             )
         )

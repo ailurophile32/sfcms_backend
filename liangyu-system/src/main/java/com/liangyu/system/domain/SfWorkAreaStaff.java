@@ -40,6 +40,15 @@ public class SfWorkAreaStaff extends BaseEntity
     /** 删除标记：0未删除，删除后写入本行工区人员配置ID */
     private String delFlag;
 
+    /** 质控人员系统用户ID列表，可为空，与关联人员独立维护。 */
+    private List<Long> qualityUserIds;
+
+    /** 质控人员明细，姓名和部门由系统用户查询。 */
+    private List<SfWorkAreaStaffUser> qualityUsers;
+
+    /** 质控人员姓名汇总。 */
+    private String qualityNames;
+
     /** 关联人员ID列表 */
     private List<Long> staffUserIds;
 
@@ -57,6 +66,9 @@ public class SfWorkAreaStaff extends BaseEntity
 
     /** 关联人员姓名或工号关键字 */
     private String staffKeyword;
+
+    /** 质控人员姓名或工号关键字。 */
+    private String qualityKeyword;
 
     /** 批量操作配置ID数组 */
     private Long[] configIds;

@@ -36,6 +36,7 @@ class SupplierWitnessNoticeProductTypeTest
         ReflectionTestUtils.setField(service, "witnessNoticeMapper", mapper);
         ReflectionTestUtils.setField(service, "formCodeService", codes);
         var old = new SfWitnessNotice(); old.setNoticeId(10L); old.setCategoryType(1); old.setProductType(0);
+        old.setPlanProcess("历史工序");
         when(mapper.selectWitnessNoticeById(10L)).thenReturn(old);
         when(codes.nextCode(any(), anyString())).thenReturn("SUP-NEW");
         var inserted = new java.util.concurrent.atomic.AtomicReference<SfWitnessNotice>();
@@ -46,6 +47,8 @@ class SupplierWitnessNoticeProductTypeTest
         var copy = service.copyWitnessNotice(10L, "operator", 1L);
         assertEquals(1, copy.getProductType()); assertEquals(1, copy.getIsNuclear());
         assertEquals(0, old.getProductType());
+        assertEquals("", copy.getPlanProcess());
+        assertEquals("历史工序", old.getPlanProcess());
     }
 
     @ParameterizedTest @NullSource @ValueSource(ints = {0, 1})

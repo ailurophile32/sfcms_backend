@@ -17,6 +17,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="previousPlanId" column="previous_plan_id" />
         <result property="nextPlanId" column="next_plan_id" />
         <result property="revision"            column="revision"             />
+        <result property="completionMode" column="completion_mode" />
+        <result property="manualCompletedBy" column="manual_completed_by" />
+        <result property="manualCompletedName" column="manual_completed_name" />
+        <result property="manualCompletedAt" column="manual_completed_at" />
         <result property="status"              column="status"               />
         <result property="displayStatus"       column="display_status"       />
         <result property="stage"               column="stage"                />
@@ -47,6 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- 列表、精确筛选、全文搜索和导出复用同一状态表达式；历史已关闭优先保留。 -->
     <sql id="displayStatusExpression">
         case
+            when p.status = 3 and p.plan_scope = 0 and p.completion_mode = 1 then 9
             when p.status = 3 then 6
             when p.status = 5 then 7
             when p.status = 4 then 8
@@ -102,7 +107,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectNuclearQualityPlanVo">
         select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
-               p.status, <include refid="displayStatusExpression"/> as display_status,
+               p.completion_mode, p.manual_completed_by, p.manual_completed_name, p.manual_completed_at, p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
@@ -116,7 +121,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectNuclearQualityPlanVoExport">
         select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
-               p.status, <include refid="displayStatusExpression"/> as display_status,
+               p.completion_mode, p.manual_completed_by, p.manual_completed_name, p.manual_completed_at, p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
@@ -139,6 +144,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             p.del_flag = '0' AND p.plan_scope = coalesce(#{planScope}, 0)
+            <if test="planScope == 1 and params.ledgerCreatorUserId != null">
+                AND p.create_user_id = #{params.ledgerCreatorUserId}
+            </if>
             AND (p.status != '0' OR
                 <choose>
                     <when test="params.currentUserId != null">p.create_user_id = #{params.currentUserId}</when>
@@ -163,7 +171,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 </otherwise>
             </choose>
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
-            <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
+            <if test="planScope != 1 and productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>
             <if test="displayStatus != null">AND (<include refid="displayStatusExpression"/>) = #{displayStatus}</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
@@ -181,7 +189,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     CAST(p.template_type AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR case p.template_type when 0 then '广核' when 1 then '中核' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                    OR p.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    <if test="planScope != 1">OR p.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))</if>
                     OR p.plan_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR p.plan_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR p.subject like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -325,7 +333,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectNuclearQualityPlanByIdForUpdate" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
         select p.plan_id, p.plan_scope, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
-               p.status, p.stage, p.workflow_instance_id,
+               p.completion_mode, p.manual_completed_by, p.manual_completed_name, p.manual_completed_at, p.status, p.stage, p.workflow_instance_id,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_user_id, p.create_time,
                p.update_by, p.update_user_id, p.update_time, p.remark
         from sf_nuclear_quality_plan p
@@ -401,7 +409,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_nuclear_quality_plan
         <set>
             template_type = #{templateType},
-            product_type = #{productType},
+            <!-- 供方已停用产品类型，保留旧值且不接受客户端覆盖。 -->
+            <if test="planScope != 1">product_type = #{productType},</if>
             project_name = #{projectName},
             plan_title = #{planTitle},
             plan_no = #{planNo},
@@ -418,6 +427,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </set>
         where plan_id = #{planId}
           and del_flag = '0'
+    </update>
+
+    <!-- 独立更新完成事实，普通保存不接受客户端完成标记。业务行已由服务层加锁。 -->
+    <update id="manualCompleteNuclearQualityPlan">
+        update sf_nuclear_quality_plan
+        set status = 3, stage = 6, completion_mode = 1,
+            manual_completed_by = #{manualCompletedBy}, manual_completed_name = #{manualCompletedName},
+            manual_completed_at = (clock_timestamp() at time zone 'Asia/Shanghai'),
+            update_by = #{updateBy}, update_time = (clock_timestamp() at time zone 'Asia/Shanghai')
+        where plan_id = #{planId} and plan_scope = 0 and del_flag = '0'
+          and status = 0 and stage = 1 and workflow_instance_id is null
+          and next_plan_id is null and completion_mode = 0
     </update>
 
     <delete id="deleteNuclearQualityPlanByIds" parameterType="Long">

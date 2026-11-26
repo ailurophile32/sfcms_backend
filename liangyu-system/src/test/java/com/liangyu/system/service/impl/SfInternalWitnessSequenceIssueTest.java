@@ -22,7 +22,7 @@ class SfInternalWitnessSequenceIssueTest
         var templates = mock(SfWitnessPointTemplateMapper.class);
         ReflectionTestUtils.setField(service,"internalWitnessPlanMapper",mapper);
         ReflectionTestUtils.setField(service,"witnessPointTemplateMapper",templates);
-        var snapshot = new SfInternalWitnessPlan(); snapshot.setSourcePlanId(5L); snapshot.setProductType("产品");
+        var snapshot = new SfInternalWitnessPlan(); snapshot.setSourcePlanId(5L); snapshot.setProductType("产品"); snapshot.setComponentName("来源部件");
         when(mapper.selectNuclearPlanSnapshot(5L)).thenReturn(snapshot);
         when(mapper.selectNuclearPlanFormJson(5L)).thenReturn("""
                 {"qualityRows":[{"id":"imported-2","no":"2","procedure":"后序","pointB":"W"},
@@ -38,12 +38,12 @@ class SfInternalWitnessSequenceIssueTest
         when(mapper.selectNuclearSequencePlans(5L,"JOB")).thenReturn(List.of(first,selected,later));
         var template = new com.liangyu.system.domain.SfWitnessPointTemplate(); template.setTemplateId(9L);
         template.setPlanProcessName("工序"); template.setWitnessPointName("前序"); template.setWorkAreaName("工区");
-        when(templates.selectNuclearTemplatesByProductTypeAndProcess("产品","前序")).thenReturn(List.of(template));
+        when(templates.selectNuclearTemplatesByProductTypeAndProcess("产品","来源部件","前序")).thenReturn(List.of(template));
         assertEquals(java.util.Map.of(2L,"2"),ReflectionTestUtils.invokeMethod(service,"requireNuclearIssueOrder",List.of(selected)));
         assertEquals("5:qualityRows:old-1:B:unmatched:W",first.getSourceRowKey());
         var second = new com.liangyu.system.domain.SfWitnessPointTemplate(); second.setTemplateId(10L);
         second.setPlanProcessName("工序"); second.setWitnessPointName("前序"); second.setWorkAreaName("工区");
-        when(templates.selectNuclearTemplatesByProductTypeAndProcess("产品","前序")).thenReturn(List.of(template,second));
+        when(templates.selectNuclearTemplatesByProductTypeAndProcess("产品","来源部件","前序")).thenReturn(List.of(template,second));
         assertTrue(assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service,
                 "requireNuclearIssueOrder",List.of(selected))).getMessage().contains("多个模板候选"));
         first.setTemplateId(9L);

@@ -37,6 +37,8 @@ class WitnessProjectManagerPermissionMapperTest
         String sql = bound.getSql();
         assertTrue(sql.contains("'witnessProjectManager'->>'userId'"));
         assertFalse(sql.contains("supplementUserIds"));
+        assertTrue(sql.contains("invited"));
+        assertTrue(sql.contains("manual"));
         assertTrue(bound.getParameterMappings().stream().anyMatch(parameter -> userProperty.equals(parameter.getProperty())));
     }
 }

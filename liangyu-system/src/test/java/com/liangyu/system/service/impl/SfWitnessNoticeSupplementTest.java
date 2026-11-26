@@ -66,6 +66,10 @@ class SfWitnessNoticeSupplementTest
         when(workflow.selectWorkflowInstanceById(anyLong())).thenAnswer(call -> instances.get(call.<Long>getArgument(0)));
         when(workflow.isCurrentAssignee(eq(4), anyLong(), anyLong())).thenAnswer(call -> Long.valueOf(8).equals(call.getArgument(2)));
         when(workflow.withLockedWorkflowInstance(eq(4), anyLong(), anyLong(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
+        when(workflow.withWorkflowWriteBatch(anyList(), anyLong(), any())).thenAnswer(call -> {
+            assertTrue(com.liangyu.system.utils.WitnessNoticeBatchContext.active());
+            return ((Supplier<?>) call.getArgument(2)).get();
+        });
         doAnswer(call -> { jdbc.update("insert into audit(source) values(?)", call.<String>getArgument(3)); return null; })
                 .when(workflow).recordFormSave(anyLong(), anyLong(), anyString(), anyString(), anyList());
         doAnswer(call -> read(call.getArgument(0))).when(target).selectWitnessNoticeById(anyLong(), anyLong());
@@ -264,5 +268,129 @@ class SfWitnessNoticeSupplementTest
         assertThrows(ServiceException.class, () -> api.saveProjectManagerSupplement(1L, body, "manager", 7L));
         assertEquals(3, read(1L).getVersion()); assertEquals(3, read(2L).getVersion());
         assertEquals(0, jdbc.queryForObject("select count(*) from audit", Integer.class));
+    }
+
+    private void enableManual(Long id, boolean invited)
+    {
+        var notice = read(id);
+        notice.setFormJson("{\"projectManagerInviteMode\":\"manual\",\"projectManagerUserId\":7,\"projectManagerUserName\":\"经理\"}");
+        insert(notice);
+        var instance = instances.get(id + 100);
+        var snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        var manager = snapshot.getJSONObject("witnessProjectManager");
+        manager.put("mode", "manual"); manager.put("invited", invited);
+        manager.put("invitationVersion", 2); manager.put("nodeRound", 2);
+        instance.setConfigSnapshot(snapshot.toJSONString());
+    }
+
+    private JSONObject manualBody(String opinion)
+    {
+        var result = body(opinion);
+        result.put("nodeRound", 2); result.put("invitationVersion", 2);
+        result.put("attachments", new com.alibaba.fastjson2.JSONArray());
+        return result;
+    }
+
+    @Test
+    void drawerSubmitRequiresContentAndCompletesOwnedTaskOnlyAfterSaving()
+    {
+        enableManual(1L, true);
+        when(materials.resolve(anyLong(), anyLong(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        assertThrows(ServiceException.class, () -> api.operateProjectManagerInvitation(1L, manualBody(" "), "submit", "manager", 7L));
+        assertEquals(3, read(1L).getVersion());
+        verify(workflow, never()).updateWitnessProjectManagerInvitation(anyLong(), any(), any(), anyString(), any(), any(), anyLong(), anyString());
+        api.operateProjectManagerInvitation(1L, manualBody("经理回复"), "submit", "manager", 7L);
+        assertEquals(4, read(1L).getVersion());
+        assertEquals("经理回复", JSON.parseObject(read(1L).getCustomerAttendJson()).getString("projectManagerOpinion"));
+        assertEquals("原备注", JSON.parseObject(read(1L).getCustomerAttendJson()).getString("remark"));
+        verify(workflow).updateWitnessProjectManagerInvitation(101L, 2, 2, "submit", 7L, "经理", 7L, "manager");
+        verify(workflow, never()).advanceWorkflowInstance(anyLong(), anyInt(), anyString(), anyLong(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void attachmentOnlySubmitAcceptsVerifiedReceiptsAndPreservesOtherPartitions()
+    {
+        enableManual(1L, true);
+        when(materials.resolve(anyLong(), anyLong(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        var request = manualBody("");
+        request.put("attachments", JSON.parseArray("[{\"uid\":\"pm\",\"name\":\"依据.pdf\",\"fileName\":\"trusted\",\"sectionKey\":\"cust_attend_pm\"}]"));
+        api.operateProjectManagerInvitation(1L, request, "submit", "manager", 7L);
+        assertEquals(2, JSON.parseArray(read(1L).getAttachmentJson()).size());
+        verify(materials).resolve(eq(1L), eq(7L), any(), any());
+    }
+
+    @Test
+    void withdrawalClearsOnlyManagerContentAndKeepsSelectedIdentity()
+    {
+        enableManual(1L, true);
+        api.operateProjectManagerInvitation(1L, manualBody(""), "withdraw", "handler", 8L);
+        var saved = read(1L);
+        assertEquals(7L, JSON.parseObject(saved.getFormJson()).getLong("projectManagerUserId"));
+        assertNull(JSON.parseObject(saved.getCustomerAttendJson()).get("projectManagerOpinion"));
+        assertEquals("原备注", JSON.parseObject(saved.getCustomerAttendJson()).getString("remark"));
+        assertEquals(1, JSON.parseArray(saved.getAttachmentJson()).size());
+        verify(workflow).updateWitnessProjectManagerInvitation(101L, 2, 2, "withdraw", 7L, "经理", 8L, "handler");
+    }
+
+    @Test
+    void oldEndpointsRejectStaleInvitationsButHandlerDraftDoesNotCompleteFillTask()
+    {
+        enableManual(1L, true);
+        var old = body("旧抽屉");
+        assertThrows(ServiceException.class, () -> api.saveProjectManagerSupplement(1L, old, "manager", 7L));
+        old.put("nodeRound", 2); old.put("invitationVersion", 1);
+        assertThrows(ServiceException.class, () -> api.saveProjectManagerSupplement(1L, old, "manager", 7L));
+        old.put("invitationVersion", 2);
+        api.saveProjectManagerSupplement(1L, old, "handler", 8L);
+        verify(workflow, never()).updateWitnessProjectManagerInvitation(anyLong(), any(), any(), anyString(), any(), any(), anyLong(), anyString());
+    }
+
+    @Test
+    void failedSecondManualBatchMemberRollsBackAllSupplementContent()
+    {
+        SfWitnessNotice first = read(1L); first.setBatchId("manual"); first.setInternalPlanId(501L); insert(first);
+        SfWitnessNotice second = notice(2L); second.setBatchId("manual"); second.setInternalPlanId(502L); insert(second);
+        enableManual(1L, true); enableManual(2L, true);
+        SfInternalWitnessPlanMapper sources = mock(SfInternalWitnessPlanMapper.class);
+        ReflectionTestUtils.setField(target, "internalBatchMapper", sources);
+        when(sources.selectSourceBatchPlansForUpdate(501L)).thenReturn(List.of(new SfInternalWitnessPlan(), new SfInternalWitnessPlan()));
+        when(mapper.selectBatchNoticesForUpdate("manual")).thenAnswer(call -> List.of(read(1L), read(2L)));
+        when(materials.resolve(anyLong(), anyLong(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        doThrow(new ServiceException("第二张保存失败")).when(mapper).updateWitnessNotice(argThat(item -> item != null && Long.valueOf(2).equals(item.getNoticeId())));
+        var request = manualBody("整批意见");
+        request.put("batchItems", JSON.parseArray("[{\"noticeId\":1,\"version\":3,\"nodeRound\":2,\"invitationVersion\":2},{\"noticeId\":2,\"version\":3,\"nodeRound\":2,\"invitationVersion\":2}]"));
+        assertThrows(ServiceException.class, () -> api.operateProjectManagerInvitation(1L, request, "submit", "manager", 7L));
+        assertEquals(3, read(1L).getVersion()); assertEquals(3, read(2L).getVersion());
+        assertEquals("旧意见", JSON.parseObject(read(1L).getCustomerAttendJson()).getString("projectManagerOpinion"));
+        assertEquals(0, jdbc.queryForObject("select count(*) from audit", Integer.class));
+    }
+
+    @Test
+    void responseIsReadAfterWorkflowWriteContextFlushes()
+    {
+        enableManual(1L, true);
+        var writing = new java.util.concurrent.atomic.AtomicBoolean(false);
+        when(workflow.withLockedWorkflowInstance(eq(4), anyLong(), anyLong(), any())).thenAnswer(call -> {
+            writing.set(true);
+            try { return ((Supplier<?>) call.getArgument(3)).get(); }
+            finally { writing.set(false); }
+        });
+        doAnswer(call -> {
+            assertFalse(writing.get(), "响应必须在工作流写上下文刷新后读取");
+            return read(call.getArgument(0));
+        }).when(target).selectWitnessNoticeById(anyLong(), anyLong());
+        api.operateProjectManagerInvitation(1L, manualBody(""), "withdraw", "handler", 8L);
+    }
+
+    @Test
+    void duplicateAttachmentNamesUseTrustedReceiptsRatherThanClientLabels()
+    {
+        enableManual(1L, true);
+        var request = manualBody("");
+        request.put("attachments", JSON.parseArray("[{\"uid\":\"a\",\"name\":\"伪装A\",\"sectionKey\":\"cust_attend_pm\"},{\"uid\":\"b\",\"name\":\"伪装B\",\"sectionKey\":\"cust_attend_pm\"}]"));
+        when(materials.resolve(anyLong(), anyLong(), any(), any())).thenReturn(JSON.parseArray("[{\"uid\":\"a\",\"name\":\"同名.pdf\",\"sectionKey\":\"cust_attend_pm\"},{\"uid\":\"b\",\"name\":\"同名.pdf\",\"sectionKey\":\"cust_attend_pm\"}]"));
+        assertThrows(ServiceException.class, () -> api.operateProjectManagerInvitation(1L, request, "submit", "manager", 7L));
+        assertEquals(3, read(1L).getVersion());
+        verify(workflow, never()).updateWitnessProjectManagerInvitation(anyLong(), any(), any(), anyString(), any(), any(), anyLong(), anyString());
     }
 }

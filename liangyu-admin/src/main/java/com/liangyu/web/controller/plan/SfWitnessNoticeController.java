@@ -19,6 +19,9 @@ import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeDocumentRequest;
+import com.liangyu.system.domain.vo.SfWitnessNoticeAliasConfigPatch;
+import com.liangyu.system.enums.WitnessNoticeTemplateType;
+import com.liangyu.system.service.SfWitnessNoticeExportAliasService;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.SfWitnessNoticeDocumentService;
 import com.liangyu.system.service.SfWitnessNoticeGenerationService;
@@ -32,6 +35,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -61,6 +65,27 @@ public class SfWitnessNoticeController extends BaseController
 
     @Autowired
     private PermissionService permissionService;
+
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-invitations")
+    public AjaxResult inviteProjectManager(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.operateProjectManagerInvitation(noticeId, body, "invite", getUsername(), SecurityUtils.getUserId()));
+    }
+
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-invitations/withdraw")
+    public AjaxResult withdrawProjectManagerInvitation(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.operateProjectManagerInvitation(noticeId, body, "withdraw", getUsername(), SecurityUtils.getUserId()));
+    }
+
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/project-manager-supplement/submit")
+    public AjaxResult submitProjectManagerSupplement(@PathVariable Long noticeId, @RequestBody JSONObject body)
+    {
+        return success(witnessNoticeService.operateProjectManagerInvitation(noticeId, body, "submit", getUsername(), SecurityUtils.getUserId()));
+    }
 
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/project-manager-supplement/attachments/upload")
@@ -100,6 +125,9 @@ public class SfWitnessNoticeController extends BaseController
     @Autowired
     private SfWitnessNoticeGenerationService witnessNoticeGenerationService;
 
+    @Autowired
+    private SfWitnessNoticeExportAliasService witnessNoticeExportAliasService;
+
     /** 模板识别沿用文档草稿权限与字段白名单，只读返回本次可选模板。 */
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @PostMapping("/generate-document/prepare")
@@ -108,10 +136,22 @@ public class SfWitnessNoticeController extends BaseController
         if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
         SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
                 notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
-        return success(witnessNoticeGenerationService.prepare(prepared));
+        JSONObject result = witnessNoticeGenerationService.prepare(prepared);
+        result.put("aliasConfigurations", witnessNoticeExportAliasService.configurations());
+        return success(result);
     }
 
-    /** 手选模板仅影响本次文件；未传参数的旧调用仍按来源自动识别。 */
+    /** 仅此弹窗提供维护入口，厂内及供方统一复用原打印权限，不增加复杂权限层级。 */
+    @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
+    @Log(title = "通知单全局导出别名", businessType = BusinessType.UPDATE)
+    @PatchMapping("/generate-document/alias-config/{templateType}")
+    public AjaxResult saveDocumentAliases(@PathVariable int templateType,
+            @RequestBody(required = false) SfWitnessNoticeAliasConfigPatch patch)
+    {
+        return success(witnessNoticeExportAliasService.save(templateType, patch, SecurityUtils.getUserId()));
+    }
+
+    /** 下载只读服务端的全局别名；旧 documentAliases 参数不再覆盖全局配置。 */
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:print')")
     @PostMapping("/generate-document")
     public void generateDocument(@RequestBody(required = false) SfWitnessNoticeDocumentRequest notice,
@@ -120,7 +160,12 @@ public class SfWitnessNoticeController extends BaseController
         if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
         SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
                 notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
-        witnessNoticeGenerationService.generate(prepared, templateType, notice.getDocumentAliases(), response);
+        Integer selected = templateType == null
+                ? witnessNoticeGenerationService.prepare(prepared).getInteger("detectedTemplateType") : templateType;
+        if (selected == null) throw new ServiceException("无法识别通知单模板类型，请手动选择模板");
+        var config = witnessNoticeExportAliasService.configuration(WitnessNoticeTemplateType.fromCode(selected),
+                notice.getExpectedAliasVersion());
+        witnessNoticeGenerationService.generate(prepared, selected, config.aliases(), response);
     }
 
     @PreAuthorize("@supplierBusinessScope.hasPermi('planManagement:witnessNotice:query') or @supplierBusinessScope.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")

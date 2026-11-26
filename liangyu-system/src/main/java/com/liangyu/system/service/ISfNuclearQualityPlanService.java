@@ -14,6 +14,11 @@ import java.util.Map;
 /** 核电质量计划业务服务，负责表单校验、导入及通用流程衔接。 */
 public interface ISfNuclearQualityPlanService
 {
+    void checkManualComplete(Long planId, SfNuclearQualityPlan incoming, String operName, Long userId);
+
+    SfNuclearQualityPlan manualComplete(Long planId, SfNuclearQualityPlan incoming, String operName,
+            String operatorDisplayName, Long userId);
+
     /** 查询质量计划列表并按当前登录人隔离草稿。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, String currentUsername);
 

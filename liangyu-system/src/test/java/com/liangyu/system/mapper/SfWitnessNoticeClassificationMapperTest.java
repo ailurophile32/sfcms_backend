@@ -128,6 +128,28 @@ public class SfWitnessNoticeClassificationMapperTest
     }
 
     @Test
+    void listDetailAndExportUseNoticeProcessEvenWhenSupplierSourceHasAnotherValue() throws Exception
+    {
+        try (var statement = session.getConnection().createStatement())
+        {
+            statement.execute("create table sf_supplier_witness_plan (plan_id bigint, plan_process varchar(100))");
+            statement.execute("insert into sf_supplier_witness_plan values (100, 'SOURCE_PROCESS')");
+            statement.execute("update sf_witness_notice set supplier_plan_id = 100, plan_process = '' where notice_id = 12");
+            statement.execute("update sf_witness_notice set plan_process = 'FACTORY_PROCESS' where notice_id = 10");
+        }
+        assertEquals("", mapper.selectWitnessNoticeById(12L).getPlanProcess());
+        assertEquals("FACTORY_PROCESS", mapper.selectWitnessNoticeById(10L).getPlanProcess());
+        var query = new SfWitnessNotice();
+        for (boolean export : new boolean[] {false, true})
+        {
+            query.getParams().put("exportSummary", export);
+            var rows = mapper.selectWitnessNoticeList(query);
+            assertEquals("", rows.stream().filter(row -> row.getNoticeId() == 12L).findFirst().orElseThrow().getPlanProcess());
+            assertEquals("FACTORY_PROCESS", rows.stream().filter(row -> row.getNoticeId() == 10L).findFirst().orElseThrow().getPlanProcess());
+        }
+    }
+
+    @Test
     void filtersAndBothSortPathsUseClassificationBeforePagination() throws Exception
     {
         SfWitnessNotice query = new SfWitnessNotice();
@@ -220,6 +242,21 @@ public class SfWitnessNoticeClassificationMapperTest
             assertEquals("共用工序", rows.get(0).getPlanProcessName());
             assertEquals("共用见证点", rows.get(0).getWitnessPointName());
         }
+    }
+
+    @Test
+    void priorExecutionCountsNewCloseStageButNotSavedMergedDraft() throws Exception
+    {
+        try (var stmt = session.getConnection().createStatement())
+        {
+            stmt.execute("insert into sf_witness_notice(notice_id,internal_plan_id,stage,status,witness_result,del_flag,is_nuclear,supplier_witness) values(90,500,2,1,1,'0',0,0)");
+        }
+        assertFalse(mapper.hasPriorInternalExecution(500L, 91L));
+        try (var stmt = session.getConnection().createStatement())
+        { stmt.execute("update sf_witness_notice set stage=3 where notice_id=90"); }
+        session.clearCache();
+        assertTrue(mapper.hasPriorInternalExecution(500L, 91L));
+        assertFalse(mapper.hasPriorInternalExecution(500L, 90L));
     }
 
     /** 仅为内存库补齐 PostgreSQL 时钟函数，不连接业务库。 */

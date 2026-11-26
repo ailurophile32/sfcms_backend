@@ -15,10 +15,12 @@ public final class WitnessNoticeSupplementSupport
     /** 复用通知型附件协作待办，不参与流程办理和会签计数。 */
     public static final String TASK_ACTION = "attachmentUpload";
     public static final String TASK_REMARK = "见证通知意见及附件补充";
+    public static final String MODE_KEY = "projectManagerInviteMode";
+    public static final String MANUAL = "manual";
 
     private WitnessNoticeSupplementSupport() { }
 
-    /** 只读取节点1提交的运行人员，不读取流程配置中的历史补充名单。 */
+    /** 只读取实际运行指派，不读取流程配置中的历史补充名单。 */
     public static Long projectManagerUserId(SysWorkflowInstance instance)
     {
         if (instance == null) return null;
@@ -29,7 +31,34 @@ public final class WitnessNoticeSupplementSupport
 
     public static boolean containsUser(SysWorkflowInstance instance, Long userId)
     {
-        return userId != null && Objects.equals(projectManagerUserId(instance), userId);
+        JSONObject manager = invitation(instance);
+        return userId != null && Objects.equals(projectManagerUserId(instance), userId)
+                && (!isManual(instance) || Boolean.TRUE.equals(manager.getBoolean("invited")));
+    }
+
+    public static JSONObject invitation(SysWorkflowInstance instance)
+    {
+        JSONObject snapshot = instance == null ? null : JSON.parseObject(instance.getConfigSnapshot());
+        JSONObject manager = snapshot == null ? null : snapshot.getJSONObject("witnessProjectManager");
+        return manager == null ? new JSONObject() : manager;
+    }
+
+    public static boolean isManual(SysWorkflowInstance instance)
+    {
+        return MANUAL.equals(invitation(instance).getString("mode"));
+    }
+
+    public static boolean isManual(String formJson)
+    {
+        JSONObject form = formJson == null || formJson.isBlank() ? null : JSON.parseObject(formJson);
+        return form != null && MANUAL.equals(form.getString(MODE_KEY));
+    }
+
+    public static boolean isInvited(SysWorkflowInstance instance)
+    {
+        JSONObject manager = invitation(instance);
+        return isActive(instance) && Boolean.TRUE.equals(manager.getBoolean("invited"))
+                && Objects.equals(manager.getInteger("nodeRound"), instance.getCurrentNodeRound());
     }
 
     public static boolean isActive(SysWorkflowInstance instance)

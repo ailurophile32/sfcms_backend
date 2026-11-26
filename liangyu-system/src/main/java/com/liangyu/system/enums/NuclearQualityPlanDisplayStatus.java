@@ -16,7 +16,8 @@ public enum NuclearQualityPlanDisplayStatus
     COUNTERSIGN(5, "待质控会签"),
     COMPLETED(6, "已完成"),
     TERMINATED(7, "异常终止"),
-    CLOSED(8, "已关闭");
+    CLOSED(8, "已关闭"),
+    MANUALLY_COMPLETED(9, "手动完成");
 
     private final int code;
     private final String label;

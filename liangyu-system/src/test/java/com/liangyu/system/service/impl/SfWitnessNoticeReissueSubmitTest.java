@@ -109,6 +109,7 @@ class SfWitnessNoticeReissueSubmitTest
         incoming.setSupplierWitness(1);
         incoming.setIsNuclear(0);
         incoming.setWitnessPoint("水压试验");
+        incoming.setPlanProcess("旧客户端工序");
         incoming.setWorkflowOpinion("重发");
         incoming.setAdditionalTargetAssigneeIds(List.of(9L));
         incoming.setFormJson(formJson);
@@ -123,6 +124,7 @@ class SfWitnessNoticeReissueSubmitTest
         assertSame(submitted, result);
         assertEquals("JZTZ-V2", draft.getNoticeNo());
         assertEquals("水压试验", draft.getWitnessPoint());
+        assertEquals("", draft.getPlanProcess());
         var patch = com.alibaba.fastjson2.JSON.parseObject(formJson);
         assertEquals(patch.containsKey("mqcpNo") ? patch.getString("mqcpNo") : "Q0.933.0526",
                 com.alibaba.fastjson2.JSON.parseObject(draft.getFormJson()).getString("mqcpNo"));

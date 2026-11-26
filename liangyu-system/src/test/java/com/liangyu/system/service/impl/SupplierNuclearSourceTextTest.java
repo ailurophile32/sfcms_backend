@@ -44,6 +44,32 @@ class SupplierNuclearSourceTextTest
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", mock(SfSupervisionAgreementMapper.class));
     }
 
+    /** 选点服务真实生成的原文快照必须能通过供方保存校验，无需模板或字典映射。 */
+    @Test void selectionPreviewCanBeSavedWithoutProductTypeOrProcessDictionary()
+    {
+        var selection = new com.liangyu.system.service.SupplierNuclearPlanSelectionService();
+        var sources = mock(com.liangyu.system.mapper.SfNuclearQualityPlanMapper.class);
+        ReflectionTestUtils.setField(selection, "nuclearMapper", sources);
+        for (int type : new int[] {0, 1})
+        {
+            var source = new com.liangyu.system.domain.SfNuclearQualityPlan();
+            source.setPlanId(10L); source.setPlanScope(1); source.setStatus(3); source.setTemplateType(type);
+            source.setSubject("来源部件");
+            source.setFormJson(type == 0 ? "{\"processRows\":[{\"desc\":\"检查（原文）\",\"notificationPoint2\":\"W\"}]}"
+                    : "{\"data\":{\"componentName\":\"来源部件\",\"materialName\":\"来源物料\"},\"qualityRows\":[{\"procedure\":\"检查（原文）\",\"pointB\":\"W\"}]}");
+            when(sources.selectNuclearQualityPlanById(10L)).thenReturn(source);
+            var request = new com.liangyu.system.service.SupplierNuclearPlanSelectionService.Request();
+            request.setSourcePlanId(10L); request.setSourceRowKeys(List.of(selection.points(10L).get(0).getString("sourceRowKey")));
+            request.setJobNos(List.of("J1"));
+            var plan = selection.preview(request).get(0);
+            assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "prepareBaseFields", plan));
+            assertEquals("来源部件", plan.getComponentName());
+            assertEquals("检查(原文)", plan.getWitnessPoint());
+            assertEquals("", plan.getPlanProcess());
+            assertEquals("", plan.getProductType());
+        }
+    }
+
     @Test void metadataUsesSharedFactoryDictionaryTypes()
     {
         var meta = service.selectMeta();

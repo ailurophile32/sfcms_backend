@@ -143,6 +143,8 @@ public class SfWitnessNotice extends BaseEntity
     private JSONObject projectManagerSupplement;
     /** 补充分区权限独立于 canOperate，不授予任何流程动作。 */
     private Boolean canEditProjectManagerSupplement;
+    /** 第二节点项目经理邀请及抽屉权限，由后端计算，不落库。 */
+    private JSONObject projectManagerInvitation;
     private String internalAttendJson;
 
     @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")

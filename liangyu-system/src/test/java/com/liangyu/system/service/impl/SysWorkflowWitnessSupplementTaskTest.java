@@ -193,4 +193,115 @@ class SysWorkflowWitnessSupplementTaskTest
         instance.setConfigSnapshot(instance.getConfigSnapshot().replace("\"userId\":null,", "\"userId\":7,"));
         instance.setFormKey(6); enter(); assertEquals(1, tasks.size());
     }
+
+    private void manualInvitation()
+    {
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        snapshot.put("witnessProjectManager", JSON.parseObject("{\"mode\":\"manual\",\"invited\":false,\"invitationVersion\":0}"));
+        instance.setConfigSnapshot(snapshot.toJSONString());
+    }
+
+    @Test
+    void manualEntryWaitsForExplicitInviteAndNeverAddsAHandler()
+    {
+        manualInvitation(); enter();
+        assertEquals(1, tasks.size());
+        service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+        assertEquals(2, tasks.size());
+        assertEquals(2, supplement().getRecordType());
+        assertTrue(WitnessNoticeSupplementSupport.isInvited(instance));
+        assertEquals(0, tasks.get(0).getTaskStatus());
+        assertThrows(ServiceException.class, () -> service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler"));
+        assertEquals(2, tasks.size());
+    }
+
+    @Test
+    void submitCompletesOnlyOwnedFillTaskAndRepeatedSubmissionKeepsDone()
+    {
+        manualInvitation();
+        service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 8L, "兼任经理", 8L, "handler");
+        service.updateWitnessProjectManagerInvitation(10L, 2, 1, "submit", null, null, 8L, "handler");
+        assertEquals(1, supplement().getTaskStatus()); assertNotNull(supplement().getOperateTime());
+        var time = supplement().getOperateTime();
+        service.updateWitnessProjectManagerInvitation(10L, 2, 1, "submit", null, null, 8L, "handler");
+        assertEquals(time, supplement().getOperateTime());
+        assertEquals(0, tasks.get(0).getTaskStatus());
+        assertEquals(1, instance.getCurrentNodeIndex());
+        verify(mapper, times(1)).updateWorkflowTask(supplement());
+    }
+
+    @Test
+    void withdrawalRevokesDoneTaskAndReinvitationReusesItsUniqueSlot()
+    {
+        manualInvitation();
+        service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+        service.updateWitnessProjectManagerInvitation(10L, 2, 1, "submit", null, null, 7L, "manager");
+        service.updateWitnessProjectManagerInvitation(10L, 2, 1, "withdraw", null, null, 8L, "handler");
+        assertEquals(3, supplement().getTaskStatus());
+        assertFalse(WitnessNoticeSupplementSupport.containsUser(instance, 7L));
+        assertThrows(ServiceException.class, () -> service.updateWitnessProjectManagerInvitation(10L, 2, 1, "submit", null, null, 7L, "manager"));
+        service.updateWitnessProjectManagerInvitation(10L, 2, 2, "invite", 7L, "经理", 8L, "handler");
+        assertEquals(2, tasks.size()); assertEquals(0, supplement().getTaskStatus());
+        assertNull(supplement().getOperateTime()); assertNull(supplement().getReadTime());
+        verify(mapper).reactivateWorkflowTask(supplement());
+        assertEquals(0, tasks.get(0).getTaskStatus());
+    }
+
+    @Test
+    void newRoundAndNonHandlerCannotReuseOrWithdrawInvitation()
+    {
+        manualInvitation();
+        assertThrows(ServiceException.class, () -> service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 7L, "manager"));
+        service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+        assertThrows(ServiceException.class, () -> service.updateWitnessProjectManagerInvitation(10L, 2, 1, "withdraw", null, null, 7L, "manager"));
+        instance.setCurrentNodeRound(3);
+        assertFalse(WitnessNoticeSupplementSupport.isInvited(instance));
+        assertThrows(ServiceException.class, () -> service.updateWitnessProjectManagerInvitation(10L, 2, 1, "submit", null, null, 7L, "manager"));
+    }
+
+    @Test
+    void mainSubmissionFinishesOutstandingManualTaskWithoutBlocking()
+    {
+        manualInvitation();
+        service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+        service.advanceWorkflowInstance(10L, 1, "submit", 8L, "handler", "", "handler");
+        assertEquals(1, supplement().getTaskStatus()); assertNotNull(supplement().getOperateTime());
+    }
+
+    @Test
+    void bulkInvitationUsesCompleteLockedSnapshotAndFlushesOnlyCollaborationTasks()
+    {
+        manualInvitation();
+        var second = JSON.parseObject(JSON.toJSONString(instance), SysWorkflowInstance.class);
+        second.setInstanceId(11L); second.setBusinessId(21L);
+        var secondHandler = handler(8); secondHandler.setInstanceId(11L); tasks.add(secondHandler);
+        var instanceMapper = (SysWorkflowInstanceMapper) ReflectionTestUtils.getField(service, "workflowInstanceMapper");
+        var transition = mock(SysWorkflowTransitionMapper.class);
+        ReflectionTestUtils.setField(service, "workflowTransitionMapper", transition);
+        when(instanceMapper.selectWorkflowInstancesByIdsForUpdate(List.of(10L, 11L))).thenReturn(List.of(instance, second));
+        when(mapper.selectWorkflowTasksByInstanceIdsForUpdate(List.of(10L, 11L))).thenReturn(new ArrayList<>(tasks));
+        when(transition.applyChanges(anyList(), anyList(), anyList(), anyList())).thenAnswer(call -> {
+            List<SysWorkflowTask> changed = call.getArgument(0);
+            List<SysWorkflowInstance> changedInstances = call.getArgument(1);
+            List<SysWorkflowTask> inserted = call.getArgument(2);
+            assertTrue(changed.isEmpty()); assertEquals(2, changedInstances.size()); assertEquals(2, inserted.size());
+            assertTrue(inserted.stream().allMatch(task -> task.getRecordType() == 2
+                    && WitnessNoticeSupplementSupport.TASK_ACTION.equals(task.getActionCode())));
+            return 1;
+        });
+        boolean previous = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try
+        {
+            com.liangyu.system.utils.WitnessNoticeBatchContext.run(() -> service.withWorkflowWriteBatch(List.of(10L, 11L), 8L, () -> {
+                service.updateWitnessProjectManagerInvitation(10L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+                service.updateWitnessProjectManagerInvitation(11L, 2, 0, "invite", 7L, "经理", 8L, "handler");
+                assertTrue(tasks.stream().allMatch(task -> task.getRecordType() == 0 && task.getTaskStatus() == 0));
+                return null;
+            }));
+        }
+        finally { org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(previous); }
+        verify(transition).applyChanges(anyList(), anyList(), anyList(), anyList());
+        verify(mapper, never()).insertWorkflowTasks(anyList());
+    }
 }

@@ -446,7 +446,7 @@ public final class TableConfigurationRegistry
                 "flowCode", "flowName", "formType", "version", "nodeCount",
                 "sectionCount", "status", "updateTime", "managerUserName", "createTime", "remark");
         registerWhitelist(tables, "basic-work-area-staff", "工区设置",
-                "workArea", "staffNames", "staffCount", "status", "updateTime",
+                "workArea", "staffNames", "qualityNames", "staffCount", "status", "updateTime",
                 "sortOrder", "remark", "createTime", "createBy", "updateBy");
         registerWhitelist(tables, "basic-witness-template", "见证点模板",
                 "productType", "isNuclear", "workAreaValue", "componentName",
@@ -465,7 +465,7 @@ public final class TableConfigurationRegistry
                 "currentNodeName", "currentAssigneeName", "stage",
                 "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-supplier-nuclear-quality-plan", "供方核电质量计划",
-                "template", "productType", "projectName", "planTitle", "planNo", "subject",
+                "template", "projectName", "planTitle", "planNo", "subject",
                 "revision", "status", "updateTime",
                 "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
@@ -627,7 +627,7 @@ public final class TableConfigurationRegistry
         registerListTable(tables, "overlay-supplier-nuclear-witness-candidates", "供方见证计划（核电候选见证点）",
                 listColumn("componentName", "部件名称", 170, 1),
                 listColumn("serialNo", "序号", 100, 2),
-                listColumn("procedure", "工序", 230, 3),
+                listColumn("procedure", "见证点", 230, 3),
                 listColumn("sourcePointName", "来源方", 110, 4),
                 listColumn("sourcePointType", "见证类型", 120, 5),
                 listColumn("nuclearPlanRevision", "质量计划版本", 140, 6),
@@ -635,9 +635,8 @@ public final class TableConfigurationRegistry
         registerListTable(tables, "overlay-supplier-nuclear-witness-preview", "供方见证计划（核电创建预览）",
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("componentName", "部件名称", 170, 2),
-                listColumn("planProcess", "工序", 220, 3),
-                listColumn("serialNo", "序号", 100, 4),
-                listColumn("witnessPoint", "见证点", 220, 5));
+                listColumn("serialNo", "序号", 100, 3),
+                listColumn("witnessPoint", "见证点", 220, 4));
         registerListTable(tables, "overlay-agreement-witness-candidates", "厂内见证计划（协议候选见证点）",
                 listColumn("matchedPlanSourceLabel", "计划来源", 140, 1),
                 listColumn("workAreaValue", "工区", 80, 2),

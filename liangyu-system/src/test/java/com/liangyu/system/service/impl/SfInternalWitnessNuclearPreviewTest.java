@@ -48,6 +48,7 @@ class SfInternalWitnessNuclearPreviewTest
         var snapshot = new SfInternalWitnessPlan();
         snapshot.setSourcePlanId(7L);
         snapshot.setProductType("核电转子");
+        snapshot.setComponentName("转子");
         snapshot.setNuclearPlanRevision("A");
         when(mapper.selectNuclearPlanSnapshot(7L)).thenReturn(snapshot);
         when(mapper.selectNuclearPlanFormJson(7L)).thenReturn("""
@@ -81,7 +82,7 @@ class SfInternalWitnessNuclearPreviewTest
         template.setPlanProcessValue("P1"); template.setPlanProcessName("标准工序");
         template.setWitnessPointValue("W1"); template.setWitnessPointName("转子检查");
         template.setWorkAreaValue("A1"); template.setWorkAreaName("转子工区");
-        when(templates.selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子检查"))
+        when(templates.selectNuclearTemplatesByProductTypeAndProcess("核电转子", "转子", "转子检查"))
                 .thenReturn(List.of(template));
         when(mapper.insertInternalWitnessPlan(any())).thenAnswer(call -> {
             ((SfInternalWitnessPlan) call.getArgument(0)).setPlanId(100L);
@@ -141,7 +142,7 @@ class SfInternalWitnessNuclearPreviewTest
         assertNull(row.getPlannedWitnessDate());
         assertNull(row.getMatchedPlanBaseDate());
         assertEquals(0, row.getMatchOffset());
-        when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), anyString())).thenReturn(List.of());
+        when(templates.selectNuclearTemplatesByProductTypeAndProcess(anyString(), anyString(), anyString())).thenReturn(List.of());
         request.setSourceRowKeys(List.of("7:qualityRows:q:B:unmatched:W"));
         sources(source(0, 10), source(1, 10));
         var rows = service.previewNuclearPlans(request);
@@ -167,9 +168,13 @@ class SfInternalWitnessNuclearPreviewTest
         assertNull(service.previewNuclearPlans(request).get(0).getMatchedPlanSourceLabel());
     }
 
-    @Test
-    void selectedSubsetPersistsRebuiltDateAndOriginalNuclearReference()
+    @ParameterizedTest @ValueSource(ints={0,1})
+    void selectedSubsetPersistsRebuiltDateAndOriginalNuclearReference(int completionMode)
     {
+        var nuclear=(SfNuclearQualityPlanMapper)ReflectionTestUtils.getField(service,"nuclearQualityPlanMapper");
+        var approved=nuclear.selectNuclearQualityPlanById(7L);
+        approved.setCompletionMode(completionMode);
+        approved.setWorkflowInstanceId(null);
         var component = source(1, 10);
         sources(source(0, 10), component);
         var rows = service.previewNuclearPlans(request);

@@ -56,6 +56,8 @@ public interface SfNuclearQualityPlanMapper
     /** 更新质量计划和流程摘要字段。 */
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan);
 
+    int manualCompleteNuclearQualityPlan(SfNuclearQualityPlan plan);
+
     /** 批量逻辑删除服务层已校验为可删除的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);
 }

@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 /** 供方来源使用文本序号和位置行键；只比较来源定义，不把文件、签字和附注纳入锁定。 */
 public final class SupplierNuclearSourceProtection
 {
-    public static final String REASON = "该版本已被未删除的供方见证计划引用。工序序号、工序结构与内容、B/II 的 W/H 控制要求、产品及模板类型不能直接修改；如需调整请升版。其他字段可继续编辑。";
+    public static final String REASON = "该版本已被未删除的供方见证计划引用。工序序号、工序结构与内容、B/II 的 W/H 控制要求及模板类型不能直接修改；如需调整请升版。其他字段可继续编辑。";
 
     private SupplierNuclearSourceProtection() { }
 
@@ -22,7 +22,6 @@ public final class SupplierNuclearSourceProtection
     {
         List<String> changes = new ArrayList<>();
         if (!Objects.equals(old.getTemplateType(), incoming.getTemplateType())) changes.add("模板类型");
-        if (!text(old.getProductType()).equals(text(incoming.getProductType()))) changes.add("产品类型");
         List<List<String>> before = definition(old.getFormJson(), old.getTemplateType());
         List<List<String>> after = definition(incoming.getFormJson(), incoming.getTemplateType());
         if (before.size() != after.size()) changes.add("工序增删");

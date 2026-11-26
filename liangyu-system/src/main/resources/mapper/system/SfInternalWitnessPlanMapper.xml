@@ -528,10 +528,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
+    <!-- 来源部件按正文表头读取；选项、创建和原版本顺序校验共享同一取值。 -->
+    <sql id="nuclearSourceComponentName">
+        coalesce(btrim(jsonb_extract_path_text(
+            cast(case when p.form_json is json object then p.form_json else '{}' end as jsonb),
+            'data', case p.template_type when 0 then 'process' when 1 then 'componentName' end)), '')
+    </sql>
+
     <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name, p.plan_title,
                p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision,
-               p.form_json as source_form_json
+               p.form_json as source_form_json,
+               <include refid="nuclearSourceComponentName"/> as component_name
         from sf_nuclear_quality_plan p
         <include refid="nuclearSelectablePlanWhere"/>
         <if test="projectName != null">
@@ -549,7 +557,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision
+               p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision,
+               <include refid="nuclearSourceComponentName"/> as component_name
         from sf_nuclear_quality_plan p
         where p.plan_scope = 0 and p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>

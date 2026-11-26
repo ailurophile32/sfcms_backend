@@ -82,6 +82,7 @@ public final class SfBusinessListOrderBy
     private static final Map<String, String> WORK_AREA_STAFF_COLUMNS = Map.ofEntries(
             Map.entry("workArea", "work_area_label"),
             Map.entry("staffNames", "staff_names"),
+            Map.entry("qualityNames", "quality_names"),
             Map.entry("staffCount", "staff_count"),
             Map.entry("status", "w.status"),
             Map.entry("updateTime", "w.update_time"),

@@ -85,7 +85,7 @@ class SupplierNuclearQualityPlanServiceTest
         SfNuclearQualityPlan incoming = effective(); incoming.setProductType("另一个产品"); incoming.setTemplateType(1);
         String message = assertThrows(ServiceException.class,
                 () -> service.updateNuclearQualityPlan(incoming, "operator", 1L)).getMessage();
-        assertTrue(message.contains("产品类型")); assertTrue(message.contains("模板类型"));
+        assertFalse(message.contains("产品类型")); assertTrue(message.contains("模板类型"));
         verify(mapper, never()).updateNuclearQualityPlan(any()); verifyNoInteractions(workflows);
     }
 
@@ -116,10 +116,8 @@ class SupplierNuclearQualityPlanServiceTest
         ordered.verify(mapper).countSupplierPlanReferences(9L);
         ordered.verify(mapper).updateNuclearQualityPlan(incoming);
         incoming = effective(); incoming.setProductType("");
-        SfNuclearQualityPlan invalid = incoming;
-        assertTrue(assertThrows(ServiceException.class, () -> service.updateNuclearQualityPlan(invalid, "operator", 1L))
-                .getMessage().contains("产品类型"));
-        verify(mapper, times(1)).updateNuclearQualityPlan(any());
+        assertEquals(1, service.updateNuclearQualityPlan(incoming, "operator", 1L));
+        verify(mapper, times(2)).updateNuclearQualityPlan(any());
     }
 
     @Test void historicalVersionsRemainReadOnlyAndDetailRecomputesReferenceReason()
@@ -179,10 +177,36 @@ class SupplierNuclearQualityPlanServiceTest
         verify(mapper, never()).insertNuclearQualityPlan(any());
     }
 
+    @Test void bothTemplatesRegisterWithoutProductTypeAndIgnoreObsoleteInput()
+    {
+        for (int type : new int[] { 0, 1 })
+        {
+            SfNuclearQualityPlan plan = plan(); plan.setTemplateType(type);
+            plan.setProductType("旧客户端字段".repeat(30));
+            if (type == 1) plan.setFormJson("{\"data\":{\"rev\":\"A\"},\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"检查\",\"pointB\":\"W\"}]}");
+            doAnswer(call -> { plan.setPlanId(20L + type); return 1; }).when(mapper).insertNuclearQualityPlan(plan);
+            when(mapper.selectNuclearQualityPlanById(20L + type)).thenReturn(plan);
+            assertEquals(3, service.insertNuclearQualityPlan(plan, "operator", 1L).getStatus());
+            assertEquals("", plan.getProductType());
+        }
+        verifyNoInteractions(workflows);
+    }
+
+    @Test void copyAndUpgradeDraftDoNotCarryHistoricalProductType()
+    {
+        var old = effective(); old.setProductType("历史产品");
+        when(mapper.selectNuclearQualityPlanById(9L)).thenReturn(old);
+        assertEquals("", service.copyNuclearQualityPlan(9L, "operator", 1L).getProductType());
+        assertEquals("", service.prepareNuclearQualityPlanUpgrade(9L, "operator", 1L).getProductType());
+        assertEquals("历史产品", old.getProductType());
+        verify(mapper, never()).insertNuclearQualityPlan(any());
+        verifyNoInteractions(workflows);
+    }
+
     private SfNuclearQualityPlan plan()
     {
         SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
-        plan.setTemplateType(0); plan.setProductType("供方独立产品"); plan.setProjectName("供方项目");
+        plan.setTemplateType(0); plan.setProjectName("供方项目");
         plan.setPlanNo("SUP-001"); plan.setPlanTitle("供方质量计划"); plan.setRevision("A");
         plan.setFormJson("{\"data\":{\"coverRev\":\"A\",\"draftedBy\":\"供方编写人员\"},\"processRows\":[{\"no\":\"1\",\"desc\":\"检查\",\"notificationPoint2\":\"W\"}]}");
         return plan;

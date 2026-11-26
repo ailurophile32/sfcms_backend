@@ -22,14 +22,23 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
+    void workAreaIncludesIndependentQualityStaffColumn()
+    {
+        assertTrue(TableConfigurationRegistry.getRegisteredColumnKeys("basic-work-area-staff").contains("qualityNames"));
+        assertFalse(TableConfigurationRegistry.getRegisteredColumnKeys("basic-work-area-staff").contains("action"));
+        assertFalse(TableConfigurationRegistry.getRegisteredColumnKeys("basic-work-area-staff").contains("qualityUserIds"));
+    }
+
+    @Test
     void supplierNuclearPickerTablesHaveIndependentBusinessColumns()
     {
         var candidates = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-candidates");
         var preview = TableConfigurationRegistry.requireDefinition("overlay-supplier-nuclear-witness-preview");
         assertEquals(List.of("componentName", "serialNo", "procedure", "sourcePointName", "sourcePointType", "nuclearPlanRevision", "remark"),
                 List.copyOf(candidates.listColumnKeys()));
-        assertEquals(List.of("jobNo", "componentName", "planProcess", "serialNo", "witnessPoint"),
+        assertEquals(List.of("jobNo", "componentName", "serialNo", "witnessPoint"),
                 List.copyOf(preview.listColumnKeys()));
+        assertEquals("见证点", candidates.listColumns().get("procedure").codeDisplayName());
         for (var table : List.of(candidates, preview))
         {
             assertFalse(table.listColumnKeys().contains("action"));
@@ -44,7 +53,8 @@ class TableConfigurationRegistryTest
     {
         var keys = TableConfigurationRegistry.requireDefinition("plan-supplier-nuclear-quality-plan").listColumnKeys();
         assertTrue(keys.contains("status"));
-        for (String key : List.of("stage", "currentNodeName", "currentAssigneeName", "hasChange", "relatedChangeNo", "action"))
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn("plan-nuclear-quality-plan", "productType"));
+        for (String key : List.of("productType", "stage", "currentNodeName", "currentAssigneeName", "hasChange", "relatedChangeNo", "action"))
             assertFalse(keys.contains(key));
     }
 

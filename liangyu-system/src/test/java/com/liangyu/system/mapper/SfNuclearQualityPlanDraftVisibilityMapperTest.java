@@ -65,7 +65,9 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
         {
             assertNotNull(input);
             String xml = com.liangyu.system.utils.NuclearRevisionH2Support.adapt(
-                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                    .replace("(clock_timestamp() at time zone 'Asia/Shanghai')", "CURRENT_TIMESTAMP")
+                    .replace("(date_trunc('second',clock_timestamp())::timestamp)", "CURRENT_TIMESTAMP");
             new XMLMapperBuilder(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     configuration, resource, configuration.getSqlFragments()).parse();
         }
@@ -80,7 +82,7 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
                       plan_id bigint primary key, plan_scope smallint default 0, version_root_id bigint, previous_plan_id bigint,
                       next_plan_id bigint, template_type int, product_type varchar(100),
                       project_name varchar(200), plan_title varchar(200), plan_no varchar(100),
-                      subject varchar(200), revision varchar(100), status int, stage int,
+                      subject varchar(200), revision varchar(100), completion_mode smallint default 0, manual_completed_by bigint, manual_completed_name varchar(100), manual_completed_at timestamp, status int, stage int,
                       workflow_instance_id bigint, form_json varchar, attachment_json varchar,
                       del_flag varchar(20), create_by varchar(100), create_user_id bigint, create_time timestamp,
                       update_by varchar(100), update_user_id bigint, update_time timestamp, remark varchar(500))
@@ -387,6 +389,103 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
         assertEquals(null, PageHelper.getLocalPage());
     }
 
+    @Test
+    void supplierCreatorFilterUsesCurrentVersionBeforeCountAndPagination() throws Exception
+    {
+        execute("insert into sf_nuclear_quality_plan(plan_id,plan_scope,version_root_id,next_plan_id,"
+                + "template_type,plan_title,status,stage,del_flag,create_by,create_user_id) values "
+                + "(20,1,20,21,0,'供方旧版',3,6,'0','Alice',1),"
+                + "(21,1,20,null,0,'供方新版',3,6,'0','Bob',2),"
+                + "(22,1,22,null,1,'供方本人A',3,6,'0','同名',1),"
+                + "(23,1,23,null,0,'供方本人B',3,6,'0','Alice',1),"
+                + "(24,1,24,null,0,'供方历史空ID',3,6,'0','Alice',null),"
+                + "(25,1,25,null,0,'供方已删除',3,6,'11','Alice',1)");
+        SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        query.setPlanScope(1);
+        query.getParams().put("currentUserId", 1L);
+        assertEquals(List.of(21L, 22L, 23L, 24L), ids(query).stream().sorted().toList());
+        query.getParams().put("ledgerCreatorUserId", 1L);
+        assertEquals(List.of(22L, 23L), ids(query).stream().sorted().toList());
+        Long total = session.selectOne("com.liangyu.system.mapper.SfNuclearQualityPlanMapper."
+                + "selectNuclearQualityPlanList_COUNT", query);
+        assertEquals(2L, total);
+        try (var page = PageHelper.<SfNuclearQualityPlan>startPage(2, 1))
+        {
+            assertEquals(1, ids(query).size());
+            assertEquals(2L, page.getTotal());
+        }
+        query.setFilter("供方本人A");
+        assertEquals(List.of(22L), ids(query));
+        query.setFilter(null);
+        query.getParams().put("ledgerCreatorUserId", 2L);
+        assertEquals(List.of(21L), ids(query));
+        query.getParams().put("ledgerCreatorUserId", 99L);
+        assertEquals(List.of(), ids(query));
+        query.getParams().remove("ledgerCreatorUserId");
+        assertEquals(List.of(21L, 22L, 23L, 24L), ids(query).stream().sorted().toList());
+
+        // 即使内部参数误带到厂内，也不能改变原有厂内草稿隔离规则。
+        query.setPlanScope(0);
+        query.getParams().put("ledgerCreatorUserId", 2L);
+        assertEquals(List.of(1L, 3L), ids(query).stream().sorted().toList());
+    }
+
+    @Test
+    void manualCompletionHasDistinctStatusFilterAndRemainsACompletedSource() throws Exception
+    {
+        execute("update sf_nuclear_quality_plan set status=3,stage=6,completion_mode=1,manual_completed_by=1,"
+                + "manual_completed_name='Alice',manual_completed_at=current_timestamp where plan_id=1");
+        execute("update sf_nuclear_quality_plan set status=3,stage=6 where plan_id=3");
+        var query=new SfNuclearQualityPlan(); query.getParams().put("currentUserId",1L); query.setDisplayStatus(9);
+        assertEquals(List.of(1L),ids(query));
+        var manual=mapper.selectNuclearQualityPlanById(1L);
+        assertEquals("手动完成",manual.getDisplayStatusLabel()); assertTrue(manual.getCanUpgrade());
+        assertEquals(1L,manual.getManualCompletedBy());
+        query.setDisplayStatus(6); assertEquals(List.of(3L),ids(query));
+        query.setDisplayStatus(null); query.setFilter("手动完成"); query.getParams().put("filterStatusCodes",List.of(9)); assertEquals(List.of(1L),ids(query));
+        query.getParams().put("exportSummary",true); assertEquals(List.of(1L),ids(query));
+        var ordinary=new SfNuclearQualityPlan(); ordinary.setPlanId(1L);
+        String update=session.getConfiguration().getMappedStatement(SfNuclearQualityPlanMapper.class.getName()+".updateNuclearQualityPlan")
+                .getBoundSql(ordinary).getSql();
+        assertFalse(update.contains("completion_mode =")); assertFalse(update.contains("manual_completed_by ="));
+    }
+
+    @Test
+    void editedBodyAndCompletionRollbackTogetherAndSuccessCannotRepeat() throws Exception
+    {
+        execute("update sf_nuclear_quality_plan set project_name='项目',plan_title='原始标题',plan_no='QP-1',"
+                + "product_type='汽轮机',revision='A',form_json='{\"data\":{\"engineeringFileCode\":\"ENG-1\",\"coverRev\":\"A\"},"
+                + "\"processRows\":[{\"no\":\"1\",\"desc\":\"检查\"}]}' where plan_id=1");
+        var config=session.getConfiguration(); var source=config.getEnvironment().getDataSource();
+        config.setEnvironment(new Environment("spring-test",new org.mybatis.spring.transaction.SpringManagedTransactionFactory(),source));
+        var template=new org.mybatis.spring.SqlSessionTemplate(new SqlSessionFactoryBuilder().build(config));
+        var actual=template.getMapper(SfNuclearQualityPlanMapper.class);
+        var delegated=org.mockito.Mockito.mock(SfNuclearQualityPlanMapper.class,org.mockito.AdditionalAnswers.delegatesTo(actual));
+        org.mockito.Mockito.doReturn(0).when(delegated).manualCompleteNuclearQualityPlan(org.mockito.ArgumentMatchers.any());
+        var target=org.mockito.Mockito.spy(new SfNuclearQualityPlanServiceImpl());
+        ReflectionTestUtils.setField(target,"planMapper",delegated);
+        var points=org.mockito.Mockito.mock(com.liangyu.system.mapper.SfWitnessPointTemplateMapper.class);
+        org.mockito.Mockito.when(points.countActiveTemplatesByProductType(org.mockito.ArgumentMatchers.anyString())).thenReturn(1);
+        ReflectionTestUtils.setField(target,"witnessPointTemplateMapper",points);
+        org.mockito.Mockito.doAnswer(call->actual.selectNuclearQualityPlanById(call.getArgument(0))).when(target)
+                .selectNuclearQualityPlanById(1L,1L,"Alice");
+        var factory=new org.springframework.aop.framework.ProxyFactory(target);
+        factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        var service=(com.liangyu.system.service.ISfNuclearQualityPlanService)factory.getProxy();
+        var incoming=actual.selectNuclearQualityPlanById(1L);
+        incoming.setPlanTitle("修改后的标题");
+        assertThrows(ServiceException.class,()->service.manualComplete(1L,incoming,"Alice","Alice",1L));
+        assertEquals("原始标题",actual.selectNuclearQualityPlanById(1L).getPlanTitle());
+        assertEquals(0,actual.selectNuclearQualityPlanById(1L).getStatus());
+        ReflectionTestUtils.setField(target,"planMapper",actual);
+        var result=service.manualComplete(1L,incoming,"Alice","Alice",1L);
+        assertEquals(3,result.getStatus()); assertEquals(1,result.getCompletionMode());
+        assertEquals("修改后的标题",result.getPlanTitle()); assertNotNull(result.getManualCompletedAt());
+        assertThrows(ServiceException.class,()->service.manualComplete(1L,null,"Alice","Alice",1L));
+    }
+
     private void insertVersionChain(int templateType) throws Exception
     {
         execute("insert into sf_nuclear_quality_plan(plan_id,plan_scope,version_root_id,previous_plan_id,next_plan_id,"
@@ -416,4 +515,20 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
         }
         session.clearCache();
     }
+    /** 供方停用字段不能参与搜索或更新；厂内保留原有字段契约。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void productTypeIsOnlySearchableAndWritableForFactory(int scope)
+    {
+        var plan = new SfNuclearQualityPlan();
+        plan.setPlanScope(scope); plan.setProductType("历史产品"); plan.setFilter("历史产品");
+        var configuration = session.getConfiguration();
+        String prefix = SfNuclearQualityPlanMapper.class.getName() + ".";
+        String query = configuration.getMappedStatement(prefix + "selectNuclearQualityPlanList").getBoundSql(plan).getSql();
+        assertEquals(scope == 0, query.contains("p.product_type ="));
+        assertEquals(scope == 0, query.contains("p.product_type like"));
+        String update = configuration.getMappedStatement(prefix + "updateNuclearQualityPlan").getBoundSql(plan).getSql();
+        assertEquals(scope == 0, update.contains("product_type ="));
+    }
+
 }

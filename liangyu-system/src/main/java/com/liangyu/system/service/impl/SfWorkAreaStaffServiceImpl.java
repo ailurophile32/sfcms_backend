@@ -64,6 +64,9 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
             return null;
         }
         List<SfWorkAreaStaffUser> staffUsers = workAreaStaffMapper.selectWorkAreaStaffUsersByConfigId(configId);
+        List<SfWorkAreaStaffUser> qualityUsers = workAreaStaffMapper.selectQualityUsersByConfigId(configId);
+        workAreaStaff.setQualityUsers(qualityUsers);
+        workAreaStaff.setQualityUserIds(qualityUsers.stream().map(SfWorkAreaStaffUser::getUserId).toList());
         workAreaStaff.setStaffUsers(staffUsers);
         workAreaStaff.setStaffUserIds(staffUsers.stream().map(SfWorkAreaStaffUser::getUserId).collect(Collectors.toList()));
         return workAreaStaff;
@@ -83,6 +86,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
         workAreaStaff.setCreateUserId(SecurityUtils.getUserId());
         int rows = workAreaStaffMapper.insertWorkAreaStaff(workAreaStaff);
         refreshStaffUsers(workAreaStaff);
+        refreshQualityUsers(workAreaStaff);
         return rows;
     }
 
@@ -111,6 +115,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
         int rows = workAreaStaffMapper.updateWorkAreaStaff(workAreaStaff);
         workAreaStaffMapper.deleteWorkAreaStaffUsersByConfigId(workAreaStaff.getConfigId());
         refreshStaffUsers(workAreaStaff);
+        refreshQualityUsers(workAreaStaff);
         return rows;
     }
 
@@ -151,6 +156,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
             throw new ServiceException("删除失败：" + message);
         }
         workAreaStaffMapper.deleteWorkAreaStaffUsersByConfigIds(configIds);
+        workAreaStaffMapper.deleteQualityUsersByConfigIds(configIds);
         return workAreaStaffMapper.deleteWorkAreaStaffByIds(configIds);
     }
 
@@ -188,6 +194,8 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
             throw new ServiceException("备注长度不能超过500个字符");
         }
         workAreaStaff.setRemark(StringUtils.isBlank(remark) ? null : remark);
+        workAreaStaff.setQualityUserIds(workAreaStaff.getQualityUserIds() == null ? List.of()
+                : workAreaStaff.getQualityUserIds().stream().filter(Objects::nonNull).distinct().toList());
         workAreaStaff.setStaffUserIds(workAreaStaff.getStaffUserIds() == null ? List.of()
                 : workAreaStaff.getStaffUserIds().stream().filter(Objects::nonNull).distinct().collect(Collectors.toList()));
     }
@@ -248,6 +256,21 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
             staffUsers.add(staffUser);
         }
         workAreaStaffMapper.insertWorkAreaStaffUsers(staffUsers);
+    }
+
+    private void refreshQualityUsers(SfWorkAreaStaff workAreaStaff)
+    {
+        for (Long userId : workAreaStaff.getQualityUserIds())
+        {
+            SysUser user = userService.selectUserById(userId);
+            if (user == null || !UserConstants.NORMAL.equals(user.getStatus())
+                    || !UserConstants.YES.equals(user.getActiveFlag())
+                    || !UserConstants.NORMAL.equals(user.getDelFlag()))
+                throw new ServiceException("质控人员[" + userId + "]不存在或已停用");
+        }
+        workAreaStaffMapper.deleteQualityUsersByConfigIds(new Long[] {workAreaStaff.getConfigId()});
+        if (!workAreaStaff.getQualityUserIds().isEmpty())
+            workAreaStaffMapper.insertQualityUsers(workAreaStaff.getConfigId(), workAreaStaff.getQualityUserIds());
     }
 
     private Map<String, Object> toUserOption(SysUser user)

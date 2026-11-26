@@ -140,6 +140,13 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             String actionCode, String remark, Long operatorUserId, String updateBy);
 
+    /** 新通知的手动项目经理邀请初始化；旧五参数指派入口保持原语义。 */
+    void initializeWitnessProjectManagerInvitation(Long instanceId, Long operatorUserId, String updateBy);
+
+    /** 独立协填邀请操作，不修改真实流程办理任务。 */
+    void updateWitnessProjectManagerInvitation(Long instanceId, Integer expectedNodeRound, Integer invitationVersion,
+            String action, Long managerUserId, String managerUserName, Long operatorUserId, String updateBy);
+
     /** Cancels matching pending current-round notification records without touching real handler tasks. */
     int cancelCurrentNodeNotices(Long instanceId, int expectedNodeIndex, String actionCode, String remark,
             String cancelRemark, String updateBy);

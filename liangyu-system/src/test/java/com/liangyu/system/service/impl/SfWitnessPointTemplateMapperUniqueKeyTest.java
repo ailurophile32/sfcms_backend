@@ -49,6 +49,13 @@ class SfWitnessPointTemplateMapperUniqueKeyTest
                 values (4, 'product-b', 1, '检查', '0'), (5, 'product-b', 0, '检查', '0'),
                        (6, 'product-b', 1, '检查', '1'), (7, 'product-b', 1, '其它工序', '0')
                 """);
+            statement.execute("""
+                insert into sf_witness_point_template
+                  (template_id, product_type, is_nuclear, component_name, witness_point_name, plan_process_value, del_flag)
+                values (8, 'product-a', 1, 'component-b', '检查', 'wrong-component', '0'),
+                       (9, 'product-a', 1, 'component-a', '其它检查', 'wrong-point', '0'),
+                       (10, 'product-a', 1, 'component-a', '检查', 'another-process', '0')
+                """);
         }
         Configuration configuration = new Configuration(
             new Environment("test", new JdbcTransactionFactory(), dataSource));
@@ -75,12 +82,16 @@ class SfWitnessPointTemplateMapperUniqueKeyTest
             assertEquals(3L, mapper.selectWitnessPointTemplateByMatchKey(key).getTemplateId());
             key.setWitnessPointValue("point-c");
             assertNull(mapper.selectWitnessPointTemplateByMatchKey(key));
-            // 空产品条件可跨产品匹配，仍必须是有效核电模板且见证点名称与来源工序一致。
-            assertEquals(java.util.List.of(3L), mapper.selectNuclearTemplatesByProductTypeAndProcess("product-a", "检查")
+            // 产品、部件、见证点三项必须全等，缺少条件不得跨产品/部件匹配。
+            assertEquals(java.util.List.of(3L, 10L), mapper.selectNuclearTemplatesByProductTypeAndProcess("product-a", "component-a", "检查")
                     .stream().map(SfWitnessPointTemplate::getTemplateId).toList());
             for (String product : new String[] { null, "", "   " })
-                assertEquals(java.util.Set.of(3L, 4L), mapper.selectNuclearTemplatesByProductTypeAndProcess(product, "检查")
+                assertEquals(java.util.Set.of(), mapper.selectNuclearTemplatesByProductTypeAndProcess(product, "component-a", "检查")
                         .stream().map(SfWitnessPointTemplate::getTemplateId).collect(java.util.stream.Collectors.toSet()));
+            for (String component : new String[] { null, "", "   ", "missing-component" })
+                assertEquals(0, mapper.selectNuclearTemplatesByProductTypeAndProcess("product-a", component, "检查").size());
+            assertEquals(java.util.List.of(8L), mapper.selectNuclearTemplatesByProductTypeAndProcess("product-a", "component-b", "检查")
+                    .stream().map(SfWitnessPointTemplate::getTemplateId).toList());
         }
     }
 }

@@ -17,7 +17,7 @@ class SupplierNuclearSourceProtectionTest
         String point = template == 0 ? "notificationPoint2" : "pointB";
         SfNuclearQualityPlan before = new SfNuclearQualityPlan(); before.setTemplateType(template); before.setProductType("产品");
         before.setFormJson("{\"" + group + "\":[{\"no\":\"外部-A.01\",\"" + procedure + "\":\"检查\",\"" + point + "\":\"WH\"}]}");
-        SfNuclearQualityPlan after = new SfNuclearQualityPlan(); after.setTemplateType(template); after.setProductType("产品");
+        SfNuclearQualityPlan after = new SfNuclearQualityPlan(); after.setTemplateType(template); after.setProductType(null);
         var form = JSON.parseObject(before.getFormJson()); var row = form.getJSONArray(group).getJSONObject(0);
         row.put("id", "new-id"); row.put("annotation", "新说明"); row.put("docNo", "文件"); row.put("operator", "签字");
         row.put(point, "hwr"); after.setFormJson(form.toJSONString());

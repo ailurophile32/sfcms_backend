@@ -87,7 +87,7 @@ public class SfNuclearQualityPlanDocumentService
 
     public record CoverCheck(boolean allowed, String reason, List<String> warnings) { }
     private record Prepared(SfNuclearQualityPlan plan, byte[] source, boolean cnnc, JSONObject data,
-            List<Revision> revisions, List<Signer> countersigners, List<String> warnings, JSONObject form, boolean manual) { }
+            List<Revision> revisions, List<Signer> countersigners, List<String> warnings, JSONObject form, boolean manual, Set<String> manualRevisions) { }
     private record Source(byte[] bytes, boolean manual) { }
 
     /** 只读预检返回可定位的问题清单，权限异常沿用原查看边界。 */
@@ -141,6 +141,7 @@ public class SfNuclearQualityPlanDocumentService
         // 外部历史和供方也必须具备编制审批姓名/日期；实际执行栏不在此校验范围。
         for (Revision revision : prepared.revisions()) for (var node : NODE_NAMES.entrySet())
         {
+            if (prepared.manualRevisions().contains(revision.revision())) continue;
             List<Signer> people = revision.signatures().getOrDefault(node.getKey(), List.of());
             String context = "版本 " + revision.revision() + " / " + node.getValue();
             // 中核原件的会签是整张封面共享的一张表，没有按历史版次保存；不能为历史A1伪造会签，
@@ -202,11 +203,12 @@ public class SfNuclearQualityPlanDocumentService
         if (Integer.valueOf(1).equals(plan.getPlanScope())) return prepareSupplier(plan, complete);
         SysWorkflowInstance instance = plan.getWorkflowInstanceId() == null ? null
                 : workflowService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
-        if (!Objects.equals(plan.getStatus(), NuclearQualityPlanStatus.COMPLETED.getCode()) || instance == null
-                || !Objects.equals(instance.getInstanceStatus(), WorkflowInstanceStatus.COMPLETED.getCode()))
+        if (!Objects.equals(plan.getStatus(), NuclearQualityPlanStatus.COMPLETED.getCode())
+                || (!plan.isManuallyCompleted() && (instance == null
+                || !Objects.equals(instance.getInstanceStatus(), WorkflowInstanceStatus.COMPLETED.getCode()))))
             throw invalid("质量计划流程完成后才可以打印");
-        if (!Objects.equals(instance.getBusinessId(), planId)
-                || !Objects.equals(instance.getFormKey(), BusinessFormKey.NUCLEAR_QUALITY_PLAN.code()))
+        if (instance != null && (!Objects.equals(instance.getBusinessId(), planId)
+                || !Objects.equals(instance.getFormKey(), BusinessFormKey.NUCLEAR_QUALITY_PLAN.code())))
             throw invalid("质量计划与流程实例不匹配，不能打印");
         boolean cnnc = Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode());
         if (!cnnc && !Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode())) throw invalid("质量计划模板类型无效");
@@ -267,7 +269,9 @@ public class SfNuclearQualityPlanDocumentService
         if (complete && revisions.stream().noneMatch(revision -> Objects.equals(revision.revision(),plan.getRevision())))
             revisions.add(0,new Revision(plan.getRevision(),text(data.getString("state")),text(data.getString("modificationObservation")),currentSignatures));
         return new Prepared(plan, source, cnnc, data, revisions,
-                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings), form, selected.manual());
+                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings), form, selected.manual(),
+                versions.entrySet().stream().filter(entry -> entry.getValue().isManuallyCompleted())
+                        .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
     }
 
     private Prepared prepareSupplier(SfNuclearQualityPlan plan, boolean complete)
@@ -308,7 +312,7 @@ public class SfNuclearQualityPlanDocumentService
                 revisions.add(new Revision(revision, text(values.getString("state")), text(values.getString("modificationObservation")), supplierSignatures(values, cnnc)));
         }
         return new Prepared(plan, source, cnnc, data, revisions,
-                supplierSignatures(data, cnnc).getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.of(), form, selected.manual());
+                supplierSignatures(data, cnnc).getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.of(), form, selected.manual(), Set.of());
     }
 
     private Map<String, List<Signer>> supplierSignatures(JSONObject values, boolean cnnc)
@@ -361,6 +365,12 @@ public class SfNuclearQualityPlanDocumentService
     private Map<String, List<Signer>> signers(SfNuclearQualityPlan version, Map<Long, SysUser> users,
             Map<Path, byte[]> images, Set<String> warnings)
     {
+        if (version.isManuallyCompleted() && !Integer.valueOf(1).equals(version.getPlanScope()))
+        {
+            Map<String, List<Signer>> empty = new LinkedHashMap<>();
+            NODE_NAMES.keySet().forEach(node -> empty.put(node, List.of()));
+            return empty;
+        }
         JSONObject data = form(version).getJSONObject("data");
         JSONObject records = data == null ? null : data.getJSONObject(NuclearQualityPlanWorkflowSignatures.RECORDS);
         Map<String, List<Signer>> result = new LinkedHashMap<>();

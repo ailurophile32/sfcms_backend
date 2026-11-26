@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 
-/** 通知单生成模板，仅用于本次下载，不落库；编码独立于核电质量计划模板。 */
+/** 通知单生成模板及全局别名配置类型；编码独立于核电质量计划模板。 */
 public enum WitnessNoticeTemplateType
 {
     REGULAR(0, "常规"),
