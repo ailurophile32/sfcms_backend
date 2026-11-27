@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:17:26 SGT 2026
+jacoco-maven-plugin-0.8.12.jar>aliyun-maven=
+jacoco-maven-plugin-0.8.12.pom>aliyun-maven=

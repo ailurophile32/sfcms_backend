@@ -366,7 +366,7 @@ class SfQualityMonitorReleaseDocumentServiceTest
         try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(bytes)))
         {
             assertEquals("长设备名称".repeat(80), document.getTables().get(0).getRow(3).getCell(1).getText());
-            assertEquals(1134, document.getTables().get(0).getRow(13).getCtRow().getTrPr().getTrHeightArray(0).getVal().intValue());
+            assertEquals(1134, document.getTables().get(0).getRow(13).getHeight());
         }
     }
 

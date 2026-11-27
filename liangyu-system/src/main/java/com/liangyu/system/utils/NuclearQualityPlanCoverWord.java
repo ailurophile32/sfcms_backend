@@ -562,8 +562,9 @@ public final class NuclearQualityPlanCoverWord
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(signer.image()));
             if (image == null) continue;
             double width = 68;
-            if (cell.getCTTc().isSetTcPr() && cell.getCTTc().getTcPr().isSetTcW())
-                width = Math.max(12, Math.min(width, cell.getCTTc().getTcPr().getTcW().getW().doubleValue() / 20 - 8));
+            if (cell.getCTTc().isSetTcPr() && cell.getCTTc().getTcPr().isSetTcW()
+                    && cell.getCTTc().getTcPr().getTcW().getW() instanceof Number cellWidth)
+                width = Math.max(12, Math.min(width, cellWidth.doubleValue() / 20 - 8));
             double maxHeight = dates ? Math.min(25, 54D / Math.max(1, signers.size())) : 25;
             double ratio = Math.min(width / image.getWidth(), maxHeight / image.getHeight());
             paragraph.createRun().addPicture(new ByteArrayInputStream(signer.image()), Document.PICTURE_TYPE_PNG,
@@ -578,7 +579,7 @@ public final class NuclearQualityPlanCoverWord
         var properties = paragraph.getCTP().isSetPPr() ? paragraph.getCTP().getPPr() : paragraph.getCTP().addNewPPr();
         // 模板正文启用了文档网格，签名与7磅日期不能被强制撑成两倍行高。
         var snap = properties.isSetSnapToGrid() ? properties.getSnapToGrid() : properties.addNewSnapToGrid();
-        snap.setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STOnOff.OFF);
+        snap.setVal(false);
     }
 
     private static String value(Object value)

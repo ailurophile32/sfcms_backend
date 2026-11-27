@@ -1,0 +1,9 @@
+/.idea/
+/.vscode/
+/demo*
+/profile/
+coverage.*
+.benchprofile
+.coverprofile
+*.pprof
+*.swp

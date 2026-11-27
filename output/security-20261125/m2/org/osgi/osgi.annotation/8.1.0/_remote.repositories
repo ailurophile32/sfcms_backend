@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:21:33 SGT 2026
+osgi.annotation-8.1.0.jar>aliyun-maven=
+osgi.annotation-8.1.0.pom>aliyun-maven=

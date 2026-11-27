@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:29:53 SGT 2026
+javassist-3.30.2-GA-sources.jar>aliyun-maven=
+javassist-3.30.2-GA.jar>aliyun-maven=
+javassist-3.30.2-GA.pom>aliyun-maven=

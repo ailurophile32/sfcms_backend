@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:26:12 SGT 2026
+reactor-core-3.4.29.jar>aliyun-maven=
+reactor-core-3.4.29.pom>aliyun-maven=

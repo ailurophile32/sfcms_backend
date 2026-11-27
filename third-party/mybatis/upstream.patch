@@ -1,0 +1,22 @@
+diff --git a/pom.xml b/pom.xml
+index b16df56..fc58fca 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -29,7 +29,7 @@
+ 
+   <groupId>org.mybatis</groupId>
+   <artifactId>mybatis</artifactId>
+-  <version>3.5.19</version>
++  <version>3.5.19-sfjz.1</version>
+ 
+   <name>mybatis</name>
+   <description>The MyBatis SQL mapper framework makes it easier to use a relational database with object-oriented
+@@ -106,7 +106,7 @@
+     <dependency>
+       <groupId>ognl</groupId>
+       <artifactId>ognl</artifactId>
+-      <version>3.4.4</version>
++      <version>3.4.16</version>
+       <scope>compile</scope>
+       <optional>true</optional>
+     </dependency>
