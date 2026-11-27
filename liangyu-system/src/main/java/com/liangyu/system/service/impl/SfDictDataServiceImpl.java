@@ -56,16 +56,35 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         return dictDataMapper.selectDictDataByType(menuId, dictType);
     }
 
-    /** 远程字典保持候选查询统一分页口径，避免业务页借参数重新退化为全量加载。 */
+    /** 远程字典保持候选查询统一分页口径，避免业务页借参数重新退化为全量加载；已选值同时兼容 dictCode 与 dictValue 置顶。 */
     @Override
     public List<SfDictData> selectRemoteDictOptions(Long menuId, String dictType, String keyword,
-            int pageNum, int pageSize, Long selectedValue)
+            int pageNum, int pageSize, String selectedValue)
     {
         int safePageSize = OptionSearchUtils.normalizePageSize(pageSize);
         int safePageNum = OptionSearchUtils.normalizePageNum(pageNum);
         String normalizedKeyword = StringUtils.trimToNull(OptionSearchUtils.normalizeFilter(keyword));
-        return dictDataMapper.selectRemoteDictOptions(menuId, dictType, normalizedKeyword, selectedValue,
-                (safePageNum - 1) * safePageSize, safePageSize);
+        String normalizedSelectedValue = StringUtils.trimToNull(selectedValue);
+        Long selectedCode = parsePositiveLong(normalizedSelectedValue);
+        return dictDataMapper.selectRemoteDictOptions(menuId, dictType, normalizedKeyword,
+                selectedCode, normalizedSelectedValue, (safePageNum - 1) * safePageSize, safePageSize);
+    }
+
+    private Long parsePositiveLong(String value)
+    {
+        if (value == null || !value.chars().allMatch(Character::isDigit))
+        {
+            return null;
+        }
+        try
+        {
+            long parsed = Long.parseLong(value);
+            return parsed > 0 ? parsed : null;
+        }
+        catch (NumberFormatException ignored)
+        {
+            return null;
+        }
     }
 
     @Override

@@ -103,8 +103,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           )
         </if>
         order by
-        <if test="selectedValue != null">
-          case when d.dict_code = #{selectedValue} then 0 else 1 end,
+        <if test="selectedValue != null and selectedValue != ''">
+          case when (
+            <if test="selectedCode != null">d.dict_code = #{selectedCode} or </if>
+            d.dict_value = #{selectedValue}
+          ) then 0 else 1 end,
         </if>
         <if test="keyword != null and keyword != ''">
           case
