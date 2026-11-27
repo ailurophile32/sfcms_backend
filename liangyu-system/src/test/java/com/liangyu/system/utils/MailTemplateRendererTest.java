@@ -73,6 +73,53 @@ class MailTemplateRendererTest
     }
 
     @Test
+    void rendersCustomThemeColorsForNormalAndWarningWithContrastGuard()
+    {
+        SysMailTemplate normalCustom = template("[办结] {{业务单号}}", "{{收件人}}，您好：", "[0,1]", "在 CMS 查看");
+        normalCustom.setThemeColor("#15803D");
+        RenderedMail normalMail = MailTemplateRenderer.render(normalCustom, MailTemplateRenderer.sampleValues(), LINK,
+                MailVisualTone.NORMAL);
+        assertTrue(normalMail.bodyHtml().contains("background:#15803d;color:#ffffff;padding:12px 20px;"));
+        assertTrue(normalMail.bodyHtml().contains("display:inline-block;background:#15803d;color:#ffffff;"));
+        assertFalse(normalMail.bodyHtml().contains("【临期提醒】"));
+
+        SysMailTemplate warningCustom = template("[临期] {{业务单号}}", "{{收件人}}，您好：", "[0,4]", "前往 CMS 办理");
+        warningCustom.setThemeColor("#cf1322");
+        RenderedMail warningMail = MailTemplateRenderer.render(warningCustom, MailTemplateRenderer.sampleValues(), LINK,
+                MailVisualTone.WARNING);
+        assertTrue(warningMail.bodyHtml().contains("background:#cf1322;color:#ffffff;padding:12px 20px;"));
+        assertTrue(warningMail.bodyHtml().contains("border-left:4px solid #cf1322;"));
+        assertTrue(warningMail.bodyHtml().contains("display:inline-block;background:#cf1322;color:#ffffff;"));
+
+        // 偏浅自定义主色应自动切换深色顶栏与按钮文字，避免白字撞色。
+        RenderedMail lightMail = MailTemplateRenderer.render(warningCustom, MailTemplateRenderer.sampleValues(), LINK,
+                MailVisualTone.WARNING, "#fadb14");
+        assertTrue(lightMail.bodyHtml().contains("background:#fadb14;color:#1f2329;padding:12px 20px;"));
+        assertTrue(lightMail.bodyHtml().contains("display:inline-block;background:#fadb14;color:#1f2329;"));
+
+        // 非法色值在渲染阶段安全回退默认色，不抛异常也不注入样式。
+        RenderedMail fallbackMail = MailTemplateRenderer.render(warningCustom, MailTemplateRenderer.sampleValues(), LINK,
+                MailVisualTone.WARNING, "red;background:url(x)");
+        assertTrue(fallbackMail.bodyHtml().contains("background:#c25700;color:#ffffff;padding:12px 20px;"));
+        assertFalse(fallbackMail.bodyHtml().contains("url(x)"));
+    }
+
+    @Test
+    void validateRejectsInvalidThemeColorAndAcceptsValidHex()
+    {
+        assertFalse(MailTemplateRenderer.themeColorPresets().isEmpty());
+        assertTrue(MailTemplateRenderer.themeColorPresets().stream()
+                .allMatch(preset -> MailTemplateRenderer.isValidThemeColor(preset.value())));
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.TODO_DUE_SOON,
+                "[临期] {{业务单号}}", "{{收件人}}，您好：", "[0,4]", "前往办理", "#CF1322"));
+        List<String> invalid = MailTemplateRenderer.validate(MailType.TODO_DUE_SOON,
+                "[临期] {{业务单号}}", "{{收件人}}，您好：", "[0,4]", "前往办理", "#123");
+        assertEquals(List.of("主题色格式无效，请输入6位十六进制色值（如 #c25700）"), invalid);
+        assertFalse(MailTemplateRenderer.validate(MailType.WORKFLOW_TODO,
+                "[待办] {{业务单号}}", "{{收件人}}，您好：", "[0]", "办理", "").isEmpty());
+    }
+
+    @Test
     void escapesHtmlFromBusinessDataAndTemplate()
     {
         Map<MailTemplateVariable, String> values = MailTemplateRenderer.sampleValues();

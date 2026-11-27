@@ -112,6 +112,18 @@ public enum MailType
         return ruleCode;
     }
 
+    /** 是否采用临期警告版式（含角标、顶部提醒条与截止时间高亮）。 */
+    public boolean isWarningLayout()
+    {
+        return this == TODO_DUE_SOON;
+    }
+
+    /** 默认主题色：待办临期使用琥珀橙，其余模板保持品牌深蓝。 */
+    public String defaultThemeColor()
+    {
+        return isWarningLayout() ? "#c25700" : "#1f3a68";
+    }
+
     public static MailType fromCode(Integer code)
     {
         if (code == null)

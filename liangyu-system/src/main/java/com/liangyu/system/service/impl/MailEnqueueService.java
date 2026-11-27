@@ -41,12 +41,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class MailEnqueueService
 {
-    private static final String TODO_SUBJECT_TAG = "[待办]";
-
-    private static final String DUE_SOON_TODO_SUBJECT_TAG = "[待办·临期]";
-
-    private static final String DUE_SOON_SUBJECT_PREFIX = "[临期] ";
-
     private static final String PILOT_EXCLUDED_REASON = "试运行未纳入";
 
     private final SysMailMapper mailMapper;
@@ -130,7 +124,9 @@ public class MailEnqueueService
                     skipped++;
                     continue;
                 }
-                tasks.add(buildTask(scanType, mailType, template, candidate, scanStart));
+                SysMailTemplate dueSoonTemplate = templates.get(MailType.TODO_DUE_SOON);
+                String dueSoonThemeColor = dueSoonTemplate == null ? null : dueSoonTemplate.getThemeColor();
+                tasks.add(buildTask(scanType, mailType, template, dueSoonThemeColor, candidate, scanStart));
             }
             if (!tasks.isEmpty())
             {
@@ -206,7 +202,7 @@ public class MailEnqueueService
      * 这样用户在排队期间补填或修改邮箱也能生效。
      */
     private SysMailTask buildTask(MailScanType scanType, MailType mailType, SysMailTemplate template,
-            MailSourceCandidate candidate, Date now)
+            String dueSoonThemeColor, MailSourceCandidate candidate, Date now)
     {
         String entryKey = UUID.randomUUID().toString().replace("-", "");
         String businessName = candidate.getBusinessName();
@@ -223,12 +219,13 @@ public class MailEnqueueService
         values.put(MailTemplateVariable.INITIATOR, candidate.getInitiatorName());
         values.put(MailTemplateVariable.DUE_TIME, format(DateUtils.YYYY_MM_DD, candidate.getDueDate()));
         values.put(MailTemplateVariable.SEND_TIME, format(DateUtils.YYYY_MM_DD_HH_MM_SS, candidate.getOccurrenceTime()));
-        // 发出即临期的待办不会再有单独的临期邮件（见扫描 1 的条件），标题与正文视觉主题一并按临期提醒渲染。
+        // 发出即临期的待办不会再有单独的临期邮件（见扫描 1 的条件），标题与正文视觉主题沿用待办临期模板主题色渲染。
         boolean dueSoonOnNotify = scanType == MailScanType.WORKFLOW_TASK
                 && Boolean.TRUE.equals(candidate.getDueSoonOnNotify());
+        String effectiveThemeColor = dueSoonOnNotify ? dueSoonThemeColor : template.getThemeColor();
         RenderedMail mail = MailTemplateRenderer.render(template, values, properties.entryLink(entryKey),
-                MailTemplateRenderer.toneOf(mailType, dueSoonOnNotify));
-        String subject = dueSoonOnNotify ? markDueSoon(mail.subject()) : mail.subject();
+                MailTemplateRenderer.toneOf(mailType, dueSoonOnNotify), effectiveThemeColor);
+        String subject = dueSoonOnNotify ? MailTemplateRenderer.markDueSoonSubject(mail.subject()) : mail.subject();
 
         SysMailTask task = new SysMailTask();
         task.setEntryKey(entryKey);
@@ -287,20 +284,6 @@ public class MailEnqueueService
     {
         List<Long> pilot = properties.getPilotUserIds();
         return pilot != null && !pilot.isEmpty() && !pilot.contains(userId);
-    }
-
-    /** 未配置站点地址时返回 null，邮件改为提示“请登录 CMS 查看”，不生成无法打开的链接。 */
-    /**
-     * 默认待办模板以“[待办]”开头，合并成一个“[待办·临期]”标签，避免标题叠两个标签；
-     * 管理员把标签改掉时退回为在最前面加“[临期] ”。
-     */
-    private static String markDueSoon(String subject)
-    {
-        if (subject.startsWith(TODO_SUBJECT_TAG))
-        {
-            return MailTemplateRenderer.prefixSubject(DUE_SOON_TODO_SUBJECT_TAG, subject.substring(TODO_SUBJECT_TAG.length()));
-        }
-        return MailTemplateRenderer.prefixSubject(DUE_SOON_SUBJECT_PREFIX, subject);
     }
 
     private static String format(String pattern, Date date)

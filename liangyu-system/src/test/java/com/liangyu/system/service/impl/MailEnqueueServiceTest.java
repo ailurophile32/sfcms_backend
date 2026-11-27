@@ -158,6 +158,36 @@ class MailEnqueueServiceTest
     }
 
     @Test
+    void customThemeColorAppliesToDueSoonOnNotifyAndNormalTemplates()
+    {
+        SysMailTemplate todoTemplate = template(MailType.WORKFLOW_TODO);
+        todoTemplate.setSubjectTemplate("[待办] {{业务类型}} {{业务单号}} 待您办理");
+        todoTemplate.setThemeColor("#15803d");
+        SysMailTemplate dueSoonTemplate = template(MailType.TODO_DUE_SOON);
+        dueSoonTemplate.setThemeColor("#cf1322");
+        when(mapper.selectMailTemplates()).thenReturn(List.of(todoTemplate, dueSoonTemplate));
+
+        MailSourceCandidate dueSoonOnNotify = workflowCandidate(11L, 0, null, null);
+        dueSoonOnNotify.setDueSoonOnNotify(true);
+        MailSourceCandidate normalTodo = workflowCandidate(12L, 0, null, null);
+        stubWorkflow(query -> query.getScanType() == MailScanType.WORKFLOW_TASK.getCode()
+                ? List.of(dueSoonOnNotify, normalTodo)
+                : query.getScanType() == MailScanType.TODO_DUE_SOON.getCode()
+                        ? List.of(workflowCandidate(13L, 0, null, null))
+                        : List.of());
+
+        service.registerNewMessages(SCAN_START);
+
+        assertEquals(3, inserted.size());
+        // 发出即临期沿用待办临期模板主题色 #cf1322，普通流程待办使用自身主题色 #15803d，独立临期邮件使用 #cf1322。
+        assertTrue(inserted.get(0).getBodyHtml().contains("background:#cf1322;"));
+        assertTrue(inserted.get(0).getBodyHtml().contains("【临期提醒】"));
+        assertTrue(inserted.get(1).getBodyHtml().contains("background:#15803d;"));
+        assertFalse(inserted.get(1).getBodyHtml().contains("【临期提醒】"));
+        assertTrue(inserted.get(2).getBodyHtml().contains("background:#cf1322;"));
+    }
+
+    @Test
     void classifiesWorkflowNoticesAndReminderRules()
     {
         // 本用例一次返回 5 条业务通知；显式放大页长，避免 mock 固定返回整页导致翻页循环。

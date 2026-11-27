@@ -151,9 +151,10 @@ public class SysMailController extends BaseController
     /** 预览只渲染不保存，查看权限即可使用。 */
     @PreAuthorize("@ss.hasPermi('system:mail:query')")
     @PostMapping("/template/preview")
-    public AjaxResult previewTemplate(@RequestBody SysMailTemplate template)
+    public AjaxResult previewTemplate(@RequestBody SysMailTemplate template,
+            @RequestParam(defaultValue = "false") boolean dueSoonOnNotify)
     {
-        return success(mailService.previewTemplate(template));
+        return success(mailService.previewTemplate(template, dueSoonOnNotify));
     }
 
     @PreAuthorize("@ss.hasPermi('system:mail:query')")

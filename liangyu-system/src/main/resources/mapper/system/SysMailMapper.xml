@@ -8,10 +8,12 @@
         <result property="bodyTemplate" column="body_template"/>
         <result property="cardFields" column="card_fields"/>
         <result property="ctaText" column="cta_text"/>
+        <result property="themeColor" column="theme_color"/>
         <result property="defaultSubject" column="default_subject"/>
         <result property="defaultBody" column="default_body"/>
         <result property="defaultCardFields" column="default_card_fields"/>
         <result property="defaultCta" column="default_cta"/>
+        <result property="defaultThemeColor" column="default_theme_color"/>
         <result property="version" column="version"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
@@ -75,8 +77,8 @@
     </resultMap>
 
     <sql id="templateColumns">
-        template_id, mail_type, subject_template, body_template, card_fields, cta_text,
-        default_subject, default_body, default_card_fields, default_cta, version,
+        template_id, mail_type, subject_template, body_template, card_fields, cta_text, theme_color,
+        default_subject, default_body, default_card_fields, default_cta, default_theme_color, version,
         create_by, create_time, update_by, update_time, del_flag
     </sql>
 
@@ -96,7 +98,7 @@
     <update id="updateMailTemplate">
         update sys_mail_template
         set subject_template = #{subjectTemplate}, body_template = #{bodyTemplate},
-            card_fields = #{cardFields}, cta_text = #{ctaText},
+            card_fields = #{cardFields}, cta_text = #{ctaText}, theme_color = #{themeColor},
             version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where mail_type = #{mailType} and version = #{version} and del_flag = '0'
     </update>
@@ -104,7 +106,7 @@
     <update id="resetMailTemplate">
         update sys_mail_template
         set subject_template = default_subject, body_template = default_body,
-            card_fields = default_card_fields, cta_text = default_cta,
+            card_fields = default_card_fields, cta_text = default_cta, theme_color = default_theme_color,
             version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where mail_type = #{mailType} and version = #{version} and del_flag = '0'
     </update>

@@ -38,12 +38,17 @@ class SysMailMapperXmlTest
         template.setMailType(0);
         template.setVersion(3);
         String update = sql(configuration, "updateMailTemplate", template);
+        assertTrue(update.contains("theme_color = ?"));
         assertTrue(update.contains("version = version + 1"));
         assertTrue(update.contains("version = ? and del_flag = '0'"));
         String reset = sql(configuration, "resetMailTemplate", Map.of("mailType", 0, "version", 3, "updateBy", "admin"));
         assertTrue(reset.contains("subject_template = default_subject"));
         assertTrue(reset.contains("card_fields = default_card_fields"));
+        assertTrue(reset.contains("theme_color = default_theme_color"));
         assertTrue(reset.contains("version = ? and del_flag = '0'"));
+        String list = sql(configuration, "selectMailTemplates", Map.of());
+        assertTrue(list.contains("theme_color, default_subject"));
+        assertTrue(list.contains("default_theme_color"));
     }
 
     @Test
