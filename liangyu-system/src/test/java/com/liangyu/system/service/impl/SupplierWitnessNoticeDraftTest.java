@@ -88,11 +88,11 @@ class SupplierWitnessNoticeDraftTest
 
     @AfterEach void cleanup() { RequestContextHolder.resetRequestAttributes(); }
 
-    @Test void createsIncompleteDraftFromVerifiedSourceWithoutRewritingThePlan()
+    @Test void createsDraftWithUniqueLabelCodeWithoutRewritingThePlan()
     {
         String snapshot = source.getSourceSnapshotJson();
         SfWitnessNotice draft = service.createFromSupplierPlan(1L, "tester", 7L);
-        assertEquals("", draft.getWitnessPoint());
+        assertEquals("W1", draft.getWitnessPoint());
         assertEquals("", draft.getPlanProcess());
         assertEquals(1L, draft.getSupplierPlanId());
         assertEquals(3, draft.getSupplierPlanVersion());
@@ -128,13 +128,13 @@ class SupplierWitnessNoticeDraftTest
         verify(notices, never()).insertWitnessNotice(any());
     }
 
-    @Test void linkingSourceUsesTheSameIncompleteDraftValues()
+    @Test void linkingSourceUsesTheSameUniqueLabelCode()
     {
         SfWitnessNotice draft = completeNotice(); draft.setNoticeId(20L); draft.setStatus(0);
         draft.setPlanProcess("OLD-P"); draft.setWitnessPoint("OLD-W"); saved.set(draft);
         when(notices.selectWitnessNoticeByIdForUpdate(20L)).thenReturn(draft);
         service.linkSupplierWitnessPlan(20L, 1L, "tester", 7L);
-        assertEquals("", draft.getWitnessPoint());
+        assertEquals("W1", draft.getWitnessPoint());
         assertEquals("", draft.getPlanProcess());
         assertEquals(1L, draft.getSupplierPlanId());
         verify(notices).updateWitnessNotice(draft);
@@ -150,13 +150,47 @@ class SupplierWitnessNoticeDraftTest
         assertEquals("P1", source.getPlanProcess());
     }
 
-    @Test void openingAnExistingDraftDoesNotClearSelectionsMadeByTheUser()
+    @Test void unmatchedOrAmbiguousSourceTextStaysEmpty()
+    {
+        var other = point(); other.setDictLabel("其他见证点");
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(other));
+        assertEquals("", service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+        var duplicate = point(); duplicate.setDictValue("W2");
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(point(), duplicate));
+        assertEquals("", service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of());
+        assertEquals("", service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+        verify(plans, never()).updateSupplierWitnessPlan(any());
+    }
+
+    @Test void validCodeTakesPriorityOverAnotherOptionsLabel()
+    {
+        source.setWitnessPoint("W1");
+        var other = point(); other.setDictValue("W2"); other.setDictLabel("W1");
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(point(), other));
+        assertEquals("W1", service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+    }
+
+    @Test void labelMatchIsExactAndInheritedCodePassesSubmissionValidation()
+    {
+        var similar = point(); similar.setDictLabel("检查（补充）");
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(similar));
+        assertEquals("", service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+        when(dictionaries.selectDictDataByDictType("witness_point")).thenReturn(List.of(point()));
+        SfWitnessNotice draft = completeNotice();
+        draft.setWitnessPoint(service.createFromSupplierPlan(1L, "tester", 7L).getWitnessPoint());
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(service, "validateCurrentStage", draft));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "USER-POINT"})
+    void openingAnExistingDraftPreservesUserSelectionOrExplicitClearing(String selection)
     {
         SfWitnessNotice draft = service.createFromSupplierPlan(1L, "tester", 7L);
-        draft.setWitnessPoint("W1"); draft.setPlanProcess("P1");
+        draft.setWitnessPoint(selection); draft.setPlanProcess("P1");
         when(notices.selectActiveWitnessNoticeBySupplierPlanId(1L)).thenReturn(draft);
         assertSame(draft, service.createFromSupplierPlan(1L, "tester", 7L));
-        assertEquals("W1", draft.getWitnessPoint());
+        assertEquals(selection, draft.getWitnessPoint());
         assertEquals("P1", draft.getPlanProcess());
         verify(notices, times(1)).insertWitnessNotice(any());
         verify(notices, never()).updateWitnessNotice(any());
