@@ -456,6 +456,21 @@ public class SysUserServiceImpl implements ISysUserService
     @DataScope(deptAlias = "d", userAlias = "u")
     public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
     {
+        return queryUserOptions(user, ids, deptIds, pageNum, pageSize);
+    }
+
+    /** 入口已校验业务权限；跨部门启用人员可被选择，不继承账号管理的数据范围。 */
+    @Override
+    public List<SysUser> selectBusinessUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
+    {
+        user.setStatus("0");
+        user.setActiveFlag("Y");
+        user.getParams().remove("dataScope");
+        return queryUserOptions(user, ids, deptIds, pageNum, pageSize);
+    }
+
+    private List<SysUser> queryUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
+    {
         user.setFilter(OptionSearchUtils.normalizeKeyword(user.getFilter()));
         user.getParams().put("optionDeptIds", OptionSearchUtils.parseIds(deptIds));
         user.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));

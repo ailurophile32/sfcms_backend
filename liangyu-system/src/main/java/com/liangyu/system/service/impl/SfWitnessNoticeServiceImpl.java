@@ -1340,6 +1340,27 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Autowired
     private com.liangyu.system.mapper.SfWorkAreaStaffMapper workAreaStaffMapper;
 
+    /** 提交事务中同步本轮基础名单；读取详情、节点内保存及追加人员不改出席名单。 */
+    private void syncInternalAttendanceOnEntry(SfWitnessNotice notice, SysWorkflowInstance instance)
+    {
+        if (!Integer.valueOf(STAGE_CUSTOMER).equals(notice.getStage())
+                || !Integer.valueOf(2).equals(instance.getCurrentNodeIndex())
+                || !Integer.valueOf(4).equals(instance.getFormKey())) return;
+        JSONObject node = readNodes(instance.getConfigSnapshot()).getJSONObject(2);
+        if (!Boolean.TRUE.equals(node.getBoolean("internalAttendanceAssigneeSource"))) return;
+        JSONArray attendees = new JSONArray();
+        for (Object value : node.getJSONArray("internalAttendanceAssignees"))
+        {
+            JSONObject person = (JSONObject) value;
+            attendees.add(new JSONObject().fluentPut("userId", person.getLong("userId"))
+                    .fluentPut("name", StringUtils.defaultIfBlank(person.getString("nickName"), person.getString("userName"))));
+        }
+        JSONObject data = parseJsonObject(notice.getInternalAttendJson(), "内部出席信息");
+        data.put("attendees", attendees);
+        data.put("qualityDefaultsApplied", true);
+        notice.setInternalAttendJson(data.toJSONString());
+    }
+
     /** 仅写入路径初始化一次；空名单也保留标记，读取详情和退回重进不刷新人工选择。 */
     private void initializeInternalQualityDefaults(SfWitnessNotice notice)
     {
@@ -2740,6 +2761,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice current = result.notice();
         SysWorkflowInstance instance = result.instance();
         boolean firstSubmit = result.firstSubmit();
+        syncInternalAttendanceOnEntry(current, instance);
         applyWorkflow(current, instance);
         initializeInternalCloseFields(current);
         if (current.getInternalPlanId() != null

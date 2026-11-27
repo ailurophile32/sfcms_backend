@@ -43,6 +43,9 @@ public interface ISysUserService
      */
     public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize);
 
+    /** 已授权业务选人查询启用账号，不套用用户管理列表的数据范围。 */
+    List<SysUser> selectBusinessUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize);
+
     /**
      * 根据条件分页查询已分配用户角色列表
      * 

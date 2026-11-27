@@ -255,6 +255,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private com.liangyu.system.mapper.SfWitnessNoticeMapper witnessBatchMapper;
 
     @Autowired
+    private com.liangyu.system.mapper.SfWorkAreaStaffMapper workAreaStaffMapper;
+
+    @Autowired
     private com.liangyu.system.mapper.SfSupervisionAgreementMapper witnessAgreementMapper;
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
@@ -1186,6 +1189,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         initializeQualityReleaseOwners(formKey, businessId, configSnapshot, true);
         initializeWitnessNoticeOwners(formKey, businessId, configSnapshot);
+        initializeInternalAttendanceAssignees(formKey, nodes);
         requireExplicitSignModes(nodes);
         resolvePostCcAssignees(nodes);
         resolveInitiatorAssignees(nodes, createBy);
@@ -2806,6 +2810,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     shouldUseHistoricalAllAssignees(rollbackContext, currentIndex, target));
         }
         JSONArray assignees = isEndNode(target) ? new JSONArray() : previewAssignees(target);
+        if (Boolean.TRUE.equals(target.getBoolean("internalAttendanceAssigneeSource")))
+        {
+            preview.put("assigneeSourceLabel", target.getString("assigneeSourceLabel"));
+            preview.put("userOptionsScope", "witnessNotice");
+        }
         preview.put("assignees", assignees);
         if (!isEndNode(target) && assignees.isEmpty())
         {
@@ -3985,7 +3994,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void applyNode(SysWorkflowInstance instance, JSONArray nodes, int index)
     {
         JSONObject node = nodes.getJSONObject(index);
-        if (isManualAssigneeNode(node))
+        if (isManualAssigneeNode(node) || Boolean.TRUE.equals(node.getBoolean("internalAttendanceAssigneeSource")))
         {
             if (!hasAssignees(node))
             {
@@ -4368,6 +4377,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void prepareNodeEntryAssignees(SysWorkflowInstance instance, JSONObject node, int nodeIndex,
             boolean useHistoricalAssignees)
     {
+        if (applyInternalAttendanceAssignees(instance, node)) return;
         if (applyQualityReleaseOwnerNode(instance, node, true)) return;
         if (useHistoricalAssignees && isManualAssigneeNode(node))
         {
@@ -5990,6 +6000,51 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             this.code = code;
             this.name = name;
         }
+    }
+
+    /** 仅新发起的厂内实例启用；原发布配置及旧实例不变。 */
+    private void initializeInternalAttendanceAssignees(Integer formKey, JSONArray nodes)
+    {
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(formKey)) return;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            JSONArray sections = node.getJSONArray("sectionKeys");
+            if (sections == null || !sections.contains("exec_entry")) continue;
+            node.put("internalAttendanceAssigneeSource", true);
+            // 实例内绕过原选人策略，模式、时限及抄送等仍沿用配置。
+            node.put("operatorStrategy", WorkflowOperatorStrategy.ROLE.getCode());
+            node.put("assigneesOverridden", true);
+            node.put("assignees", new JSONArray());
+            node.put("assigneeSourceLabel", "内部出席人员");
+        }
+    }
+
+    /** 每次客户出席节点向执行节点提交时实时解析；预览只修改独立的 JSON 副本。 */
+    private boolean applyInternalAttendanceAssignees(SysWorkflowInstance instance, JSONObject node)
+    {
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+                || !Boolean.TRUE.equals(node.getBoolean("internalAttendanceAssigneeSource"))) return false;
+        if (!Integer.valueOf(1).equals(instance.getCurrentNodeIndex())) return true;
+        var notice = witnessBatchMapper.selectWitnessNoticeById(instance.getBusinessId());
+        if (notice == null || StringUtils.isBlank(notice.getWorkArea()))
+            throw new ServiceException("通知单未配置工区，请先维护工区及质控人员");
+        Map<Long, JSONObject> people = new LinkedHashMap<>();
+        for (var user : workAreaStaffMapper.selectActiveQualityUsersByWorkArea(notice.getWorkArea()))
+        {
+            if (user.getUserId() == null) continue;
+            people.putIfAbsent(user.getUserId(), new JSONObject().fluentPut("userId", user.getUserId())
+                    .fluentPut("userName", user.getUserName())
+                    .fluentPut("nickName", StringUtils.defaultIfBlank(user.getNickName(), user.getUserName())));
+        }
+        if (people.isEmpty())
+            throw new ServiceException("当前工区未配置有效质控人员，请先维护工区质控人员后再提交");
+        JSONArray assignees = new JSONArray();
+        assignees.addAll(people.values());
+        node.put("assignees", assignees);
+        // 独立保留基础名单，追加办理人不能混入业务出席名单。
+        node.put("internalAttendanceAssignees", JSON.parseArray(assignees.toJSONString()));
+        return true;
     }
 
     /** 见证通知启动时冻结A及节点预设人员；后续退回仍使用同一名单。 */

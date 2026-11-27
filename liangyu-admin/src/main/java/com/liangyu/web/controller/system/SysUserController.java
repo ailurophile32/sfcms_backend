@@ -108,7 +108,10 @@ public class SysUserController extends BaseController
     /**
      * 获取远程搜索用户候选。
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+    @PreAuthorize("(#businessScope == null and @ss.hasPermi('system:user:list'))"
+            + " or (#businessScope == 'witnessNotice' and (@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')"
+            + " or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())))"
+            + " or (#businessScope == 'workArea' and @ss.hasAnyPermi('basicSettings:workArea:add,basicSettings:workArea:edit'))")
     @GetMapping("/options")
     public AjaxResult options(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String ids,
@@ -120,7 +123,8 @@ public class SysUserController extends BaseController
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String activeFlag,
             @RequestParam(required = false) Integer pageNum,
-            @RequestParam(required = false) Integer pageSize)
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String businessScope)
     {
         SysUser user = new SysUser();
         user.setFilter(keyword);
@@ -130,7 +134,26 @@ public class SysUserController extends BaseController
         user.setExternalDept(externalDept);
         user.setStatus(status);
         user.setActiveFlag(activeFlag);
-        return success(userService.selectUserOptions(user, ids, deptIds, pageNum, pageSize));
+        boolean userManagement = businessScope == null;
+        // 业务选人仅查询启用账号，不授予用户管理权限或返回账号管理资料。
+        List<SysUser> options = userManagement
+                ? userService.selectUserOptions(user, ids, deptIds, pageNum, pageSize)
+                : userService.selectBusinessUserOptions(user, ids, deptIds, pageNum, pageSize);
+        return success(userManagement ? options : options.stream().map(SysUserController::businessUserOption).toList());
+    }
+
+    private static SysUser businessUserOption(SysUser source)
+    {
+        SysUser option = new SysUser();
+        option.setUserId(source.getUserId());
+        option.setUserName(source.getUserName());
+        option.setNickName(source.getNickName());
+        option.setDeptId(source.getDeptId());
+        option.setDeptName(source.getDeptName());
+        option.setRoleName(source.getRoleName());
+        option.setStatus(source.getStatus());
+        option.setActiveFlag(source.getActiveFlag());
+        return option;
     }
 
     private void startUserListPage()
