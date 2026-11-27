@@ -1,0 +1,52 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "components": [
+    {
+      "bom-ref": "pkg:maven/com.liangyu/liangyu-framework@3.9.2",
+      "type": "library",
+      "name": "com.liangyu:liangyu-framework",
+      "version": "3.9.2",
+      "licenses": [],
+      "purl": "pkg:maven/com.liangyu/liangyu-framework@3.9.2"
+    },
+    {
+      "bom-ref": "pkg:maven/org.postgresql/postgresql",
+      "type": "library",
+      "name": "org.postgresql:postgresql",
+      "licenses": [],
+      "purl": "pkg:maven/org.postgresql/postgresql"
+    },
+    {
+      "bom-ref": "pkg:maven/org.projectlombok/lombok",
+      "type": "library",
+      "name": "org.projectlombok:lombok",
+      "licenses": [],
+      "purl": "pkg:maven/org.projectlombok/lombok"
+    },
+    {
+      "bom-ref": "pkg:maven/org.springframework.boot/spring-boot-devtools",
+      "type": "library",
+      "name": "org.springframework.boot:spring-boot-devtools",
+      "licenses": [],
+      "purl": "pkg:maven/org.springframework.boot/spring-boot-devtools"
+    },
+    {
+      "bom-ref": "pkg:maven/org.springframework.boot/spring-boot-starter-quartz",
+      "type": "library",
+      "name": "org.springframework.boot:spring-boot-starter-quartz",
+      "licenses": [],
+      "purl": "pkg:maven/org.springframework.boot/spring-boot-starter-quartz"
+    },
+    {
+      "bom-ref": "pkg:maven/org.springframework.boot/spring-boot-starter-test",
+      "type": "library",
+      "name": "org.springframework.boot:spring-boot-starter-test",
+      "licenses": [],
+      "purl": "pkg:maven/org.springframework.boot/spring-boot-starter-test"
+    }
+  ],
+  "vulnerabilities": []
+}

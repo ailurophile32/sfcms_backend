@@ -230,7 +230,7 @@ public class SfDictDataController extends BaseController
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "20") int pageSize,
-            @RequestParam(required = false) Long selectedValue)
+            @RequestParam(required = false) String selectedValue)
     {
         return success(dictDataService.selectRemoteDictOptions(menuId, dictType, keyword,
                 pageNum, pageSize, selectedValue));

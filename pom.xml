@@ -17,14 +17,14 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>21</java.version>
-        <spring-boot.version>4.0.6</spring-boot.version>
+        <spring-boot.version>4.0.10</spring-boot.version>
         <mybatis-spring-boot.version>4.0.1</mybatis-spring-boot.version>
         <druid.version>1.2.28</druid.version>
         <yauaa.version>8.1.1</yauaa.version>
         <pagehelper.boot.version>4.1.0</pagehelper.boot.version>
         <fastjson.version>2.0.62</fastjson.version>
         <commons.io.version>2.22.0</commons.io.version>
-        <poi.version>4.1.2</poi.version>
+        <poi.version>5.5.1</poi.version>
         <pdfbox.version>2.0.31</pdfbox.version>
         <jwt.version>0.9.1</jwt.version>
         <jaxb-api.version>2.3.1</jaxb-api.version>
@@ -62,6 +62,12 @@
                 <groupId>com.github.pagehelper</groupId>
                 <artifactId>pagehelper-spring-boot-starter</artifactId>
                 <version>${pagehelper.boot.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.mybatis</groupId>
+                <artifactId>mybatis</artifactId>
+                <version>3.5.19-sfjz.1</version>
             </dependency>
 
             <dependency>
@@ -203,6 +209,13 @@
     </build>
 
     <repositories>
+        <!-- 随源码提供修订构件，保证构建机和送检包使用同一份 MyBatis。 -->
+        <repository>
+            <id>sfjz-reviewed-components</id>
+            <url>file:///${maven.multiModuleProjectDirectory}/.mvn/vendor-repository</url>
+            <releases><checksumPolicy>fail</checksumPolicy></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
         <repository>
             <id>public</id>
             <name>aliyun nexus</name>

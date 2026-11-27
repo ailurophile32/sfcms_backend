@@ -27,7 +27,7 @@ public interface ISfWitnessPointTemplateService
      */
     Map<String, Object> selectWitnessPointTemplateMeta();
 
-    /** 产品类型按业务文本规则匹配；工序按菜单有效字典去重、搜索和分页，不回退到全量字典。 */
+    /** 按产品类型远程分页查询当前菜单全部启用工序，产品已有模板关联工序优先，支持按名称或编码搜索。 */
     List<Map<String, Object>> selectProductProcessOptions(String productType, String keyword, Integer pageNum,
             Integer pageSize, String selectedValue);
 

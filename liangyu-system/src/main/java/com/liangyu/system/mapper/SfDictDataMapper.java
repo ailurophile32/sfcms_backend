@@ -18,8 +18,8 @@ public interface SfDictDataMapper
 
     List<SfDictData> selectRemoteDictOptions(@Param("menuId") Long menuId,
             @Param("dictType") String dictType, @Param("keyword") String keyword,
-            @Param("selectedValue") Long selectedValue, @Param("offset") int offset,
-            @Param("pageSize") int pageSize);
+            @Param("selectedCode") Long selectedCode, @Param("selectedValue") String selectedValue,
+            @Param("offset") int offset, @Param("pageSize") int pageSize);
 
     List<SfDictData> selectDictDataByDictType(@Param("dictType") String dictType);
 

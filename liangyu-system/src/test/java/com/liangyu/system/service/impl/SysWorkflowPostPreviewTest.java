@@ -2,6 +2,7 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.liangyu.system.domain.DeptPostUserCandidate;
 import com.liangyu.system.domain.WorkflowPostOption;
 import com.liangyu.system.domain.WorkflowPostUser;
 import com.liangyu.system.mapper.SysWorkflowPostMapper;
@@ -59,6 +60,12 @@ class SysWorkflowPostPreviewTest
         public List<WorkflowPostUser> selectWorkflowPostGroupInactiveUsers(List<WorkflowPostOption> groups)
         {
             return List.of(user(12L));
+        }
+
+        @Override
+        public List<DeptPostUserCandidate> selectDeptPostUserCandidates(Long deptId, String keyword)
+        {
+            return List.of();
         }
 
         private WorkflowPostUser user(Long userId)

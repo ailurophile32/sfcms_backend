@@ -1,5 +1,6 @@
 package com.liangyu.system.mapper;
 
+import com.liangyu.system.domain.DeptPostUserCandidate;
 import com.liangyu.system.domain.WorkflowPostOption;
 import com.liangyu.system.domain.WorkflowPostUser;
 import java.util.List;
@@ -48,4 +49,14 @@ public interface SysWorkflowPostMapper
      * @return 未激活用户及其所属分组
      */
     List<WorkflowPostUser> selectWorkflowPostGroupInactiveUsers(@Param("groups") List<WorkflowPostOption> groups);
+
+    /**
+     * 查询指定部门下启用且名称含关键字的 HRP 岗位及其关联的正常未删除用户（含激活标记）。
+     *
+     * @param deptId 部门主键，不能为空
+     * @param keyword 岗位名称关键字，不能为空
+     * @return 候选用户列表
+     */
+    List<DeptPostUserCandidate> selectDeptPostUserCandidates(@Param("deptId") Long deptId,
+            @Param("keyword") String keyword);
 }

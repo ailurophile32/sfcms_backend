@@ -77,10 +77,12 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.DeptPostUserCandidate;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.utils.DeptMinisterPostMatcher;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
@@ -92,6 +94,7 @@ import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
@@ -105,6 +108,8 @@ import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
+import com.liangyu.system.mapper.SysWorkflowPostMapper;
+import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.OptionSearchUtils;
@@ -131,6 +136,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private static final int FACTORY_SCOPE = 1;
     private static final int SUPPLIER_SCOPE = 0;
+
+    /** 第1节点发起或重提成功后写入 sys_workflow_task 的事业部负责人只读通知动作编码。 */
+    static final String DEPT_HEAD_NOTICE_ACTION_CODE = "deptHeadNotice";
+
+    private static final String MINISTER_POST_KEYWORD = "部长";
+
+    private static final int WORKFLOW_TASK_REMARK_MAX_LENGTH = 500;
 
     private static final String IMPORT_SHEET_NAME = "工作联系单草稿";
 
@@ -213,6 +225,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
 
+    @Autowired(required = false)
+    private SysWorkflowPostMapper workflowPostMapper;
+
+    @Autowired(required = false)
+    private SysWorkflowTaskMapper workflowTaskMapper;
+
     /**
      * 组装信息录入页元数据。
      * 输入：无。
@@ -236,6 +254,69 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         meta.put("firstNodeHasAssignees", hasAssignees);
         meta.put("initialCanStart", resolveInitialCanStart(hasAssignees));
         return meta;
+    }
+
+    /**
+     * 按所选涉及事业部严格在本部门内匹配正部长岗位人员，区分已激活与未激活返回预览结果。
+     */
+    @Override
+    public WorkContactDeptHeadPreview previewDeptHeadNotification(Long deptId)
+    {
+        WorkContactDeptHeadPreview preview = new WorkContactDeptHeadPreview();
+        preview.setDeptId(deptId);
+        if (deptId == null || deptId <= 0 || deptMapper == null)
+        {
+            return preview;
+        }
+        SysDept dept = deptMapper.selectDeptById(deptId);
+        if (dept == null || !"0".equals(dept.getStatus())
+                || (dept.getDelFlag() != null && !"0".equals(dept.getDelFlag())))
+        {
+            return preview;
+        }
+        preview.setDeptName(dept.getDeptName());
+        if (workflowPostMapper == null)
+        {
+            return preview;
+        }
+        List<DeptPostUserCandidate> candidates = workflowPostMapper.selectDeptPostUserCandidates(
+                deptId, MINISTER_POST_KEYWORD);
+        if (candidates == null || candidates.isEmpty())
+        {
+            return preview;
+        }
+        Map<Long, WorkContactDeptHeadPreview.UserSummary> activeUsers = new LinkedHashMap<>();
+        Map<Long, WorkContactDeptHeadPreview.UserSummary> inactiveUsers = new LinkedHashMap<>();
+        for (DeptPostUserCandidate candidate : candidates)
+        {
+            if (candidate == null || candidate.getUserId() == null)
+            {
+                continue;
+            }
+            if (!DeptMinisterPostMatcher.isDepartmentMinisterPost(
+                    candidate.getPostName(), dept.getDeptName(), dept.getParentName()))
+            {
+                continue;
+            }
+            WorkContactDeptHeadPreview.UserSummary summary = new WorkContactDeptHeadPreview.UserSummary(
+                    candidate.getUserId(),
+                    StringUtils.trimToEmpty(candidate.getUserName()),
+                    StringUtils.defaultIfBlank(StringUtils.trimToNull(candidate.getNickName()),
+                            StringUtils.trimToEmpty(candidate.getUserName())));
+            if ("Y".equalsIgnoreCase(StringUtils.trimToEmpty(candidate.getActiveFlag())))
+            {
+                activeUsers.putIfAbsent(candidate.getUserId(), summary);
+            }
+            else
+            {
+                inactiveUsers.putIfAbsent(candidate.getUserId(), summary);
+            }
+        }
+        // 同一用户若意外出现在多个启用岗位，以已激活口径为准避免重复提示。
+        activeUsers.keySet().forEach(inactiveUsers::remove);
+        preview.setActiveUsers(new ArrayList<>(activeUsers.values()));
+        preview.setInactiveUsers(new ArrayList<>(inactiveUsers.values()));
+        return preview;
     }
 
     /**
@@ -913,8 +994,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
         requireWorkContactSnapshot(instance.getConfigSnapshot());
-        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+        SysWorkflowInstance advanced = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName, additionalTargetAssigneeIds);
+        notifyInvolvedDepartmentHeads(contact, instance, advanced, instance.getCurrentNodeRound(),
+                instance.getCurrentNodeCode(), instance.getCurrentNodeName());
+        return advanced;
     }
 
     /** 草稿预览与正式发起共用创建人、来源权限和首节点资格，预览不得生成流程数据。 */
@@ -972,6 +1056,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("请指定业务部门处理节点的办理人");
         }
         JSONObject before = WorkflowBusinessFormAudit.capture(contact);
+        Integer submittedRound = instance.getCurrentNodeRound();
+        String submittedNodeCode = instance.getCurrentNodeCode();
+        String submittedNodeName = instance.getCurrentNodeName();
         String personalAttachmentJson = null;
         if (nodeIndex == 0)
         {
@@ -1008,8 +1095,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     action, currentUserId, operName, opinion, operName,
                     request.getAdditionalTargetAssigneeIds(), personalAttachmentJson);
         }
-        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
+        SysWorkflowInstance advanced = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
                 currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());
+        if (nodeIndex == 0)
+        {
+            notifyInvolvedDepartmentHeads(contact, instance, advanced, submittedRound,
+                    submittedNodeCode, submittedNodeName);
+        }
+        return advanced;
     }
 
     @Override
@@ -2901,6 +2994,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             contact.setCanTerminate(false);
             contact.setCanWithdraw(false);
             contact.setWorkflowTaskHistory(List.of());
+            contact.setDeptHeadNotices(List.of());
             contact.setWorkflowNodes(workflowNodes(workflowSnapshot));
             return;
         }
@@ -2913,8 +3007,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setInstanceStatus(instance.getInstanceStatus());
         contact.setWorkflowStatus(workflowStatus(instance));
         contact.setWorkflowNodes(workflowNodes(instance.getConfigSnapshot()));
-        contact.setWorkflowTaskHistory(
-                workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()));
+        List<SysWorkflowTask> taskHistory = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        contact.setWorkflowTaskHistory(taskHistory);
+        contact.setDeptHeadNotices(extractDeptHeadNotices(taskHistory));
         boolean canOperate = Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
                 && workflowInstanceService.isCurrentAssignee(
                         BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId);
@@ -2925,6 +3020,140 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 && workflowInstanceService.isWorkflowManager(BusinessFormKey.WORK_CONTACT.code(), currentUserId));
         contact.setCanWithdraw(workflowInstanceService.canWithdrawWorkflowInstance(
                 instance.getInstanceId(), currentUserId));
+    }
+
+    /**
+     * 第1节点成功提交后，为涉及事业部的已激活正部长写入只读通知任务（触发站内与异步邮件通知）。
+     * 已收到本工作联系单该通知的人员按 userId 幂等跳过，退回重提更换事业部时仅向新负责人补发；无人或未激活不阻断提交。
+     */
+    private void notifyInvolvedDepartmentHeads(SfWorkContact contact, SysWorkflowInstance beforeAdvance,
+            SysWorkflowInstance afterAdvance, Integer submittedRound, String submittedNodeCode,
+            String submittedNodeName)
+    {
+        if (contact == null || workflowPostMapper == null || workflowTaskMapper == null)
+        {
+            return;
+        }
+        Long instanceId = afterAdvance != null && afterAdvance.getInstanceId() != null
+                ? afterAdvance.getInstanceId()
+                : (beforeAdvance == null ? null : beforeAdvance.getInstanceId());
+        if (instanceId == null)
+        {
+            return;
+        }
+        List<Long> deptIds = contact.getInvolvedDeptIds();
+        if (deptIds == null || deptIds.isEmpty())
+        {
+            deptIds = readDepartmentIds(contact.getInvolvedDeptJson());
+        }
+        if (deptIds.isEmpty())
+        {
+            return;
+        }
+        Map<Long, WorkContactDeptHeadPreview.UserSummary> recipients = new LinkedHashMap<>();
+        for (Long deptId : deptIds)
+        {
+            WorkContactDeptHeadPreview preview = previewDeptHeadNotification(deptId);
+            if (preview != null && preview.getActiveUsers() != null)
+            {
+                for (WorkContactDeptHeadPreview.UserSummary user : preview.getActiveUsers())
+                {
+                    if (user != null && user.getUserId() != null)
+                    {
+                        recipients.putIfAbsent(user.getUserId(), user);
+                    }
+                }
+            }
+        }
+        if (recipients.isEmpty())
+        {
+            return;
+        }
+        List<SysWorkflowTask> existingNotices = workflowTaskMapper.selectWorkflowNoticesByAction(
+                instanceId, WorkflowTaskRecordType.CC_NOTICE.getCode(), DEPT_HEAD_NOTICE_ACTION_CODE);
+        Set<Long> notifiedUserIds = new HashSet<>();
+        if (existingNotices != null)
+        {
+            for (SysWorkflowTask existing : existingNotices)
+            {
+                if (existing != null && existing.getAssigneeUserId() != null)
+                {
+                    notifiedUserIds.add(existing.getAssigneeUserId());
+                }
+            }
+        }
+        int round = submittedRound != null && submittedRound > 0 ? submittedRound : 1;
+        String nodeCode = StringUtils.defaultIfBlank(submittedNodeCode, "stage1_info");
+        String nodeName = StringUtils.defaultIfBlank(submittedNodeName, "信息录入");
+        String subjectRemark = truncateRemark(contact.getSubject());
+        List<SysWorkflowTask> tasks = new ArrayList<>();
+        for (WorkContactDeptHeadPreview.UserSummary recipient : recipients.values())
+        {
+            if (!notifiedUserIds.add(recipient.getUserId()))
+            {
+                continue;
+            }
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setInstanceId(instanceId);
+            task.setRecordType(WorkflowTaskRecordType.CC_NOTICE.getCode());
+            task.setNodeRound(round);
+            task.setNodeIndex(0);
+            task.setNodeCode(nodeCode);
+            task.setNodeName(nodeName);
+            task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
+            task.setAssigneeUserId(recipient.getUserId());
+            task.setAssigneeUserName(StringUtils.defaultIfBlank(recipient.getNickName(),
+                    StringUtils.defaultIfBlank(recipient.getUserName(), String.valueOf(recipient.getUserId()))));
+            task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setActionCode(DEPT_HEAD_NOTICE_ACTION_CODE);
+            task.setFormKey(BusinessFormKey.WORK_CONTACT.code());
+            task.setNotifyStatus(1);
+            task.setNoticeEnabled(1);
+            task.setRemark(subjectRemark);
+            task.setDelFlag("0");
+            tasks.add(task);
+        }
+        if (!tasks.isEmpty())
+        {
+            workflowTaskMapper.insertWorkflowTasks(tasks);
+        }
+    }
+
+    /** 从任务历史提取已发出的事业部负责人通知快照，按稳定用户 ID 去重供详情只读态展示。 */
+    private List<WorkContactDeptHeadPreview.UserSummary> extractDeptHeadNotices(List<SysWorkflowTask> taskHistory)
+    {
+        if (taskHistory == null || taskHistory.isEmpty())
+        {
+            return List.of();
+        }
+        Map<Long, WorkContactDeptHeadPreview.UserSummary> notices = new LinkedHashMap<>();
+        for (SysWorkflowTask task : taskHistory)
+        {
+            if (task == null || task.getAssigneeUserId() == null)
+            {
+                continue;
+            }
+            if (!Integer.valueOf(WorkflowTaskRecordType.CC_NOTICE.getCode()).equals(task.getRecordType())
+                    || !DEPT_HEAD_NOTICE_ACTION_CODE.equals(task.getActionCode()))
+            {
+                continue;
+            }
+            String displayName = StringUtils.defaultIfBlank(StringUtils.trimToNull(task.getAssigneeUserName()),
+                    String.valueOf(task.getAssigneeUserId()));
+            notices.putIfAbsent(task.getAssigneeUserId(),
+                    new WorkContactDeptHeadPreview.UserSummary(task.getAssigneeUserId(), "", displayName));
+        }
+        return new ArrayList<>(notices.values());
+    }
+
+    private String truncateRemark(String text)
+    {
+        String value = StringUtils.trimToEmpty(text);
+        if (value.length() <= WORKFLOW_TASK_REMARK_MAX_LENGTH)
+        {
+            return value;
+        }
+        return value.substring(0, WORKFLOW_TASK_REMARK_MAX_LENGTH);
     }
 
     /** 用户ID优先；仅为未迁移存量数据保留账号比较。 */

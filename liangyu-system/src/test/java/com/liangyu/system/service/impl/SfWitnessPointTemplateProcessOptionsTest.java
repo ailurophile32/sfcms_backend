@@ -80,25 +80,34 @@ class SfWitnessPointTemplateProcessOptionsTest
     }
 
     @Test
-    void productMatchingDeduplicatesAndExcludesDeletedDisabledAndUnauthorizedOptions()
+    void returnsAllEnabledAuthorizedProcessesWithProductAssociatedFirst()
     {
-        assertEquals(List.of("P1", "P2"), values(" 产品Ａ（甲） ", null, 1, 50, null));
-        assertEquals(List.of("P6"), values("产品乙", null, 1, 50, null));
-        assertEquals(List.of(), values("未知产品", null, 1, 50, null));
+        assertEquals(List.of("P1", "P2", "P6", "P7"), values(" 产品Ａ（甲） ", null, 1, 50, null));
+        assertEquals(List.of("P6", "P1", "P2", "P7"), values("产品乙", null, 1, 50, null));
+        // 无任何已有模板的新产品仍可检索并选用全部启用工序字典。
+        assertEquals(List.of("P1", "P2", "P6", "P7"), values("未知产品", null, 1, 50, null));
         assertThrows(ServiceException.class, () -> values(" ", null, 1, 50, null));
     }
 
     @Test
-    void searchesLabelsAndValuesAndPaginatesWithValidSelectedValueFirst()
+    void searchesLabelsAndValuesIncludingUnassociatedAndPaginatesWithSelectedValueFirst() throws Exception
     {
+        try (var sql = session.getConnection().createStatement())
+        {
+            sql.execute("insert into sf_dict_data values (636,1,'ceshigongxu','636','',636,'0','0')");
+        }
         assertEquals(List.of("P2"), values("产品 A(甲)", "工序 乙", 1, 50, null));
         assertEquals(List.of("P1"), values("产品 A(甲)", "p1", 1, 50, null));
+        assertEquals(List.of("636"), values("产品 A(甲)", "ces", 1, 50, null));
+        assertEquals(List.of("636"), values("产品 A(甲)", "636", 1, 50, null));
+        assertEquals(List.of("636"), values("产品 A(甲)", null, 1, 1, "636"));
+        assertEquals(List.of("P1"), values("产品 A(甲)", null, 2, 1, "636"));
         assertEquals(List.of("P2"), values("产品 A(甲)", null, 1, 1, "P2"));
         assertEquals(List.of("P1"), values("产品 A(甲)", null, 2, 1, "P2"));
-        assertEquals(List.of(), values("产品 A(甲)", null, 3, 1, null));
-        assertEquals(List.of("P1", "P2"), values("产品 A(甲)", null, 1, 50, "P6"));
+        assertEquals(List.of(), values("产品 A(甲)", null, 6, 1, null));
+        assertEquals(List.of("P6", "P1", "P2", "P7", "636"), values("产品 A(甲)", null, 1, 50, "P6"));
         assertEquals(List.of("P1"), values("产品 A(甲)", "P1", 1, 50, "P2"));
-        assertEquals(List.of("P1", "P2"), values("产品 A(甲)", null, 0, null, null));
+        assertEquals(List.of("P1", "P2", "P6", "P7", "636"), values("产品 A(甲)", null, 0, null, null));
     }
 
     private List<Object> values(String product, String keyword, Integer page, Integer size, String selected)
@@ -120,21 +129,28 @@ class SfWitnessPointTemplateProcessOptionsTest
                     + " values (" + i + ",'多工序产品','P" + i + "','0')");
             }
         }
+        // 共 55 条关联工序 + 4 条基础启用工序 = 59 条，每页上限 50 条，第 2 页余 9 条。
         assertEquals(50, values("多工序产品", null, 1, null, null).size());
         assertEquals(50, values("多工序产品", null, 1, 1000, null).size());
-        assertEquals(5, values("多工序产品", null, 2, 50, null).size());
+        assertEquals(9, values("多工序产品", null, 2, 50, null).size());
         assertEquals(List.of("P64"), values("多工序产品", null, 1, 1, "P64"));
     }
 
     @Test
-    void exactAndPrefixMatchesPrecedeContainsMatches() throws Exception
+    void exactAndPrefixMatchesPrecedeContainsMatchesAndPreferAssociatedWithinSameRank() throws Exception
     {
         try (var sql = session.getConnection().createStatement())
         {
-            sql.execute("insert into sf_dict_data values (80,1,'甲工序','P80','',0,'0','0'), (81,1,'工序','P81','',9,'0','0')");
+            sql.execute("""
+                insert into sf_dict_data values
+                  (80,1,'甲工序','P80','',0,'0','0'),
+                  (81,1,'工序','P81','',9,'0','0'),
+                  (82,1,'工序丙','P82','',0,'0','0')
+                """);
             sql.execute("insert into sf_witness_point_template (template_id,product_type,plan_process_value,del_flag)"
                 + " values (80,'产品 A(甲)','P80','0'), (81,'产品 A(甲)','P81','0')");
         }
-        assertEquals(List.of("P81", "P1", "P2", "P80"), values("产品 A(甲)", "工序", 1, 50, null));
+        // 完全匹配 P81 > 前缀匹配(已关联 P1, P2 > 未关联 P82) > 包含匹配 P80。
+        assertEquals(List.of("P81", "P1", "P2", "P82", "P80"), values("产品 A(甲)", "工序", 1, 50, null));
     }
 }

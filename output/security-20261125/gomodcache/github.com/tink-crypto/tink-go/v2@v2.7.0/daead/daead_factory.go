@@ -1,0 +1,163 @@
+// Copyright 2019 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package daead
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
+	"github.com/tink-crypto/tink-go/v2/internal/prefixmap"
+	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
+	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/monitoring"
+	"github.com/tink-crypto/tink-go/v2/tink"
+)
+
+// New returns a DeterministicAEAD primitive from the given keyset handle.
+func New(handle *keyset.Handle) (tink.DeterministicAEAD, error) {
+	return NewWithConfig(handle, &registryconfig.RegistryConfig{})
+}
+
+// NewWithConfig creates a DeterministicAEAD primitive from the given [keyset.Handle] using
+// the provided [keyset.Config].
+func NewWithConfig(handle *keyset.Handle, config keyset.Config) (tink.DeterministicAEAD, error) {
+	if handle.Len() == 0 {
+		return nil, fmt.Errorf("daead_factory: empty or nil keyset handle")
+	}
+	primitives := prefixmap.New[daeadAndKeyID]()
+	var primary daeadAndKeyID
+	for entry := range factoryutil.EnabledUnmonitoredEntries(handle) {
+		p, isLegacyPrimitive, err := factoryutil.PrimitiveFromKey[tink.DeterministicAEAD](entry.Key(), config)
+		if err != nil {
+			return nil, err
+		}
+		outputPrefix, err := factoryutil.OutputPrefix(entry.Key())
+		if err != nil {
+			return nil, err
+		}
+		if isLegacyPrimitive {
+			p = &fullDAEADPrimitiveAdapter{primitive: p, prefix: outputPrefix}
+		}
+		a := daeadAndKeyID{primitive: p, keyID: entry.KeyID()}
+		if entry.IsPrimary() {
+			primary = a
+		}
+		primitives.Insert(string(outputPrefix), a)
+	}
+
+	encLogger, decLogger, err := createLoggers(handle)
+	if err != nil {
+		return nil, err
+	}
+	return &wrappedDAEAD{
+		primary:    primary,
+		primitives: primitives,
+		encLogger:  encLogger,
+		decLogger:  decLogger,
+	}, nil
+}
+
+type daeadAndKeyID struct {
+	primitive tink.DeterministicAEAD
+	keyID     uint32
+}
+
+func (a *daeadAndKeyID) EncryptDeterministically(plaintext, associatedData []byte) ([]byte, error) {
+	return a.primitive.EncryptDeterministically(plaintext, associatedData)
+}
+
+func (a *daeadAndKeyID) DecryptDeterministically(ciphertext, associatedData []byte) ([]byte, error) {
+	return a.primitive.DecryptDeterministically(ciphertext, associatedData)
+}
+
+// fullDAEADPrimitiveAdapter is an adapter that turns a non-full [tink.DAEAD]
+// primitive into a full [tink.DAEAD] primitive.
+type fullDAEADPrimitiveAdapter struct {
+	primitive tink.DeterministicAEAD
+	prefix    []byte
+}
+
+var _ tink.DeterministicAEAD = (*fullDAEADPrimitiveAdapter)(nil)
+
+func (a *fullDAEADPrimitiveAdapter) EncryptDeterministically(plaintext, associatedData []byte) ([]byte, error) {
+	ct, err := a.primitive.EncryptDeterministically(plaintext, associatedData)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(a.prefix, ct), nil
+}
+
+func (a *fullDAEADPrimitiveAdapter) DecryptDeterministically(ciphertext, associatedData []byte) ([]byte, error) {
+	return a.primitive.DecryptDeterministically(ciphertext[len(a.prefix):], associatedData)
+}
+
+// wrappedDAEAD is a DeterministicAEAD implementation that uses an underlying
+// primitive set for deterministic encryption and decryption.
+type wrappedDAEAD struct {
+	primary    daeadAndKeyID
+	primitives *prefixmap.PrefixMap[daeadAndKeyID]
+
+	encLogger monitoring.Logger
+	decLogger monitoring.Logger
+}
+
+var _ tink.DeterministicAEAD = (*wrappedDAEAD)(nil)
+
+func createLoggers(kh *keyset.Handle) (monitoring.Logger, monitoring.Logger, error) {
+	factory, err := factoryutil.NewLoggerFactory(kh)
+	if err != nil {
+		return nil, nil, err
+	}
+	encLogger, err := factory.CreateFor("daead", "encrypt")
+	if err != nil {
+		return nil, nil, err
+	}
+	decLogger, err := factory.CreateFor("daead", "decrypt")
+	if err != nil {
+		return nil, nil, err
+	}
+	return encLogger, decLogger, nil
+}
+
+// EncryptDeterministically deterministically encrypts plaintext with additionalData as additional authenticated data.
+// It returns the concatenation of the primary's identifier and the ciphertext.
+func (d *wrappedDAEAD) EncryptDeterministically(pt, aad []byte) ([]byte, error) {
+	ct, err := d.primary.EncryptDeterministically(pt, aad)
+	if err != nil {
+		d.encLogger.LogFailure()
+		return nil, err
+	}
+	d.encLogger.Log(d.primary.keyID, len(pt))
+	return ct, nil
+}
+
+// DecryptDeterministically deterministically decrypts ciphertext with additionalData as
+// additional authenticated data. It returns the corresponding plaintext if the
+// ciphertext is authenticated.
+func (d *wrappedDAEAD) DecryptDeterministically(ct, aad []byte) ([]byte, error) {
+	it := d.primitives.PrimitivesMatchingPrefix(ct)
+	for decrypter, ok := it.Next(); ok; decrypter, ok = it.Next() {
+		pt, err := decrypter.DecryptDeterministically(ct, aad)
+		if err != nil {
+			continue
+		}
+		d.decLogger.Log(decrypter.keyID, len(ct))
+		return pt, nil
+	}
+	// Nothing worked.
+	d.decLogger.LogFailure()
+	return nil, fmt.Errorf("daead_factory: decryption failed")
+}

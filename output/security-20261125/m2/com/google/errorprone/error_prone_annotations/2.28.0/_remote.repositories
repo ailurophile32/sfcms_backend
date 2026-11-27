@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:21:50 SGT 2026
+error_prone_annotations-2.28.0.jar>aliyun-maven=
+error_prone_annotations-2.28.0.pom>aliyun-maven=

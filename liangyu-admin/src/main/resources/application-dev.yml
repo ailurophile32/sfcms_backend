@@ -1,5 +1,17 @@
 # 数据源配置
 spring:
+    mail:
+        host: smtp.qq.com
+        port: 465
+        username: onlookxxh@foxmail.com
+        password: hueiunffamkndehd
+        protocol: smtp
+        properties:
+            mail.smtp.auth: true
+            mail.smtp.ssl.enable: true
+            mail.smtp.ssl.checkserveridentity: true
+            mail.smtp.starttls.enable: false
+            mail.smtp.starttls.required: false
     devtools:
         restart:
             # 多模块编译期间输出目录可能暂时缺类，编译完成后显式触发一次重载。
@@ -70,3 +82,7 @@ spring:
 # 开发环境登录入口返回当前前端服务；部署环境仍可用环境变量指定实际地址。
 sso:
     frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}
+
+sfjz:
+    mail:
+        from-address: onlookxxh@foxmail.com

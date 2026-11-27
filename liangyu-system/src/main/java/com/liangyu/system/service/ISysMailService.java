@@ -55,6 +55,9 @@ public interface ISysMailService
 
     MailTemplatePreview previewTemplate(SysMailTemplate template);
 
+    /** 预览邮件模板；dueSoonOnNotify 为 true 时，待办临期模板按“发出即临期流程待办”规则渲染。 */
+    MailTemplatePreview previewTemplate(SysMailTemplate template, boolean dueSoonOnNotify);
+
     MailRuntimeView getRuntime(int dispatchIntervalSeconds);
 
     /** 只连接 SMTP 并认证，不发送邮件；结果同时记为“最近连接检测”。 */

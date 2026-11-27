@@ -1,0 +1,4 @@
+MyBatis 3.5.19-sfjz.1 derives from MyBatis 3.5.19 (ee0d4f4831ffdd311b0183c202f4ad6492a3f404).
+SFJZ modified the build to include OGNL 3.4.16. Upstream notices are retained.
+Javassist 3.30.2-GA is included under its Apache License 2.0 option.
+See Javassist-License.html, MyBatis-NOTICE.txt and Apache-2.0.txt.

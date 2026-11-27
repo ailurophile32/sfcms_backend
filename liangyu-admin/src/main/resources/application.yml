@@ -141,9 +141,9 @@ integration:
   metering:
     # 填写服务根地址，不含 /api。
     base-url: ${METERING_BASE_URL:http://10.16.88.190:80}
-    api-key: ${METERING_API_KEY:}
-    connect-timeout-ms: 5000
-    read-timeout-ms: 30000
+    api-key: ${METERING_API_KEY:e6fe99cb58ca8b422e31cd401dd6c41dcca079d2bb88c02e42968435d401a4c1}
+    connect-timeout-ms: 50000
+    read-timeout-ms: 300000
 
 # 档案系统查看链接，部署环境可覆盖完整接口地址。
 archive:

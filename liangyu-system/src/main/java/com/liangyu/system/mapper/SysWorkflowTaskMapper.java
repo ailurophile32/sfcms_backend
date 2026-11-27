@@ -53,6 +53,10 @@ public interface SysWorkflowTaskMapper
     List<SysWorkflowTask> selectCcNotificationHistoryByInstanceIds(@Param("instanceIds") List<Long> instanceIds,
             @Param("recordType") Integer recordType);
 
+    /** 查询实例下指定动作编码的未删除通知记录，用于跨轮次补发防重与详情快照展示。 */
+    List<SysWorkflowTask> selectWorkflowNoticesByAction(@Param("instanceId") Long instanceId,
+            @Param("recordType") Integer recordType, @Param("actionCode") String actionCode);
+
     /**
      * 判断用户是否参与过指定业务表单的冻结流程实例。
      *

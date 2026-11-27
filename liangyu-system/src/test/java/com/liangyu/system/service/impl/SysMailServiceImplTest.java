@@ -166,12 +166,20 @@ class SysMailServiceImplTest
         assertTrue(errors.contains("未知变量：未知"));
 
         request.setSubjectTemplate("  [待办] {{业务单号}} 待您办理  ");
+        request.setThemeColor(" #CF1322 ");
         when(mapper.updateMailTemplate(any())).thenReturn(0);
         assertEquals("模板已被他人修改，请刷新后重试",
                 assertThrows(ServiceException.class, () -> service.saveTemplate(request, "admin")).getMessage());
         verify(mapper).updateMailTemplate(org.mockito.ArgumentMatchers.argThat(saved ->
-                "[待办] {{业务单号}} 待您办理".equals(saved.getSubjectTemplate()) && saved.getVersion() == 2
+                "[待办] {{业务单号}} 待您办理".equals(saved.getSubjectTemplate())
+                        && "#cf1322".equals(saved.getThemeColor())
+                        && saved.getVersion() == 2
                         && "admin".equals(saved.getUpdateBy())));
+
+        request.setThemeColor("not-a-color");
+        assertTrue(assertThrows(ServiceException.class, () -> service.saveTemplate(request, "admin"))
+                .getMessage().contains("主题色格式无效"));
+        request.setThemeColor("#1f3a68");
 
         request.setVersion(null);
         assertThrows(ServiceException.class, () -> service.saveTemplate(request, "admin"));
@@ -203,6 +211,15 @@ class SysMailServiceImplTest
         assertTrue(dueSoonPreview.bodyHtml().contains("background:#c25700;"));
         assertTrue(dueSoonPreview.bodyHtml().contains("【临期提醒】"));
         assertTrue(dueSoonPreview.bodyHtml().contains("background:#fff3db;"));
+
+        // 切换到发出即临期预览视角时，沿用待办临期草稿的自定义主题色并渲染流程待办模板。
+        SysMailTemplate savedWorkflowTodo = template(MailType.WORKFLOW_TODO, "[待办] {{业务类型}} {{业务单号}} 待您办理");
+        when(mapper.selectMailTemplateByType(MailType.WORKFLOW_TODO.getCode())).thenReturn(savedWorkflowTodo);
+        dueSoon.setThemeColor("#cf1322");
+        MailTemplatePreview dueSoonOnNotifyPreview = service.previewTemplate(dueSoon, true);
+        assertEquals("[待办·临期] 工作联系单 GZLXD-2026-0412 待您办理", dueSoonOnNotifyPreview.subject());
+        assertTrue(dueSoonOnNotifyPreview.bodyHtml().contains("background:#cf1322;"));
+        assertTrue(dueSoonOnNotifyPreview.bodyHtml().contains("【临期提醒】"));
     }
 
     @Test
@@ -211,6 +228,8 @@ class SysMailServiceImplTest
         SysMailTemplate cc = template(MailType.WORKFLOW_CC, "改过的标题");
         SysMailTemplate todo = template(MailType.WORKFLOW_TODO, "[待办] {{业务单号}}");
         SysMailTemplate overdue = template(MailType.TODO_OVERDUE, "[逾期] {{业务单号}}");
+        overdue.setThemeColor("#cf1322");
+        overdue.setDefaultThemeColor("#1f3a68");
         SysMailTemplate rcaDone = template(MailType.RCA_ANALYSIS_FILL_COMPLETED, "[通知] {{业务单号}}");
         cc.setDefaultSubject("默认标题");
         when(mapper.selectMailTemplates()).thenReturn(List.of(overdue, cc, rcaDone, todo));
@@ -221,6 +240,9 @@ class SysMailServiceImplTest
                 rows.stream().map(MailTemplateSummary::mailType).toList());
         assertTrue(rows.get(1).modified());
         assertFalse(rows.get(0).modified());
+        assertEquals("#1f3a68", rows.get(0).themeColor());
+        assertTrue(rows.get(3).modified(), "仅修改主题色也应标记为已修改");
+        assertEquals("#cf1322", rows.get(3).themeColor());
         assertEquals("通知", rows.get(2).groupLabel());
     }
 

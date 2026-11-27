@@ -65,7 +65,7 @@ public class SfWitnessPointTemplateController extends BaseController
         return success(templateService.selectWitnessPointTemplateMeta());
     }
 
-    /** 按产品类型查询有效模板关联且在当前菜单可用的工序。 */
+    /** 按产品类型远程分页查询当前菜单启用工序（产品已有模板关联工序优先）。 */
     @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:list')")
     @GetMapping("/process-options")
     public AjaxResult processOptions(@RequestParam String productType,

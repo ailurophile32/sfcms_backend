@@ -111,6 +111,13 @@
                     when base.form_key = #{internalWitnessPlanFormKey}
                          and base.record_type = #{ccNoticeRecordType} and base.action_code = 'issueNotice'
                     then (CAST('工号 ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 厂内见证计划已下达，请及时关注' AS text))
+                    when base.form_key = 1
+                         and base.record_type = #{ccNoticeRecordType} and base.action_code = 'deptHeadNotice'
+                    then (CAST('工作联系单 ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text)
+                          || case when nullif(trim(coalesce(base.remark, '')), '') is not null
+                                  then (CAST('（' AS text) || CAST(trim(base.remark) AS text) || CAST('）' AS text))
+                                  else CAST('' AS text) end
+                          || CAST(' 已发起，请及时查看' AS text))
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
                          and (upper(base.node_code) = 'ANALYSIS' or base.node_name = '组织原因分析')
@@ -255,6 +262,15 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and record_type = #{recordType} and action_code = 'cc'
         order by node_round, task_id desc NULLS LAST
+    </select>
+
+    <select id="selectWorkflowNoticesByAction" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId}
+          and record_type = #{recordType}
+          and action_code = #{actionCode}
+          and del_flag = '0'
+        order by task_id asc
     </select>
 
     <select id="existsWorkflowParticipant" resultType="boolean">
@@ -1036,6 +1052,7 @@
         set task_status = #{taskStatus}, operate_time = (date_trunc('second',clock_timestamp())::timestamp), remark = #{remark}, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and del_flag = '0'
+          and coalesce(action_code, '') != 'deptHeadNotice'
         <!-- 首节点提交保留进入时抄送；反向流转仍取消本轮通知。 -->
         <if test="preserveCc">and coalesce(action_code, '') != 'cc'</if>
     </update>

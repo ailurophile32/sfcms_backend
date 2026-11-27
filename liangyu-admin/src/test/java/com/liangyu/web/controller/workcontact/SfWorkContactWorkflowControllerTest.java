@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview;
 import com.liangyu.system.service.ISfWorkContactService;
 
 /** 验证发起选人的逗号参数绑定，以及预览不再消费事业部分派参数。 */
@@ -49,6 +50,10 @@ class SfWorkContactWorkflowControllerTest
             mvc.perform(get("/workContact/internalContact/8/submitPreview")
                     .param("involvedDeptIds", "12,34")).andExpect(status().isOk());
             verify(service).previewWorkContactSubmit(8L, "tester", 10L, true, false);
+            when(service.previewDeptHeadNotification(201L)).thenReturn(new WorkContactDeptHeadPreview());
+            mvc.perform(get("/workContact/internalContact/deptHeadPreview")
+                    .param("deptId", "201")).andExpect(status().isOk());
+            verify(service).previewDeptHeadNotification(201L);
         }
     }
 }

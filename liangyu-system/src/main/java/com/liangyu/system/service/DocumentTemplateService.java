@@ -584,9 +584,9 @@ public class DocumentTemplateService
         {
             CTTcPr properties = cell.getCTTc().isSetTcPr()
                     ? cell.getCTTc().getTcPr() : cell.getCTTc().addNewTcPr();
-            if (properties.isSetTcW() && properties.getTcW().getW() != null)
+            if (properties.isSetTcW() && properties.getTcW().getW() instanceof BigInteger cellWidth)
             {
-                width = width.add(properties.getTcW().getW());
+                width = width.add(cellWidth);
             }
             span = span.add(properties.isSetGridSpan() && properties.getGridSpan().getVal() != null
                     ? properties.getGridSpan().getVal() : BigInteger.ONE);
@@ -860,9 +860,9 @@ public class DocumentTemplateService
         try
         {
             if (cell.getCTTc().isSetTcPr() && cell.getCTTc().getTcPr().isSetTcW()
-                    && cell.getCTTc().getTcPr().getTcW().getW() != null)
+                    && cell.getCTTc().getTcPr().getTcW().getW() instanceof BigInteger cellWidth)
             {
-                double configuredWidth = cell.getCTTc().getTcPr().getTcW().getW().doubleValue() / 20D;
+                double configuredWidth = cellWidth.doubleValue() / 20D;
                 if (configuredWidth > 36D)
                 {
                     return Math.min(MAX_IMAGE_WIDTH_POINTS, configuredWidth - 8D);
@@ -986,9 +986,9 @@ public class DocumentTemplateService
     private int cellWidthTwips(XWPFTableCell cell)
     {
         if (cell != null && cell.getCTTc().isSetTcPr() && cell.getCTTc().getTcPr().isSetTcW()
-                && cell.getCTTc().getTcPr().getTcW().getW() != null)
+                && cell.getCTTc().getTcPr().getTcW().getW() instanceof BigInteger cellWidth)
         {
-            return cell.getCTTc().getTcPr().getTcW().getW().intValue();
+            return cellWidth.intValue();
         }
         return 9000;
     }

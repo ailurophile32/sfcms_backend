@@ -17,7 +17,7 @@ public interface ISfDictDataService
 
     /** 查询菜单授权范围内的远程业务字典选项。 */
     List<SfDictData> selectRemoteDictOptions(Long menuId, String dictType, String keyword,
-            int pageNum, int pageSize, Long selectedValue);
+            int pageNum, int pageSize, String selectedValue);
 
     List<SfDictData> selectDictDataByDictType(String dictType);
 

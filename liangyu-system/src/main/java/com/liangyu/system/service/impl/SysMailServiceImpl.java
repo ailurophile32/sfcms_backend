@@ -103,6 +103,7 @@ public class SysMailServiceImpl implements ISysMailService
         options.put("cardFields", MailCardField.options());
         options.put("variables", Arrays.stream(MailTemplateVariable.values()).map(MailTemplateVariable::getLabel).toList());
         options.put("businessNames", businessNames());
+        options.put("themeColorPresets", MailTemplateRenderer.themeColorPresets());
         return options;
     }
 
@@ -228,7 +229,8 @@ public class SysMailServiceImpl implements ISysMailService
                     {
                         rows.add(new MailTemplateSummary(type.getCode(), type.getLabel(), type.getGroup().name(),
                                 type.getGroup().getLabel(), type.getTrigger(), template.getSubjectTemplate(),
-                                isModified(template), template.getVersion(), template.getUpdateBy(),
+                                MailTemplateRenderer.resolveThemeColor(template.getThemeColor(), type),
+                                isModified(template, type), template.getVersion(), template.getUpdateBy(),
                                 template.getUpdateTime()));
                     }
                 });
@@ -244,8 +246,10 @@ public class SysMailServiceImpl implements ISysMailService
         {
             throw new ServiceException("“" + type.getLabel() + "”模板不存在，请先执行邮件通知数据库升级脚本");
         }
+        template.setThemeColor(MailTemplateRenderer.resolveThemeColor(template.getThemeColor(), type));
+        template.setDefaultThemeColor(MailTemplateRenderer.resolveThemeColor(template.getDefaultThemeColor(), type));
         return new MailTemplateView(template, type.getLabel(), type.getGroup().getLabel(), type.getTrigger(),
-                type.isWorkflowSource(), isModified(template));
+                type.isWorkflowSource(), isModified(template, type), type.isWarningLayout());
     }
 
     @Override
@@ -262,7 +266,7 @@ public class SysMailServiceImpl implements ISysMailService
         }
         SysMailTemplate template = trimmedTemplate(request, type);
         List<String> errors = MailTemplateRenderer.validate(type, template.getSubjectTemplate(),
-                template.getBodyTemplate(), template.getCardFields(), template.getCtaText());
+                template.getBodyTemplate(), template.getCardFields(), template.getCtaText(), template.getThemeColor());
         if (!errors.isEmpty())
         {
             throw new ServiceException(String.join("；", errors));
@@ -294,6 +298,12 @@ public class SysMailServiceImpl implements ISysMailService
     @Override
     public MailTemplatePreview previewTemplate(SysMailTemplate request)
     {
+        return previewTemplate(request, false);
+    }
+
+    @Override
+    public MailTemplatePreview previewTemplate(SysMailTemplate request, boolean dueSoonOnNotify)
+    {
         if (request == null)
         {
             throw new ServiceException("模板内容不能为空");
@@ -301,11 +311,23 @@ public class SysMailServiceImpl implements ISysMailService
         MailType type = requireMailType(request.getMailType());
         SysMailTemplate template = trimmedTemplate(request, type);
         List<String> errors = MailTemplateRenderer.validate(type, template.getSubjectTemplate(),
-                template.getBodyTemplate(), template.getCardFields(), template.getCtaText());
+                template.getBodyTemplate(), template.getCardFields(), template.getCtaText(), template.getThemeColor());
+        String link = properties.entryLink("0".repeat(32));
+        // 待办临期模板支持切换到“发出即临期流程待办”视角，复用当前草稿主题色与真实流程待办模板预览。
+        if (type == MailType.TODO_DUE_SOON && dueSoonOnNotify)
+        {
+            SysMailTemplate workflowTodo = mailMapper.selectMailTemplateByType(MailType.WORKFLOW_TODO.getCode());
+            SysMailTemplate effectiveTodo = workflowTodo != null ? workflowTodo : fallbackWorkflowTodoTemplate();
+            MailTemplateRenderer.RenderedMail mail = MailTemplateRenderer.render(effectiveTodo,
+                    MailTemplateRenderer.sampleValues(), link, MailTemplateRenderer.MailVisualTone.WARNING,
+                    template.getThemeColor());
+            return new MailTemplatePreview(MailTemplateRenderer.markDueSoonSubject(mail.subject()), mail.bodyHtml(),
+                    errors);
+        }
         // 与真实邮件使用同一链接和视觉主题规则：未配置站点地址时，预览同样显示“请登录上发监造 CMS 查看”。
         MailTemplateRenderer.RenderedMail mail = MailTemplateRenderer.render(template,
-                MailTemplateRenderer.sampleValues(), properties.entryLink("0".repeat(32)),
-                MailTemplateRenderer.toneOf(type, false));
+                MailTemplateRenderer.sampleValues(), link, MailTemplateRenderer.toneOf(type, false),
+                template.getThemeColor());
         return new MailTemplatePreview(mail.subject(), mail.bodyHtml(), errors);
     }
 
@@ -465,15 +487,39 @@ public class SysMailServiceImpl implements ISysMailService
         template.setBodyTemplate(trimToNull(request.getBodyTemplate()));
         template.setCardFields(trimToNull(request.getCardFields()));
         template.setCtaText(trimToNull(request.getCtaText()));
+        if (request.getThemeColor() == null)
+        {
+            template.setThemeColor(type.defaultThemeColor());
+        }
+        else
+        {
+            String raw = request.getThemeColor().trim();
+            String normalized = MailTemplateRenderer.normalizeThemeColor(raw);
+            // 合法色值统一转小写；非法输入（含空串）保留给 validate 拦截提示。
+            template.setThemeColor(normalized != null ? normalized : raw);
+        }
         return template;
     }
 
-    private static boolean isModified(SysMailTemplate template)
+    private static SysMailTemplate fallbackWorkflowTodoTemplate()
+    {
+        SysMailTemplate fallback = new SysMailTemplate();
+        fallback.setMailType(MailType.WORKFLOW_TODO.getCode());
+        fallback.setSubjectTemplate("[待办] {{业务类型}} {{业务单号}} 待您办理 · {{当前节点}}");
+        fallback.setBodyTemplate("{{收件人}}，您好：\n{{业务类型}} {{业务单号}} 已流转到“{{当前节点}}”，需要您办理。");
+        fallback.setCardFields("[0,1,2,3,4]");
+        fallback.setCtaText("前往 CMS 办理");
+        return fallback;
+    }
+
+    private static boolean isModified(SysMailTemplate template, MailType type)
     {
         return !Objects.equals(template.getSubjectTemplate(), template.getDefaultSubject())
                 || !Objects.equals(template.getBodyTemplate(), template.getDefaultBody())
                 || !Objects.equals(template.getCardFields(), template.getDefaultCardFields())
-                || !Objects.equals(template.getCtaText(), template.getDefaultCta());
+                || !Objects.equals(template.getCtaText(), template.getDefaultCta())
+                || !Objects.equals(MailTemplateRenderer.resolveThemeColor(template.getThemeColor(), type),
+                        MailTemplateRenderer.resolveThemeColor(template.getDefaultThemeColor(), type));
     }
 
     private static String reason(String action, String operatorName)

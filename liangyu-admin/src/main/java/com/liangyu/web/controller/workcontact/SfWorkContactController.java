@@ -68,6 +68,17 @@ public class SfWorkContactController extends BaseController
     }
 
     /**
+     * 按所选涉及事业部预览将通知的本部门部长人员（区分已激活与未激活），仅用于页面小字提示。
+     */
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:list,workContact:internalContact:query,workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @GetMapping("/deptHeadPreview")
+    public AjaxResult deptHeadPreview(@RequestParam(required = false) Long deptId)
+    {
+        return success(workContactService.previewDeptHeadNotification(deptId));
+    }
+
+    /**
      * 分页查询工作联系单草稿台账。
      * 输入：普通搜索条件和分页参数。
      * 输出：仅包含未删除草稿的分页列表。

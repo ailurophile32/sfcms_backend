@@ -586,7 +586,8 @@ class SfDictDataServiceImplTest
             assertTrue(xml.contains("r.menu_id = #{menuId}"));
             assertTrue(xml.contains("d.dict_label like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))"));
             assertTrue(xml.contains("d.dict_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))"));
-            assertTrue(xml.contains("d.dict_code = #{selectedValue}"));
+            assertTrue(xml.contains("d.dict_code = #{selectedCode}"));
+            assertTrue(xml.contains("d.dict_value = #{selectedValue}"));
             assertTrue(xml.contains("LIMIT #{pageSize} OFFSET #{offset}"));
         }
     }
@@ -595,12 +596,24 @@ class SfDictDataServiceImplTest
     void remoteOptionsNormalizeKeywordAndClampPaging()
     {
         List<SfDictData> rows = List.of(dictData());
-        when(mapper.selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 50))
+        when(mapper.selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, "8", 0, 50))
             .thenReturn(rows);
 
         assertEquals(rows,
-            service.selectRemoteDictOptions(156L, "plan_process", "  焊接  ", 0, 100, 8L));
-        verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 50);
+            service.selectRemoteDictOptions(156L, "plan_process", "  焊接  ", 0, 100, " 8 "));
+        verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, "8", 0, 50);
+    }
+
+    @Test
+    void remoteOptionsSupportStringDictValueWithoutNumericCodeCast()
+    {
+        List<SfDictData> rows = List.of(dictData());
+        when(mapper.selectRemoteDictOptions(157L, "witness_point", null, null, "WP_01", 0, 50))
+            .thenReturn(rows);
+
+        assertEquals(rows,
+            service.selectRemoteDictOptions(157L, "witness_point", "   ", 1, 50, " WP_01 "));
+        verify(mapper).selectRemoteDictOptions(157L, "witness_point", null, null, "WP_01", 0, 50);
     }
 
     /** 普通非导入专用字典也拒绝停用重名与首尾空格伪装的重复值。 */

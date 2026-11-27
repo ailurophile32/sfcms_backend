@@ -1,0 +1,8 @@
+*.html
+*.test
+*.out
+*.pprof
+
+*/testdata/*
+
+benchmarks/dist/*

@@ -29,6 +29,8 @@ class MailSourceClassifierTest
         assertEquals(MailType.ATTACHMENT_COOPERATION,
                 classify(2, "attachmentUpload", "", BusinessFormKey.QUALITY_RELEASE.code(), false));
         assertEquals(MailType.ISSUE_NOTICE, classify(2, "issueNotice", "", BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), false));
+        assertEquals(MailType.WORK_CONTACT_DEPT_HEAD_NOTICE,
+                classify(2, "deptHeadNotice", "关于【J-001】的工作联系单", BusinessFormKey.WORK_CONTACT.code(), false));
         assertEquals(MailType.WORKFLOW_CC, classify(2, "cc", "cc:node_entered", 1, false));
         assertEquals(MailType.WORKFLOW_CC, classify(2, "cc", "cc:node_completed", 1, false));
         assertEquals(MailType.WORKFLOW_FINISHED, classify(2, "cc", "cc:flow_finished", 1, false));

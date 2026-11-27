@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Wed Nov 25 16:19:06 SGT 2026
+junit-4.13.2.jar>aliyun-maven=
+junit-4.13.2.pom>aliyun-maven=
