@@ -223,7 +223,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         return meta;
     }
 
-    /** 复用协议候选的产品类型归一化口径，保留字典顺序且仅返回有效关联工序。 */
+    /** 查询当前菜单全部启用工序，按已选值、搜索匹配度、当前产品已关联优先及字典原序分页返回。 */
     @Override
     public List<Map<String, Object>> selectProductProcessOptions(String productType, String keyword, Integer pageNum,
             Integer pageSize, String selectedValue)
@@ -233,37 +233,37 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException("产品类型不能为空");
         }
-        Set<String> processValues = templateMapper.selectActiveTemplateProductTypes().stream()
+        Set<String> associatedProcessValues = templateMapper.selectActiveTemplateProductTypes().stream()
             .filter(stored -> productKey.equals(OptionSearchUtils.normalizeKeyword(stored)))
             .distinct()
             .flatMap(stored -> templateMapper.selectTemplatesByProductType(stored).stream())
             .map(SfWitnessPointTemplate::getPlanProcessValue)
             .filter(StringUtils::isNotBlank)
             .collect(Collectors.toSet());
-        if (processValues.isEmpty())
-        {
-            return List.of();
-        }
         String search = OptionSearchUtils.normalizeKeyword(keyword).toLowerCase(Locale.ROOT);
         Set<String> seen = new HashSet<>();
         int size = OptionSearchUtils.normalizePageSize(pageSize == null ? 50 : pageSize);
         return templateMapper.selectWitnessPointTemplateMetaOptions(WITNESS_TEMPLATE_MENU_ID, List.of(PLAN_PROCESS_DICT))
             .stream()
-            .filter(option -> processValues.contains(Objects.toString(option.get("dictValue"), "")))
             .filter(option -> seen.add(Objects.toString(option.get("dictValue"), "")))
             .map(option -> Map.<String, Object>of("label", Objects.toString(option.get("dictLabel"), ""),
                 "value", Objects.toString(option.get("dictValue"), "")))
             .filter(option -> processSearchRank(option, search) < 3)
             .sorted(Comparator.<Map<String, Object>>comparingInt(option -> option.get("value").equals(selectedValue) ? 0 : 1)
-                .thenComparingInt(option -> processSearchRank(option, search)))
+                .thenComparingInt(option -> processSearchRank(option, search))
+                .thenComparingInt(option -> associatedProcessValues.contains(option.get("value")) ? 0 : 1))
             .skip(OptionSearchUtils.pageOffset(pageNum, size))
             .limit(size)
             .toList();
     }
 
-    /** 已选项之外依次显示完全、前缀和包含匹配，同级保持字典配置顺序。 */
+    /** 空搜索不过滤；有搜索词时依次按名称或编码完全、前缀、包含匹配排序，同级再按产品关联与字典顺序。 */
     private int processSearchRank(Map<String, Object> option, String search)
     {
+        if (search.isEmpty())
+        {
+            return 0;
+        }
         int rank = 3;
         for (String key : List.of("label", "value"))
         {
