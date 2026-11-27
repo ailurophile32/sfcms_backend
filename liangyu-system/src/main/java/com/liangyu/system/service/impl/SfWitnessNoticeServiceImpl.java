@@ -3240,9 +3240,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setPlanBasis(source.getPlanBasis());
         notice.setComponentName(source.getComponentName());
         notice.setSupplierName(source.getSupplierName());
-        // 供方通知不再带入工序；见证点仍只继承有效字典编码，原文留在来源计划。
-        notice.setWitnessPoint(dictLabelMap(WITNESS_POINT_DICT).containsKey(source.getWitnessPoint())
-                ? source.getWitnessPoint() : null);
+        // 供方不带入工序；质量计划原文仅在唯一同名选项存在时转为有效编码。
+        notice.setWitnessPoint(supplierWitnessPointCode(source.getWitnessPoint()));
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
         notice.setWitnessDate(source.getPlannedWitnessDate());
         notice.setNoticeDays(source.getNoticeDays());
@@ -4532,6 +4531,18 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             options.add(option);
         }
         return options;
+    }
+
+    private String supplierWitnessPointCode(String sourceValue)
+    {
+        String value = trim(sourceValue);
+        if (value.isEmpty()) return null;
+        Map<String, String> labels = dictLabelMap(WITNESS_POINT_DICT);
+        if (labels.containsKey(value)) return value;
+        List<String> matches = labels.entrySet().stream()
+                .filter(entry -> value.equals(entry.getValue()) && StringUtils.isNotBlank(entry.getKey()))
+                .map(Map.Entry::getKey).toList();
+        return matches.size() == 1 ? matches.get(0) : null;
     }
 
     private Map<String, String> dictLabelMap(String dictType)

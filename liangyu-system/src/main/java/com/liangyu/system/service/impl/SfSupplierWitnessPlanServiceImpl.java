@@ -866,7 +866,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setActiveKey(activeKey(plan));
     }
 
-    /** 计划保存和通知草稿共用来源快照校验；原文在通知中留空补选，不视作字典编码。 */
+    /** 计划保存和通知草稿共用来源快照校验；原文允许保留，不视作字典编码。 */
     private void validateSupplierDictionaries(SfSupplierWitnessPlan plan)
     {
         Map<String, String> witnessPoints = dictLabelMap(WITNESS_POINT_DICT);
