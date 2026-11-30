@@ -65,12 +65,6 @@
             </dependency>
 
             <dependency>
-                <groupId>org.mybatis</groupId>
-                <artifactId>mybatis</artifactId>
-                <version>3.5.19-sfjz.1</version>
-            </dependency>
-
-            <dependency>
                 <groupId>org.mybatis.spring.boot</groupId>
                 <artifactId>mybatis-spring-boot-starter</artifactId>
                 <version>${mybatis-spring-boot.version}</version>
@@ -209,13 +203,6 @@
     </build>
 
     <repositories>
-        <!-- 随源码提供修订构件，保证构建机和送检包使用同一份 MyBatis。 -->
-        <repository>
-            <id>sfjz-reviewed-components</id>
-            <url>file:///${maven.multiModuleProjectDirectory}/.mvn/vendor-repository</url>
-            <releases><checksumPolicy>fail</checksumPolicy></releases>
-            <snapshots><enabled>false</enabled></snapshots>
-        </repository>
         <repository>
             <id>public</id>
             <name>aliyun nexus</name>

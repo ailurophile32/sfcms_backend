@@ -304,3 +304,9 @@ Service 级权限测试应使用触达路径对应的测试类。
 - 现有见证通知定义转换脚本及保护规则见 `sql/sfjz_witness_notice_merge_config_README_20261126.md`。脚本保留原第3节点编码，仅在原第3/4节点办理策略、部门/角色范围与节点模式一致时合并，同范围内原办理人员取并集，设置待发布指纹；正式发布仍由系统生成签名与快照。
 
 - `GET /system/user/options` 不传 `businessScope` 时保留用户管理列表权限、数据范围和原响应；业务选人须显式传 `witnessNotice`（厂内通知新增/编辑或实际流程办理身份）或 `workArea`（工区新增/编辑身份），未知范围拒绝。业务分支不套用账号管理的数据范围，只查询全目录正常启用账号，返回用户ID、账号、姓名、部门ID/名称、角色名称及启用状态，不返回联系方式、登录记录或管理备注；不因此授予用户管理列表、编辑或重置权限。新规则节点3预览通过 `userOptionsScope=witnessNotice` 指示公共追加选人使用业务范围，通知正文和工区选人也显式传入对应范围。
+
+## 核电质量计划明细导入流程图
+
+厂内及供方详情页 `POST /planManagement/{nuclearQualityPlan|supplierNuclearQualityPlan}/import/{cgn|cnnc}` 在原有明细校验后提取 DOC/DOCX 正文尾部最后一张流程图片。识别制造/工艺/工序流程图及英文标题，兼容表格中的标题；无标题时仅检查最后一张明细表之后的图片。排除封面、页眉页脚及未引用媒体，按正文锚点顺序选最后一张，不合并、不因最后一张损坏而改取前图。Visio/OLE只读静态预览，EMF/WMF使用现有POI等比转PNG，不执行对象或调用Office。图片限制为10MB及4000万像素，文件安全拒绝仍阻止整次导入。
+
+响应新增可选 `processFlowImage: {fileName, contentType, base64}`（contentType为image/png或image/jpeg）及 `processFlowWarning`。它们仅为导入临时结果，不落库；前端复用附件上传接口得到引用后写入 `form_json.ddpProcessFlowImage`，随暂存/保存/提交生效。成功自动替换，无图保留原图；提取或图片上传失败保留原图、继续明细并提示手工补图。原文件上传失败不回填，切换单据后忽略旧响应。供方列表批量建单预览/确认及既有通用 `/importRows` 契约不变，不补写历史数据。

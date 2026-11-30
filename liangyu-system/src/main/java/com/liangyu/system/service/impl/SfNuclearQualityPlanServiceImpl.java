@@ -1565,28 +1565,28 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject importCgnProcessRows(MultipartFile file)
     {
         validateCgnImportFile(file);
-        if (SupplierBusinessScope.supplier()) return importSupplierWord(file, false);
+        if (SupplierBusinessScope.supplier()) return com.liangyu.system.utils.NuclearQualityPlanFlowImport.enrich(importSupplierWord(file, false), file);
         JSONObject result = readCgnImport(file);
         if (result.getJSONArray("processRows").isEmpty())
         {
             throw new ServiceException("导入失败：未识别到广核质量计划明细");
         }
         validateCgnProcessRows(result.getJSONArray("processRows"), true);
-        return result;
+        return com.liangyu.system.utils.NuclearQualityPlanFlowImport.enrich(result, file);
     }
 
     @Override
     public JSONObject importCnncProcessRows(MultipartFile file)
     {
         validateCnncImportFile(file);
-        if (SupplierBusinessScope.supplier()) return importSupplierWord(file, true);
+        if (SupplierBusinessScope.supplier()) return com.liangyu.system.utils.NuclearQualityPlanFlowImport.enrich(importSupplierWord(file, true), file);
         JSONObject result = readCnncImport(file);
         if (result.getJSONArray("qualityRows").isEmpty())
         {
             throw new ServiceException("导入失败：未识别到中核质量计划明细");
         }
         validateCnncQualityRows(result.getJSONArray("qualityRows"), true);
-        return result;
+        return com.liangyu.system.utils.NuclearQualityPlanFlowImport.enrich(result, file);
     }
 
     /** 列表导入依据正文表头识别模板，不依赖文件名。 */
