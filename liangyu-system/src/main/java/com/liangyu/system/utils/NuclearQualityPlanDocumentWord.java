@@ -85,7 +85,11 @@ public final class NuclearQualityPlanDocumentWord
                     fillCnncExplanation(document, form.getJSONObject(NuclearQualityPlanDdp.CONTENT));
                     fillCnnc(document, data, rows(form, "qualityRows"), manual);
                 }
-                else fillCgn(document, data, rows(form, "processRows"), manual);
+                else
+                {
+                    fillCgn(document, data, rows(form, "processRows"), manual);
+                    alignCgnPageNumbers(document);
+                }
                 replaceProcessFlow(document, cnnc, NuclearQualityPlanFlowImage.read(form));
                 document.enforceUpdateFields();
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -98,6 +102,48 @@ public final class NuclearQualityPlanDocumentWord
         {
             ServiceException wrapped = new ServiceException("完整质量计划Word生成失败，请核对模板结构");
             wrapped.initCause(error); throw wrapped;
+        }
+    }
+
+    /** 旧原件的首页通过制表符定位；仅在导出副本中改为与普通页相同的明确右对齐。 */
+    private static void alignCgnPageNumbers(XWPFDocument document)
+    {
+        String namespace="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        for (XWPFFooter footer : document.getFooterList())
+        {
+            var paragraphs=((org.w3c.dom.Element)footer._getHdrFtr().getDomNode()).getElementsByTagNameNS(namespace,"p");
+            for (int i=0;i<paragraphs.getLength();i++)
+            {
+                var paragraph=(org.w3c.dom.Element)paragraphs.item(i);
+                boolean pageNumber=false;
+                var fields=paragraph.getElementsByTagNameNS(namespace,"instrText");
+                for (int j=0;j<fields.getLength();j++)
+                    pageNumber|=fields.item(j).getFirstChild()!=null
+                            && fields.item(j).getFirstChild().getNodeValue().strip().matches("(?is)^PAGE\\b.*");
+                var simple=paragraph.getElementsByTagNameNS(namespace,"fldSimple");
+                for (int j=0;j<simple.getLength();j++)
+                    pageNumber|=((org.w3c.dom.Element)simple.item(j)).getAttributeNS(namespace,"instr").strip().matches("(?is)^PAGE\\b.*");
+                if (!pageNumber) continue;
+                var properties=paragraph.getElementsByTagNameNS(namespace,"pPr").item(0);
+                if (properties==null)
+                {
+                    properties=paragraph.getOwnerDocument().createElementNS(namespace,"w:pPr");
+                    paragraph.insertBefore(properties,paragraph.getFirstChild());
+                }
+                var align=((org.w3c.dom.Element)properties).getElementsByTagNameNS(namespace,"jc").item(0);
+                if (align==null)
+                {
+                    align=paragraph.getOwnerDocument().createElementNS(namespace,"w:jc");
+                    properties.insertBefore(align,((org.w3c.dom.Element)properties).getElementsByTagNameNS(namespace,"rPr").item(0));
+                }
+                ((org.w3c.dom.Element)align).setAttributeNS(namespace,"w:val","right");
+                var tabs=paragraph.getElementsByTagNameNS(namespace,"tab");
+                for (int j=tabs.getLength()-1;j>=0;j--)
+                {
+                    var tab=tabs.item(j);
+                    if (tab.getParentNode().getLocalName().equals("r")) tab.getParentNode().removeChild(tab);
+                }
+            }
         }
     }
 

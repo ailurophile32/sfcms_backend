@@ -182,19 +182,24 @@ public final class NuclearQualityPlanDocumentPdf
             top=number(margins,"top",MARGIN*20)/20; bottom=number(margins,"bottom",BOTTOM*20)/20;
             XWPFHeader header=format==null ? null : format.header;
             XWPFFooter footer=format==null ? null : format.footer;
+            XWPFFooter firstFooter=format==null ? null : format.firstFooter;
             if (properties!=null) for (Node node=properties.getFirstChild();node!=null;node=node.getNextSibling())
             {
                 if (!(node instanceof Element element)) continue;
                 if (!is(element,"headerReference") && !is(element,"footerReference")) continue;
-                if (element.hasAttributeNS(W,"type") && !element.getAttributeNS(W,"type").equals("default")) continue;
+                String type=element.getAttributeNS(W,"type");
                 var part=source.getRelationById(element.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id"));
+                if (type.equals("first") && part instanceof XWPFFooter value) firstFooter=value;
+                if (!type.isEmpty() && !type.equals("default")) continue;
                 if (part instanceof XWPFHeader value) header=value;
                 if (part instanceof XWPFFooter value) footer=value;
             }
             Element numbering=child(properties,"pgNumType");
+            Element titlePage=child(properties,"titlePg");
             format=new PageFormat(boundary,size,left,right,top,bottom,number(margins,"header",400)/20,number(margins,"footer",400)/20,
                     header,footer,(int)number(numbering,"start",-1),numbering==null ? "decimal" : numbering.getAttributeNS(W,"fmt"),
-                    pageSize!=null || margins!=null,number(child(properties,"docGrid"),"linePitch",0)/20);
+                    pageSize!=null || margins!=null,number(child(properties,"docGrid"),"linePitch",0)/20,firstFooter,
+                    titlePage!=null && !List.of("0","false","off").contains(titlePage.getAttributeNS(W,"val")));
             sectionIndex=boundary;
         }
 
@@ -912,48 +917,84 @@ public final class NuclearQualityPlanDocumentPdf
         private FooterLayout footerLayout(XWPFFooter footer) throws Exception
         {
             if (footerLayouts.containsKey(footer)) return footerLayouts.get(footer);
-            float size=9,trailing=0; boolean found=false;
+            TextStyle style=new TextStyle(9,serif,false);
+            String alignment="center"; float indentLeft=0,indentRight=0,trailing=0; boolean found=false;
             try (var input=footer.getPackagePart().getInputStream())
             {
                 Element root=(Element)org.openxmlformats.schemas.wordprocessingml.x2006.main.FtrDocument.Factory.parse(input).getFtr().getDomNode();
                 var paragraphs=root.getElementsByTagNameNS(W,"p");
                 for (int i=0;i<paragraphs.getLength();i++)
                 {
-                    Element paragraph=(Element)paragraphs.item(i), properties=child(paragraph,"pPr");
-                    List<Element> layers=new ArrayList<>(); Element direct=child(properties,"rPr");
-                    if (direct!=null) layers.add(direct);
-                    Element style=child(properties,"pStyle"); appendStyle(layers,style==null ? normalStyle : style.getAttributeNS(W,"val"),"rPr");
-                    float point=Float.parseFloat(attribute(layers,"sz","val","18"))/2;
+                    Element paragraph=(Element)paragraphs.item(i);
                     var instructions=paragraph.getElementsByTagNameNS(W,"instrText"); boolean field=false;
                     for (int j=0;j<instructions.getLength();j++) field|=nodeText(instructions.item(j)).strip().matches("(?is)^PAGE\\b.*");
                     var simple=paragraph.getElementsByTagNameNS(W,"fldSimple");
                     for (int j=0;j<simple.getLength();j++) field|=((Element)simple.item(j)).getAttributeNS(W,"instr").strip().matches("(?is)^PAGE\\b.*");
-                    if (field) { size=point; trailing=0; found=true; }
-                    else if (found) trailing+=point*1.3f;
+                    if (field)
+                    {
+                        style=footerStyle(paragraph);
+                        List<Element> properties=paragraphProperties(paragraph,"pPr");
+                        alignment=attribute(properties,"jc","val","left");
+                        indentLeft=Float.parseFloat(attribute(properties,"ind","left",attribute(properties,"ind","start","0")))/20;
+                        indentRight=Float.parseFloat(attribute(properties,"ind","right",attribute(properties,"ind","end","0")))/20;
+                        trailing=paragraphSpacing(properties,"after",style.size); found=true;
+                    }
+                    else if (found) trailing+=blankHeight(paragraph);
                 }
             }
-            FooterLayout result=new FooterLayout(size,trailing); footerLayouts.put(footer,result); return result;
+            FooterLayout result=new FooterLayout(style,alignment,indentLeft,indentRight,trailing); footerLayouts.put(footer,result); return result;
+        }
+
+        /** 页码是西文，优先取 ascii 字体，避免继承的宋体覆盖模板显式指定的 Arial。 */
+        private TextStyle footerStyle(Element paragraph)
+        {
+            List<Element> layers=new ArrayList<>();
+            var runs=paragraph.getElementsByTagNameNS(W,"r");
+            for (int i=0;i<runs.getLength();i++)
+            {
+                Element run=(Element)runs.item(i);
+                if (child(run,"t")==null || nodeText(child(run,"t")).isBlank()) continue;
+                Element direct=child(run,"rPr"); if (direct!=null) layers.add(direct);
+                Element character=child(direct,"rStyle");
+                if (character!=null) appendStyle(layers,character.getAttributeNS(W,"val"),"rPr");
+                break;
+            }
+            layers.addAll(paragraphProperties(paragraph,"rPr"));
+            float point=Float.parseFloat(attribute(layers,"sz","val","18"))/2;
+            String family=attribute(layers,"rFonts","ascii","Times New Roman");
+            PDType0Font face=family.matches("(?i).*(?:Arial|Sans|Calibri|等线|黑|Hei|雅黑).*?") ? font : serif;
+            Element bold=property(layers,"b");
+            return new TextStyle(point,face,bold!=null && !List.of("0","false","off").contains(bold.getAttributeNS(W,"val")));
         }
 
         private void addPageNumbers() throws Exception
         {
             Map<PDPage,Integer> numbers=logicalPages();
+            var sections=new java.util.HashSet<Integer>();
             for (int i=0;i<pdf.getNumberOfPages();i++)
             {
                 PDPage current=pdf.getPage(i);
                 PageFormat properties=pageFormats.get(current);
-                if (properties!=null && properties.template && properties.footer==null) continue;
+                boolean first=properties!=null && sections.add(properties.id);
+                XWPFFooter selected=properties==null ? null : first && properties.titlePage ? properties.firstFooter : properties.footer;
+                if (properties!=null && properties.template && selected==null) continue;
                 try (var footer=new PDPageContentStream(pdf,current,PDPageContentStream.AppendMode.APPEND,true,true))
                 {
                     stream=footer;
                     String number=properties!=null && properties.template
                             ? properties.numbering.equals("numberInDash") ? "- "+numbers.get(current)+" -" : "Page "+numbers.get(current)+" of "+pdf.getNumberOfPages()
                             : "第 "+(i+1)+" / "+pdf.getNumberOfPages()+" 页";
-                    PDType0Font face=properties!=null && properties.template ? serif : font;
-                    FooterLayout layout=properties!=null && properties.footer!=null ? footerLayout(properties.footer) : new FooterLayout(9,0);
+                    FooterLayout layout=selected!=null ? footerLayout(selected) : new FooterLayout(new TextStyle(9,font,false),"center",0,0,0);
+                    TextStyle style=layout.style;
+                    PDType0Font actual=style.face==serif ? latin : style.face;
                     float baseline=properties!=null && properties.template
-                            ? properties.footerDistance+layout.trailing-latin.getFontDescriptor().getDescent()*layout.size/1000 : 18;
-                    text(number,(current.getMediaBox().getWidth()-textWidth(number,layout.size,face))/2,baseline,layout.size,face,false);
+                            ? properties.footerDistance+layout.trailing-actual.getFontDescriptor().getDescent()*style.size/1000 : 18;
+                    float width=textWidth(number,style.size,style.face), pageWidth=current.getMediaBox().getWidth();
+                    float start=properties==null ? 0 : properties.left+layout.left;
+                    float end=pageWidth-(properties==null ? 0 : properties.right+layout.right);
+                    float x=layout.alignment.equals("right") ? end-width : layout.alignment.equals("center") ? (start+end-width)/2 : start;
+                    stream.setNonStrokingColor(Color.BLACK);
+                    text(number,x,baseline,style.size,style.face,style.bold);
                 }
                 finally { stream=null; }
             }
@@ -969,12 +1010,12 @@ public final class NuclearQualityPlanDocumentPdf
     }
     /** 从直接格式和样式继承链解析的字号、字体类别与字重。 */
     private record TextStyle(float size, PDType0Font face, boolean bold) { }
-    /** 页码文字大小与页脚尾部空段落的占高。 */
-    private record FooterLayout(float size, float trailing) { }
+    /** 页码西文字体、段落对齐/缩进及其下方段落的占高。 */
+    private record FooterLayout(TextStyle style, String alignment, float left, float right, float trailing) { }
     /** 一节 Word 正文的纸张、页边距、页眉页脚及页码重启设置。 */
     private record PageFormat(int id, PDRectangle size, float left, float right, float top, float bottom,
             float headerDistance, float footerDistance, XWPFHeader header, XWPFFooter footer,
-            int start, String numbering, boolean template, float grid) { }
+            int start, String numbering, boolean template, float grid, XWPFFooter firstFooter, boolean titlePage) { }
     /** 表格单元格的实际边距、边框、对齐及纵向合并起点。 */
     private static final class Cell
     {
