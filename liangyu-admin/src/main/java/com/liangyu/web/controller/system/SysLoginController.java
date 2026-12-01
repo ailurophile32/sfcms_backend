@@ -36,6 +36,7 @@ import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysPageStylePreferenceService;
+import com.liangyu.system.service.ISysUserMenuSortService;
 import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 
@@ -80,6 +81,9 @@ public class SysLoginController
 
     @Autowired
     private ISysPageStylePreferenceService pageStylePreferenceService;
+
+    @Autowired(required = false)
+    private ISysUserMenuSortService userMenuSortService;
 
     @Value("${sso.frontend-login-path:/user/login}")
     private String frontendLoginPath;
@@ -296,6 +300,10 @@ public class SysLoginController
         Long userId = SecurityUtils.getUserId();
         List<SysMenu> menus = menuService.selectMenuTreeByUserId(userId);
         menus = workflowDynamicPermissionService.mergeDynamicMenus(menus, userId);
+        if (userMenuSortService != null)
+        {
+            menus = userMenuSortService.applyUserMenuSort(menus, userId);
+        }
         List<RouterVo> routers = menuService.buildMenus(menus);
         return AjaxResult.success(routers);
     }

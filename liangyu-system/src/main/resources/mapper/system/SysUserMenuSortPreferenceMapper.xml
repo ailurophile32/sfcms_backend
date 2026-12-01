@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysUserMenuSortPreferenceMapper">
+
+    <resultMap id="SysUserMenuSortPreferenceResult" type="com.liangyu.system.domain.SysUserMenuSortPreference">
+        <id     property="preferenceId" column="id"             />
+        <result property="userId"       column="user_id"        />
+        <result property="menuId"       column="menu_id"        />
+        <result property="parentId"     column="parent_id"      />
+        <result property="orderNum"     column="order_num"      />
+        <result property="createBy"     column="create_by"      />
+        <result property="createUserId" column="create_user_id" />
+        <result property="createTime"   column="create_time"    />
+        <result property="updateBy"     column="update_by"      />
+        <result property="updateUserId" column="update_user_id" />
+        <result property="updateTime"   column="update_time"    />
+        <result property="remark"       column="remark"         />
+    </resultMap>
+
+    <select id="selectByUserId" resultMap="SysUserMenuSortPreferenceResult">
+        SELECT id, user_id, menu_id, parent_id, order_num,
+               create_by, create_user_id, create_time,
+               update_by, update_user_id, update_time, remark
+        FROM sys_user_menu_sort_preference
+        WHERE user_id = #{userId}
+        ORDER BY parent_id, order_num, menu_id
+    </select>
+
+    <delete id="deleteByUserId">
+        DELETE FROM sys_user_menu_sort_preference
+        WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="batchInsert">
+        INSERT INTO sys_user_menu_sort_preference (
+            user_id,
+            menu_id,
+            parent_id,
+            order_num,
+            create_by,
+            create_user_id,
+            create_time,
+            update_by,
+            update_user_id,
+            update_time,
+            remark
+        ) VALUES
+        <foreach collection="preferences" item="item" separator=",">
+            (
+                #{item.userId},
+                #{item.menuId},
+                #{item.parentId},
+                #{item.orderNum},
+                #{item.createBy},
+                #{item.createUserId},
+                CURRENT_TIMESTAMP,
+                #{item.updateBy},
+                #{item.updateUserId},
+                CURRENT_TIMESTAMP,
+                #{item.remark}
+            )
+        </foreach>
+    </insert>
+
+</mapper>
