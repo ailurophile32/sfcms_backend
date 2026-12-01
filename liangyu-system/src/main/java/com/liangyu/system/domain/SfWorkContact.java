@@ -64,6 +64,12 @@ public class SfWorkContact extends BaseEntity
     /** 供前端提交的涉及事业部ID列表。 */
     private List<Long> involvedDeptIds;
 
+    /** NULL 表示从未指定，空数组表示明确清空。 */
+    private String involvedDeptHeadJson;
+    private List<Long> involvedDeptHeadIds;
+    private List<WorkContactDeptHeadPreview.UserSummary> involvedDeptHeads;
+    private boolean deptHeadsManuallyChanged;
+
     /** 监造意见。 */
     @NotBlank(message = "监造意见不能为空")
     private String supervisionOpinion;

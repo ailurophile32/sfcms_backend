@@ -13,6 +13,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class SysUserBusinessOptionsScopeTest
 {
+    @Test void workContactIncludesInactiveInternalAccounts()
+    {
+        var service = new SysUserServiceImpl();
+        var users = mock(SysUserMapper.class);
+        ReflectionTestUtils.setField(service, "userMapper", users);
+        var query = new SysUser();
+        query.getParams().put("workContactHeads", true);
+        query.setActiveFlag("Y");
+        service.selectBusinessUserOptions(query, "9", null, 1, 50);
+        assertNull(query.getActiveFlag());
+        assertEquals("0", query.getStatus());
+        verify(users).selectUserOptionsByIds(query, List.of(9L));
+    }
+
     @Test void businessSelectorUsesActiveDirectoryWithoutLeakingUserManagementScope() throws Exception
     {
         var service = new SysUserServiceImpl(); var users = mock(SysUserMapper.class);

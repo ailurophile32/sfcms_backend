@@ -11,6 +11,7 @@
         <result property="internalPlanId" column="internal_plan_id" />
         <result property="subject" column="subject" />
         <result property="problemCategory" column="problem_category" />
+        <result property="involvedDeptHeadJson" column="involved_dept_head_json" />
         <result property="involvedDeptJson" column="involved_dept_json" />
         <result property="supervisionOpinion" column="supervision_opinion" />
         <result property="feedbackAttachmentJson" column="feedback_attachment_json" />
@@ -39,7 +40,7 @@
 
     <sql id="selectWorkContactVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.internal_plan_id, c.subject,
-               c.problem_category, c.involved_dept_json,
+               c.problem_category, c.involved_dept_json, c.involved_dept_head_json,
                c.supervision_opinion, c.feedback_attachment_json, c.business_reply_attachment_json,
                c.del_flag, c.revision,
                c.create_by, c.create_user_id, c.create_time,
@@ -50,7 +51,7 @@
     <sql id="selectWorkContactListVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.internal_plan_id, c.subject,
                c.problem_category, <if test="params.exportSummary != true">
-                   c.involved_dept_json, c.supervision_opinion, c.feedback_attachment_json,
+                   c.involved_dept_json, c.involved_dept_head_json, c.supervision_opinion, c.feedback_attachment_json,
                </if>
                c.del_flag, c.revision,
                c.create_by, c.create_user_id, c.create_time,
@@ -299,14 +300,14 @@
 
     <sql id="draftInsertColumns">
             contact_no, contact_scope, job_no, project_name, internal_plan_id, subject, problem_category,
-            involved_dept_json, supervision_opinion,
+            involved_dept_json, involved_dept_head_json, supervision_opinion,
             feedback_attachment_json, del_flag, revision, remark, create_by, create_time, update_by, update_time
     </sql>
 
     <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId" keyColumn="contact_id">
         insert into sf_work_contact(<include refid="draftInsertColumns"/>) values (
             #{contactNo}, #{contactScope}, #{jobNo}, #{projectName}, #{internalPlanId}, #{subject}, #{problemCategory},
-            #{involvedDeptJson}, #{supervisionOpinion},
+            #{involvedDeptJson}, #{involvedDeptHeadJson}, #{supervisionOpinion},
             #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
@@ -316,7 +317,7 @@
         insert into sf_work_contact(<include refid="draftInsertColumns"/>) values
         <foreach collection="rows" item="row" separator=",">
             (#{row.contactNo}, #{row.contactScope}, #{row.jobNo}, #{row.projectName}, #{row.internalPlanId}, #{row.subject}, #{row.problemCategory},
-             #{row.involvedDeptJson}, #{row.supervisionOpinion},
+             #{row.involvedDeptJson}, #{row.involvedDeptHeadJson}, #{row.supervisionOpinion},
              #{row.feedbackAttachmentJson}, #{row.delFlag}, #{row.revision}, #{row.remark}, #{row.createBy},
              (date_trunc('second',clock_timestamp())::timestamp), #{row.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
@@ -332,6 +333,7 @@
             subject = #{subject},
             problem_category = #{problemCategory},
             involved_dept_json = #{involvedDeptJson},
+            involved_dept_head_json = #{involvedDeptHeadJson},
             supervision_opinion = #{supervisionOpinion},
             feedback_attachment_json = #{feedbackAttachmentJson},
             revision = #{revision},
@@ -639,4 +641,21 @@
         candidate."latestId" desc NULLS LAST
         LIMIT #{pageSize} OFFSET #{offset}
     </select>
+    <select id="selectDeptHeadMemory" resultType="string">
+        select dept_head_json from sf_work_contact_dept_head_memory where dept_id = #{deptId}
+    </select>
+    <select id="selectEligibleDeptHeads" resultType="com.liangyu.system.domain.vo.WorkContactDeptHeadPreview$UserSummary">
+        select user_id as "userId", user_name as "userName", nick_name as "nickName", active_flag as "activeFlag"
+        from sys_user where del_flag = '0' and status = '0' and user_type = '00' and user_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+    <update id="updateDeptHeadSnapshot">
+        update sf_work_contact set involved_dept_head_json = #{involvedDeptHeadJson} where contact_id = #{contactId} and del_flag = '0'
+    </update>
+    <insert id="rememberDeptHeads">
+        insert into sf_work_contact_dept_head_memory(dept_id, dept_head_json, update_by, update_user_id, update_time)
+        values (#{deptId}, #{json}, #{operator}, #{userId}, current_timestamp)
+        on conflict (dept_id) do update set dept_head_json = excluded.dept_head_json,
+            update_by = excluded.update_by, update_user_id = excluded.update_user_id, update_time = excluded.update_time
+    </insert>
 </mapper>

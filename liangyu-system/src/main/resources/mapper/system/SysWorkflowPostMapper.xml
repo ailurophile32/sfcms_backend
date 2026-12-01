@@ -135,6 +135,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sys_hrp_post hp
         inner join sys_user u on u.post_id = hp.post_id
         where hp.dept_id = #{deptId}
+          and u.user_type = '00'
           and hp.status = '0'
           and hp.post_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
           and u.del_flag = '0'

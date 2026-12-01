@@ -91,7 +91,7 @@ class SfWorkContactDeptHeadNoticeTest
     }
 
     @Test
-    void previewSeparatesActiveAndInactiveMinistersAndFiltersNonMinisters()
+    void previewIncludesDeputiesAssistantsAndAttachedMinisters()
     {
         when(workflowPostMapper.selectDeptPostUserCandidates(201L, "部长")).thenReturn(List.of(
                 candidate(11L, "zhangsan", "张三", 201L, "部长兼结构设计专业总工程师", "Y"),
@@ -104,10 +104,128 @@ class SfWorkContactDeptHeadNoticeTest
 
         assertEquals(201L, preview.getDeptId());
         assertEquals("能源电力事业部", preview.getDeptName());
-        assertEquals(List.of(11L), preview.getActiveUsers().stream().map(WorkContactDeptHeadPreview.UserSummary::getUserId).toList());
+        assertEquals(List.of(11L, 13L, 14L, 15L), preview.getActiveUsers().stream().map(WorkContactDeptHeadPreview.UserSummary::getUserId).toList());
         assertEquals("张三", preview.getActiveUsers().get(0).getNickName());
         assertEquals(List.of(12L), preview.getInactiveUsers().stream().map(WorkContactDeptHeadPreview.UserSummary::getUserId).toList());
         assertEquals("李四", preview.getInactiveUsers().get(0).getNickName());
+    }
+
+    @Test
+    void memoryUsesLiveAccountsAndFallsBackWhenAllAreInvalid()
+    {
+        when(workContactMapper.selectDeptHeadMemory(201L)).thenReturn("[{\"userId\":11},{\"userId\":12}]");
+        when(workContactMapper.selectEligibleDeptHeads(List.of(11L, 12L)))
+                .thenReturn(List.of(new WorkContactDeptHeadPreview.UserSummary(12L, "user", "负责人", "N")))
+                .thenReturn(List.of());
+        var remembered = service.previewDeptHeadNotification(201L);
+        assertEquals("memory", remembered.getSource());
+        assertEquals(12L, remembered.getInactiveUsers().get(0).getUserId());
+        assertEquals("post", service.previewDeptHeadNotification(201L).getSource());
+    }
+
+    @Test
+    void editingOtherFieldsPreservesSnapshotAndSharedDefault()
+    {
+        var existing = draftContact(8L, 201L, "能源电力事业部", "原标题");
+        existing.setInvolvedDeptHeadJson("[{\"userId\":11,\"nickName\":\"原负责人\"}]");
+        when(workContactMapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        var edit = draftContact(8L, 201L, "能源电力事业部", "仅改标题");
+        edit.setInvolvedDeptHeadIds(List.of(11L));
+        service.updateDraft(edit, "creator", 10L);
+        assertEquals(existing.getInvolvedDeptHeadJson(), edit.getInvolvedDeptHeadJson());
+        verify(workContactMapper, never()).rememberDeptHeads(any(), any(), any(), any());
+    }
+
+    @Test
+    void onlyManualSingleDepartmentEditsRefreshMemory()
+    {
+        var existing = draftContact(8L, 201L, "能源电力事业部", "原标题");
+        when(workContactMapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workContactMapper.selectEligibleDeptHeads(List.of(11L)))
+                .thenReturn(List.of(new WorkContactDeptHeadPreview.UserSummary(11L, "user", "未激活负责人", "N")));
+        var edit = draftContact(8L, 201L, "能源电力事业部", "调整负责人");
+        edit.setInvolvedDeptHeadIds(List.of(11L));
+        edit.setDeptHeadsManuallyChanged(true);
+        service.updateDraft(edit, "creator", 10L);
+        verify(workContactMapper).rememberDeptHeads(201L, edit.getInvolvedDeptHeadJson(), "creator", 10L);
+        edit.setRevision(1);
+        edit.setInvolvedDeptIds(List.of(201L, 193L));
+        service.updateDraft(edit, "creator", 10L);
+        verify(workContactMapper, org.mockito.Mockito.times(1)).rememberDeptHeads(any(), any(), any(), any());
+    }
+
+    @Test
+    void clearedSnapshotNeverFallsBackDuringStart()
+    {
+        SfWorkContact draft = draftContact(8L, 201L, "能源电力事业部", "已清空");
+        draft.setInvolvedDeptHeadJson("[]");
+        when(workContactMapper.selectWorkContactByIdForUpdate(8L)).thenReturn(draft);
+        when(workflowInstanceService.startWorkflowInstance(BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-001", "creator"))
+                .thenReturn(instance(88L, 1, 0, "stage1_info", "信息录入"));
+        when(workflowInstanceService.advanceWorkflowInstance(88L, 0, "submit", 10L, "creator", null, "creator", null))
+                .thenReturn(instance(88L, 2, 1, "stage2_pm", "项目经理协调"));
+        service.startWorkflow(8L, 1, "creator", 10L, true, false, null);
+        verify(workContactMapper, never()).selectDeptHeadMemory(any());
+        verify(workflowTaskMapper, never()).insertWorkflowTasks(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void startWorkflowUsesSelectedSnapshotInsteadOfDepartmentDefaultPosts()
+    {
+        SfWorkContact draft = draftContact(8L, 201L, "能源电力事业部", "手选跨部门负责人");
+        draft.setInvolvedDeptHeadJson("[{\"userId\":301,\"userName\":\"u301\",\"nickName\":\"蒋佳敏\"},{\"userId\":302,\"userName\":\"u302\",\"nickName\":\"未激活人\"}]");
+        when(workContactMapper.selectWorkContactByIdForUpdate(8L)).thenReturn(draft);
+        when(workContactMapper.selectEligibleDeptHeads(List.of(301L, 302L))).thenReturn(List.of(
+                new WorkContactDeptHeadPreview.UserSummary(301L, "u301", "蒋佳敏", "Y"),
+                new WorkContactDeptHeadPreview.UserSummary(302L, "u302", "未激活人", "N")));
+        when(workflowInstanceService.startWorkflowInstance(BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-001", "creator"))
+                .thenReturn(instance(88L, 1, 0, "stage1_info", "信息录入"));
+        when(workflowInstanceService.advanceWorkflowInstance(88L, 0, "submit", 10L, "creator", null, "creator", null))
+                .thenReturn(instance(88L, 2, 1, "stage2_pm", "项目经理协调"));
+        when(workflowTaskMapper.selectWorkflowNoticesByAction(88L, WorkflowTaskRecordType.CC_NOTICE.getCode(),
+                SfWorkContactServiceImpl.DEPT_HEAD_NOTICE_ACTION_CODE)).thenReturn(List.of());
+
+        service.startWorkflow(8L, 1, "creator", 10L, true, false, null);
+
+        verify(workflowPostMapper, never()).selectDeptPostUserCandidates(any(), any());
+        ArgumentCaptor<List<SysWorkflowTask>> captor = ArgumentCaptor.forClass(List.class);
+        verify(workflowTaskMapper).insertWorkflowTasks(captor.capture());
+        List<SysWorkflowTask> inserted = captor.getValue();
+        assertEquals(1, inserted.size());
+        assertEquals(301L, inserted.get(0).getAssigneeUserId());
+        assertEquals("蒋佳敏", inserted.get(0).getAssigneeUserName());
+    }
+
+    @Test
+    void detailResponseRefreshesLiveActiveFlagForSavedHeadsAndToleratesBlankSnapshot()
+    {
+        SfWorkContact contact = draftContact(8L, 201L, "能源电力事业部", "详情回显");
+        contact.setInvolvedDeptHeadJson("[{\"userId\":301,\"userName\":\"u301\",\"nickName\":\"蒋佳敏\"},{\"userId\":302,\"userName\":\"u302\",\"nickName\":\"已停用人\"}]");
+        when(workContactMapper.selectWorkContactById(8L)).thenReturn(contact);
+        when(workContactMapper.countVisibleWorkContact(eq(8L), eq("viewer"), eq(10L), eq(false), any())).thenReturn(1);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(BusinessFormKey.WORK_CONTACT.code(), 8L))
+                .thenReturn(instance(88L, 2, 1, "stage2_pm", "项目经理协调"));
+        when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of());
+        when(workContactMapper.selectEligibleDeptHeads(List.of(301L, 302L))).thenReturn(List.of(
+                new WorkContactDeptHeadPreview.UserSummary(301L, "u301", "蒋佳敏", "Y")));
+
+        SfWorkContact detail = service.selectWorkContactById(8L, "viewer", 10L);
+
+        assertEquals(List.of(301L, 302L), detail.getInvolvedDeptHeadIds());
+        assertEquals("Y", detail.getInvolvedDeptHeads().get(0).getActiveFlag());
+        assertEquals("N", detail.getInvolvedDeptHeads().get(1).getActiveFlag());
+
+        SfWorkContact blankSnapshot = draftContact(9L, 201L, "能源电力事业部", "空白快照");
+        blankSnapshot.setInvolvedDeptHeadJson("");
+        when(workContactMapper.selectWorkContactById(9L)).thenReturn(blankSnapshot);
+        when(workContactMapper.countVisibleWorkContact(eq(9L), eq("viewer"), eq(10L), eq(false), any())).thenReturn(1);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(BusinessFormKey.WORK_CONTACT.code(), 9L))
+                .thenReturn(instance(89L, 2, 1, "stage2_pm", "项目经理协调"));
+        when(workflowInstanceService.selectWorkflowTaskHistory(89L)).thenReturn(List.of());
+        SfWorkContact blankDetail = service.selectWorkContactById(9L, "viewer", 10L);
+        assertTrue(blankDetail.getInvolvedDeptHeadIds().isEmpty());
+        assertTrue(blankDetail.getInvolvedDeptHeads().isEmpty());
     }
 
     @Test

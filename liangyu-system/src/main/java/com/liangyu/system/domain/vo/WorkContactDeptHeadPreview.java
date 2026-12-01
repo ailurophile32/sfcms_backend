@@ -20,6 +20,8 @@ public class WorkContactDeptHeadPreview
     /** 所选涉及事业部名称。 */
     private String deptName;
 
+    private String source = "post";
+
     /** 已激活且正常在职的部长人员，第1节点成功提交时将发送邮件通知。 */
     private List<UserSummary> activeUsers = new ArrayList<>();
 
@@ -37,5 +39,11 @@ public class WorkContactDeptHeadPreview
         private String userName;
 
         private String nickName;
+        private String activeFlag;
+
+        public UserSummary(Long userId, String userName, String nickName)
+        {
+            this(userId, userName, nickName, null);
+        }
     }
 }

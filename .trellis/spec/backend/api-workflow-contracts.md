@@ -317,3 +317,9 @@ Service 级权限测试应使用触达路径对应的测试类。
 厂内及供方详情页 `POST /planManagement/{nuclearQualityPlan|supplierNuclearQualityPlan}/import/{cgn|cnnc}` 在原有明细校验后提取 DOC/DOCX 正文尾部最后一张流程图片。识别制造/工艺/工序流程图及英文标题，兼容表格中的标题；无标题时仅检查最后一张明细表之后的图片。排除封面、页眉页脚及未引用媒体，按正文锚点顺序选最后一张，不合并、不因最后一张损坏而改取前图。Visio/OLE只读静态预览，EMF/WMF使用现有POI等比转PNG，不执行对象或调用Office。图片限制为10MB及4000万像素，文件安全拒绝仍阻止整次导入。
 
 响应新增可选 `processFlowImage: {fileName, contentType, base64}`（contentType为image/png或image/jpeg）及 `processFlowWarning`。它们仅为导入临时结果，不落库；前端复用附件上传接口得到引用后写入 `form_json.ddpProcessFlowImage`，随暂存/保存/提交生效。成功自动替换，无图保留原图；提取或图片上传失败保留原图、继续明细并提示手工补图。原文件上传失败不回填，切换单据后忽略旧响应。供方列表批量建单预览/确认及既有通用 `/importRows` 契约不变，不补写历史数据。
+
+### 工作联系单涉及事业部负责人
+
+- 详情回显本单负责人 ID 和姓名快照，激活状态按当前目录读取。草稿及首节点重提使用 `involvedDeptHeadIds`；省略保留原快照，空数组明确本单无需通知。
+- 主动调整非空名单并保存时提交 `deptHeadsManuallyChanged=true`。仅单事业部更新共享记忆。多个事业部的旧单和导入草稿分别查默认名单，合并去重，首次提交固化本单快照。
+- `deptHeadPreview` 优先取仍有效的共享记忆，否则查询本部门启用且名称含“部长”的岗位。工作联系单选人范围 `businessScope=workContact` 限内部正常未删除账号，支持未激活人员。站内通知仅在首节点成功提交时对当前已激活人员创建，实例内同人去重，邮件由既有异步链路登记。
