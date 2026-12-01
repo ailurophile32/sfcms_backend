@@ -102,6 +102,54 @@ class SfNuclearQualityPlanDocumentServiceTest
 
     @AfterEach void restoreProfile() { new LiangYuConfig().setProfile(originalProfile); }
 
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void cnncCurrentExportsSignatureNamesAndBlankWithoutDatesAndReturnsNonBlockingNotices(boolean manual) throws Exception
+    {
+        current.setTemplateType(1); current.setPlanScope(0); current.setPreviousPlanId(null);
+        if (manual) { current.setCompletionMode(1); current.setWorkflowInstanceId(null); }
+        var form = com.liangyu.system.utils.NuclearQualityPlanDocumentWordTest.form(true);
+        var records = JSON.parseObject("""
+                {"PROCESS_PREPARATION":[{"userName":"编制甲","userId":1,"source":"IMPORT"}],
+                 "PROCESS_INTERNAL_REVIEW":[{"userName":"张三","source":"IMPORT","matchIssue":"AMBIGUOUS"}],
+                 "PROCESS_INTERNAL_APPROVAL":[{"userName":"李四","source":"IMPORT","matchIssue":"NOT_FOUND"}],
+                 "QUALITY_COUNTERSIGN":[{"userName":"会签甲","userId":4,"source":"IMPORT"},
+                 {"userName":"缺签名","userId":99,"source":"IMPORT"},{"userName":"","source":"IMPORT"}]}
+                """);
+        form.getJSONObject("data").put(NuclearQualityPlanWorkflowSignatures.RECORDS, records);
+        var noSignature = new SysUser(); noSignature.setUserId(99L); noSignature.setDelFlag("0");
+        when(users.selectUserById(99L)).thenReturn(noSignature);
+        current.setFormJson(form.toJSONString());
+        Files.write(source, com.liangyu.system.utils.NuclearQualityPlanDocumentWordTest.template(true));
+        current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":1,\"fileName\":\"/profile/upload/source.doc\"}]");
+        var check = service.checkComplete(12L, 8L, "user", "word");
+        assertTrue(check.allowed(), check.reason() + check.warnings()); assertTrue(check.warnings().isEmpty());
+        assertTrue(check.notices().stream().anyMatch(notice -> notice.contains("张三因重名")));
+        assertTrue(check.notices().stream().anyMatch(notice -> notice.contains("李四因用户不存在")));
+        assertTrue(check.notices().stream().anyMatch(notice -> notice.contains("缺签名的电子签名缺失")));
+        assertTrue(check.notices().stream().anyMatch(notice -> notice.contains("签字位置留空")));
+        Path evidence = Files.createDirectories(Path.of("target/cnnc-import-signatures"));
+        var wordResponse = new MockHttpServletResponse(); service.exportComplete(12L, 8L, "user", "word", wordResponse);
+        Files.write(evidence.resolve(manual ? "manual.docx" : "workflow.docx"), wordResponse.getContentAsByteArray());
+        try (var document = new XWPFDocument(new ByteArrayInputStream(wordResponse.getContentAsByteArray())))
+        {
+            var cover = document.getTables().get(0);
+            var currentRow = cover.getRows().stream().filter(row -> row.getTableCells().size() == 8 && "B".equals(row.getCell(0).getText())).findFirst().orElseThrow();
+            assertEquals("张三", currentRow.getCell(4).getText()); assertEquals("李四", currentRow.getCell(6).getText());
+            assertEquals("", currentRow.getCell(3).getText());
+            assertTrue(currentRow.getCell(2).getParagraphs().stream().flatMap(p -> p.getRuns().stream()).anyMatch(run -> !run.getEmbeddedPictures().isEmpty()));
+            assertTrue(cover.getText().contains("缺签名")); assertFalse(cover.getText().contains("旧签名"));
+        }
+        var pdfResponse = new MockHttpServletResponse(); service.exportComplete(12L, 8L, "user", "pdf", pdfResponse);
+        Files.write(evidence.resolve(manual ? "manual.pdf" : "workflow.pdf"), pdfResponse.getContentAsByteArray());
+        try (var pdf = org.apache.pdfbox.pdmodel.PDDocument.load(pdfResponse.getContentAsByteArray()))
+        {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("张三")); assertTrue(text.contains("李四")); assertTrue(pdf.getNumberOfPages() > 0);
+        }
+        assertTrue(service.check(12L, 8L, "user").allowed());
+        assertFalse(service.check(12L, 8L, "user").notices().isEmpty());
+    }
+
     @Test void exportUsesSavedNamesDatesAndDepartmentsWithoutReadingWorkflowHistory() throws Exception
     {
         clearInvocations(workflow);

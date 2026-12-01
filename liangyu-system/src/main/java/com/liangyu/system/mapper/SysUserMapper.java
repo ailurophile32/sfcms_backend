@@ -67,6 +67,9 @@ public interface SysUserMapper
     /** 按本次导入涉及的账号批量读取当前用户，空集合不得扩大为全表查询。 */
     List<SysUser> selectUsersByNames(@Param("userNames") List<String> userNames);
 
+    /** 按导入姓名批量精确匹配未删除用户；保留全部同名候选，不因账号停用丢失历史签字身份。 */
+    List<SysUser> selectSignatureUsersByDisplayNames(@Param("names") List<String> names);
+
     /**
      * 通过用户ID查询用户
      * 

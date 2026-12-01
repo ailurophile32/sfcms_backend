@@ -23,6 +23,10 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Integer templateType;
 
+    /** 本次中核人员导入补丁，仅写入入口接收；身份由服务端重匹配，不作为数据库列或详情字段。 */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private com.alibaba.fastjson2.JSONObject signatureImport;
+
     /** 独立维护的见证点模板产品类型，不与监造协议建立持久关联。 */
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;

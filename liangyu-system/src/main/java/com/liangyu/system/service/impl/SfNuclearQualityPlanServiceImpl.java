@@ -964,6 +964,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             throw new ServiceException("新增质量计划的流程阶段只能为1");
         }
         normalize(plan);
+        applySignatureImport(plan, null);
         if (StringUtils.isEmpty(plan.getPlanNo()))
         {
             plan.setPlanNo(formCodeService.nextCode(BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), operName));
@@ -1079,6 +1080,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         next.setFormJson(upgradeFormJson(next, revision, reason,
                 first(operatorDisplayName, operName), false, request.getDraft() == null));
         if (request.getDraft() != null) normalize(next);
+        if (request.getDraft() != null)
+        {
+            next.setSignatureImport(request.getDraft().getSignatureImport());
+            applySignatureImport(next, null);
+        }
         next.setPlanScope(old.getPlanScope());
         if (SupplierBusinessScope.supplier()) validateSupplierRegistration(next);
         NuclearQualityPlanDdp.initialize(next);
@@ -1315,7 +1321,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         requireExpectedStage(current, plan);
         SfNuclearQualityPlan updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
                 current.getWorkflowInstanceId(), userId, () -> rejectLockedNuclearQualityPlan(current, plan, operName, userId));
-        refreshWorkflowSignatures(updated);
+        refreshWorkflowSignatures(updated, true);
         planMapper.updateNuclearQualityPlan(updated);
         return selectNuclearQualityPlanOperationResult(updated.getPlanId(), userId);
     }
@@ -1346,7 +1352,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         requireExpectedStage(current, plan);
         SfNuclearQualityPlan updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
                 current.getWorkflowInstanceId(), userId, () -> rollbackLockedNuclearQualityPlan(current, plan, operName, userId));
-        refreshWorkflowSignatures(updated);
+        refreshWorkflowSignatures(updated, true);
         planMapper.updateNuclearQualityPlan(updated);
         return selectNuclearQualityPlanOperationResult(updated.getPlanId(), userId);
     }
@@ -1378,7 +1384,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
                 requireInstanceId(current), userId, operName, operName);
         applyWorkflow(current, instance);
-        refreshWorkflowSignatures(current);
+        refreshWorkflowSignatures(current, true);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
         return selectNuclearQualityPlanOperationResult(current.getPlanId(), userId);
@@ -1909,6 +1915,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (NuclearQualityPlanDdp.factory(old)) NuclearQualityPlanDdp.preserve(target, old, canEditDdp(old));
         NuclearQualityPlanFlowImage.preserve(target, old, !old.getHistorical()
                 && (!NuclearQualityPlanDdp.factory(old) || canEditDdp(old)), clearFlowImage);
+        applySignatureImport(target, old);
+    }
+
+    /** 导入身份是显式业务补丁；普通正文仍不可覆盖实际签字，ID始终由本次服务端查询产生。 */
+    private void applySignatureImport(SfNuclearQualityPlan plan, SfNuclearQualityPlan old)
+    {
+        if (plan.getSignatureImport() == null) return;
+        if (SupplierBusinessScope.supplier() || !Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+            throw new ServiceException("只有厂内中核模板支持导入签字人员");
+        if (!SecurityUtils.hasPermi("planManagement:nuclearQualityPlan:import")) throw new ServiceException("暂无导入权限");
+        if (old != null && (isFinished(old) || !canEditDdp(old))) throw new ServiceException("当前单据不可导入签字人员");
+        JSONObject imported = com.liangyu.system.utils.CnncImportedSignatures.resolve(plan.getSignatureImport(),
+                signatureUserMapper::selectSignatureUsersByDisplayNames);
+        JSONObject form = readForm(plan.getFormJson());
+        com.liangyu.system.utils.CnncImportedSignatures.apply(formData(form), imported);
+        plan.setFormJson(form.toJSONString());
+        plan.setSignatureImport(null);
     }
 
     /** 与正文填报节点、开放正文编辑的审批节点保持一致；历史说明页只读。 */
@@ -2098,6 +2121,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                     }
             }
         }
+        // 本次导入补丁只允许走实体显式入口，不能作为正文JSON在重开后重复提交。
+        form.remove("signatureImport");
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());
@@ -2561,6 +2586,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         result.put("total", qualityRows.size());
         result.put("fileName", file.getOriginalFilename());
         NuclearQualityPlanWordContent.enrich(result, file, true, tables);
+        JSONObject signatures = com.liangyu.system.utils.CnncImportedSignatures.read(tables,
+                NuclearQualityPlanRevision.resolve(TEMPLATE_CNNC, result.toJSONString(), null));
+        signatures = com.liangyu.system.utils.CnncImportedSignatures.resolve(signatures, names -> signatureUserMapper.selectSignatureUsersByDisplayNames(names));
+        result.put("signatureImport", signatures);
+        JSONObject display = new JSONObject();
+        com.liangyu.system.utils.CnncImportedSignatures.apply(display, signatures);
+        data.putAll(display);
         return result;
     }
 
@@ -3783,12 +3815,37 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void refreshWorkflowSignatures(SfNuclearQualityPlan plan)
     {
+        refreshWorkflowSignatures(plan, false);
+    }
+
+    /** 中核反向动作清除目标及后续导入身份；普通推进仅覆盖已经产生真实办理事实的节点。 */
+    private void refreshWorkflowSignatures(SfNuclearQualityPlan plan, boolean reversal)
+    {
         SysWorkflowInstance instance = requireWorkflowInstance(plan);
-        plan.setFormJson(NuclearQualityPlanWorkflowSignatures.persistForm(plan.getFormJson(),
-                NuclearQualityPlanWorkflowSignatures.resolve(instance,
+        var facts = NuclearQualityPlanWorkflowSignatures.resolve(instance,
                         workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()),
-                        workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId())),
-                id -> signatureUserMapper.selectUserById(id)));
+                        workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        String before = plan.getFormJson();
+        String after = NuclearQualityPlanWorkflowSignatures.persistForm(before, facts, id -> signatureUserMapper.selectUserById(id));
+        if (Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+        {
+            JSONObject previous = formData(readForm(before)).getJSONObject(NuclearQualityPlanWorkflowSignatures.RECORDS);
+            JSONObject form = readForm(after);
+            JSONObject data = formData(form);
+            JSONObject records = data.getJSONObject(NuclearQualityPlanWorkflowSignatures.RECORDS);
+            JSONArray nodes = readNodes(instance.getConfigSnapshot());
+            int target = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+            for (int i = 0; i < nodes.size(); i++)
+            {
+                String code = nodes.getJSONObject(i).getString("nodeCode");
+                JSONArray old = previous == null ? null : previous.getJSONArray(code);
+                if (!facts.containsKey(code) && (!reversal || i < target)
+                        && com.liangyu.system.utils.CnncImportedSignatures.isImported(old)) records.put(code, old);
+            }
+            com.liangyu.system.utils.CnncImportedSignatures.display(data);
+            after = form.toJSONString();
+        }
+        plan.setFormJson(after);
     }
 
     private void applyWorkflow(SfNuclearQualityPlan plan, SysWorkflowInstance instance)

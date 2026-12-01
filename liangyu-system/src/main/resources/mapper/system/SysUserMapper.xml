@@ -119,6 +119,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <!-- 内部用户公司取部门树第一层，部门取当前部门；外部用户取外部公司/部门。 -->
+    <select id="selectSignatureUsersByDisplayNames" resultMap="SysUserListResult">
+        select user_id, user_name, nick_name, del_flag from sys_user
+        where del_flag = '0'
+        <choose>
+            <when test="names != null and names.size() > 0">
+                and coalesce(nullif(trim(nick_name), ''), trim(user_name)) in
+                <foreach collection="names" item="name" open="(" separator="," close=")">#{name}</foreach>
+            </when>
+            <otherwise>and 1 = 0</otherwise>
+        </choose>
+    </select>
+
     <select id="selectUserList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserListResult">
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, null as leader, hp.post_name, u.job_title from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id

@@ -85,9 +85,14 @@ public class SfNuclearQualityPlanDocumentService
         this.converter = converter;
     }
 
-    public record CoverCheck(boolean allowed, String reason, List<String> warnings) { }
+    /** warnings阻断下载，notices仅说明中核当前版的姓名替代或留空，不影响allowed。 */
+    public record CoverCheck(boolean allowed, String reason, List<String> warnings, List<String> notices)
+    {
+        /** 保留旧的阻断预检构造方式，未降级时没有非阻断提示。 */
+        public CoverCheck(boolean allowed, String reason, List<String> warnings) { this(allowed, reason, warnings, List.of()); }
+    }
     private record Prepared(SfNuclearQualityPlan plan, byte[] source, boolean cnnc, JSONObject data,
-            List<Revision> revisions, List<Signer> countersigners, List<String> warnings, JSONObject form, boolean manual, Set<String> manualRevisions) { }
+            List<Revision> revisions, List<Signer> countersigners, List<String> warnings, List<String> notices, JSONObject form, boolean manual, Set<String> manualRevisions) { }
     private record Source(byte[] bytes, boolean manual) { }
 
     /** 只读预检返回可定位的问题清单，权限异常沿用原查看边界。 */
@@ -100,7 +105,7 @@ public class SfNuclearQualityPlanDocumentService
             format(format);
             Prepared prepared = prepare(planId, true);
             List<String> warnings = completeWarnings(prepared);
-            return new CoverCheck(warnings.isEmpty(), warnings.isEmpty() ? "" : "质量计划信息不完整，无法导出", warnings);
+            return new CoverCheck(warnings.isEmpty(), warnings.isEmpty() ? "" : "质量计划信息不完整，无法导出", warnings, prepared.notices());
         }
         catch (ServiceException error) { return new CoverCheck(false, error.getMessage(), List.of()); }
     }
@@ -141,6 +146,7 @@ public class SfNuclearQualityPlanDocumentService
         // 外部历史和供方也必须具备编制审批姓名/日期；实际执行栏不在此校验范围。
         for (Revision revision : prepared.revisions()) for (var node : NODE_NAMES.entrySet())
         {
+            if (lenientCurrent(prepared.plan()) && Objects.equals(revision.revision(), prepared.plan().getRevision())) continue;
             if (prepared.manualRevisions().contains(revision.revision())) continue;
             List<Signer> people = revision.signatures().getOrDefault(node.getKey(), List.of());
             String context = "版本 " + revision.revision() + " / " + node.getValue();
@@ -164,7 +170,7 @@ public class SfNuclearQualityPlanDocumentService
         {
             Prepared prepared = prepare(planId);
             return new CoverCheck(prepared.warnings().isEmpty(),
-                    prepared.warnings().isEmpty() ? "" : INCOMPLETE_COVER, prepared.warnings());
+                    prepared.warnings().isEmpty() ? "" : INCOMPLETE_COVER, prepared.warnings(), prepared.notices());
         }
         catch (ServiceException error) { return new CoverCheck(false, error.getMessage(), List.of()); }
     }
@@ -216,6 +222,7 @@ public class SfNuclearQualityPlanDocumentService
         byte[] source = selected.bytes();
         NuclearQualityPlanCoverWord.validate(source, cnnc);
         Set<String> warnings = new LinkedHashSet<>();
+        Set<String> notices = new LinkedHashSet<>();
         JSONObject form = form(plan);
         JSONObject data = form.getJSONObject("data");
         if (data == null) data = new JSONObject();
@@ -260,16 +267,16 @@ public class SfNuclearQualityPlanDocumentService
             if (versionData == null) versionData = new JSONObject();
             if (version == null && snapshot == null) warnings.add("版本 " + revision + "：未找到对应历史版本，无法确认签名和日期");
             Map<String, List<Signer>> signatures = version == null ? snapshot == null ? Map.of() : supplierSignatures(snapshot, cnnc) : signatureCache.computeIfAbsent(version.getPlanId(),
-                    id -> signers(version, users, images, warnings));
+                    id -> signers(version, users, images, warnings, notices, Objects.equals(version.getPlanId(), plan.getPlanId()) && lenientCurrent(plan)));
             revisions.add(new Revision(revision, text(versionData.getString("state")),
                     version == null ? text(row.getString("scope")) : text(versionData.getString("modificationObservation")), signatures));
         }
         Map<String, List<Signer>> currentSignatures = signatureCache.computeIfAbsent(plan.getPlanId(),
-                id -> signers(plan, users, images, warnings));
+                id -> signers(plan, users, images, warnings, notices, lenientCurrent(plan)));
         if (complete && revisions.stream().noneMatch(revision -> Objects.equals(revision.revision(),plan.getRevision())))
             revisions.add(0,new Revision(plan.getRevision(),text(data.getString("state")),text(data.getString("modificationObservation")),currentSignatures));
         return new Prepared(plan, source, cnnc, data, revisions,
-                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings), form, selected.manual(),
+                currentSignatures.getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.copyOf(warnings), List.copyOf(notices), form, selected.manual(),
                 versions.entrySet().stream().filter(entry -> entry.getValue().isManuallyCompleted())
                         .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
     }
@@ -312,7 +319,7 @@ public class SfNuclearQualityPlanDocumentService
                 revisions.add(new Revision(revision, text(values.getString("state")), text(values.getString("modificationObservation")), supplierSignatures(values, cnnc)));
         }
         return new Prepared(plan, source, cnnc, data, revisions,
-                supplierSignatures(data, cnnc).getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.of(), form, selected.manual(), Set.of());
+                supplierSignatures(data, cnnc).getOrDefault(NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, List.of()), List.of(), List.of(), form, selected.manual(), Set.of());
     }
 
     private Map<String, List<Signer>> supplierSignatures(JSONObject values, boolean cnnc)
@@ -363,9 +370,9 @@ public class SfNuclearQualityPlanDocumentService
     }
 
     private Map<String, List<Signer>> signers(SfNuclearQualityPlan version, Map<Long, SysUser> users,
-            Map<Path, byte[]> images, Set<String> warnings)
+            Map<Path, byte[]> images, Set<String> warnings, Set<String> notices, boolean lenient)
     {
-        if (version.isManuallyCompleted() && !Integer.valueOf(1).equals(version.getPlanScope()))
+        if (version.isManuallyCompleted() && !Integer.valueOf(1).equals(version.getPlanScope()) && !lenient)
         {
             Map<String, List<Signer>> empty = new LinkedHashMap<>();
             NODE_NAMES.keySet().forEach(node -> empty.put(node, List.of()));
@@ -378,7 +385,11 @@ public class SfNuclearQualityPlanDocumentService
         {
             String context = "版本 " + text(version.getRevision()) + " / " + node.getValue();
             JSONArray nodeFacts = records == null ? null : records.getJSONArray(node.getKey());
-            if (nodeFacts == null || nodeFacts.isEmpty()) warnings.add(context + "：表单缺少签批信息，无法确认签名和日期");
+            if (nodeFacts == null || nodeFacts.isEmpty())
+            {
+                if (lenient) notices.add(context + "：未提供姓名，签字位置留空");
+                else warnings.add(context + "：表单缺少签批信息，无法确认签名和日期");
+            }
             List<Signer> signers = new ArrayList<>();
             for (int i = 0; nodeFacts != null && i < nodeFacts.size(); i++)
             {
@@ -386,14 +397,15 @@ public class SfNuclearQualityPlanDocumentService
                 Long id = fact.getLong("userId");
                 if (id != null && !users.containsKey(id)) users.put(id, userMapper.selectUserById(id));
                 SysUser user = users.get(id);
+                if (lenient && user != null && user.getDelFlag() != null && !"0".equals(user.getDelFlag())) user = null;
                 String name = text(fact.getString("userName"));
                 String department = text(fact.getString("deptName"));
                 String date = text(fact.getString("handledDate"));
-                if (name.isBlank() || !date.matches("\\d{4}-\\d{2}-\\d{2}")) warnings.add(context + "：表单办理人或日期缺失");
+                if (!lenient && (name.isBlank() || !date.matches("\\d{4}-\\d{2}-\\d{2}"))) warnings.add(context + "：表单办理人或日期缺失");
                 byte[] image = null;
-                Path path = user == null ? null : signatureService.resolveStoredSignature(user.getSignatureFileName());
                 try
                 {
+                    Path path = user == null ? null : signatureService.resolveStoredSignature(user.getSignatureFileName());
                     if (path != null)
                     {
                         if (!images.containsKey(path))
@@ -404,13 +416,34 @@ public class SfNuclearQualityPlanDocumentService
                         image = images.get(path);
                     }
                 }
-                catch (IOException ignored) { /* 汇总文件读取问题，预检和下载统一阻断并返回完整明细。 */ }
-                if (image == null) warnings.add(context + " / " + (name.isBlank() ? "未知人员" : name) + "：电子签名缺失或文件无效");
+                catch (IOException | ServiceException ignored) { /* 签名读取失败统一进入预检与下载的同一降级或阻断路径。 */ }
+                if (lenient && name.isBlank())
+                {
+                    image = null;
+                    notices.add(context + "：未提供姓名，签字位置留空");
+                }
+                else if (image == null)
+                {
+                    if (!lenient) warnings.add(context + " / " + (name.isBlank() ? "未知人员" : name) + "：电子签名缺失或文件无效");
+                    else
+                    {
+                        String reason = "AMBIGUOUS".equals(fact.getString("matchIssue")) ? "因重名无法定位电子签名"
+                                : id == null || user == null || !"0".equals(user.getDelFlag()) ? "因用户不存在无法获取电子签名"
+                                : "的电子签名缺失或无效";
+                        notices.add(context + " / " + name + reason + "，已使用姓名导出");
+                    }
+                }
                 signers.add(new Signer(name, department, date, image));
             }
             result.put(node.getKey(), signers);
         }
         return result;
+    }
+
+    /** 仅厂内中核当前版允许姓名/空值降级；历史版、广核及供方保持原校验。 */
+    private static boolean lenientCurrent(SfNuclearQualityPlan plan)
+    {
+        return Integer.valueOf(1).equals(plan.getTemplateType()) && !Integer.valueOf(1).equals(plan.getPlanScope());
     }
 
     /** 旧单据缺少新JSON键时读取该单原件；显式空值仍保持空值并由预检阻断。 */
