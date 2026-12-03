@@ -63,6 +63,8 @@ public final class ExcelImportErrorFileUtils
     private static final String LEGACY_DETAIL_SHEET_NAME = "导入错误明细";
 
     private static final String ERROR_MESSAGE_HEADER = "错误说明";
+    private static final String HINT_MESSAGE_HEADER = "导入结果提示";
+    private static final String LEGACY_HINT_MESSAGE_HEADER = "额外提示";
 
     private static final String MARK_METADATA_SHEET_NAME = "__sfj_import_marks";
 
@@ -146,6 +148,12 @@ public final class ExcelImportErrorFileUtils
     public static String markAndSave(byte[] workbookBytes, String originalFilename,
         List<ErrorMark> errorMarks, ImportSummary summary, List<ErrorDetail> errorDetails)
     {
+        return markAndSave(workbookBytes, originalFilename, errorMarks, summary, errorDetails, ERROR_MESSAGE_HEADER);
+    }
+
+    private static String markAndSave(byte[] workbookBytes, String originalFilename,
+        List<ErrorMark> errorMarks, ImportSummary summary, List<ErrorDetail> errorDetails, String messageHeader)
+    {
         if (workbookBytes == null || workbookBytes.length == 0 || summary == null)
         {
             throw new UtilException("错误工作簿或导入摘要不能为空");
@@ -158,9 +166,9 @@ public final class ExcelImportErrorFileUtils
             ColorIndexes colors = hasRowMarks ? prepareColors(workbook) : null;
             if (hasRowMarks)
             {
-                markWorkbook(workbook, resolvedMarks, colors, reusableErrorColumns);
+                markWorkbook(workbook, resolvedMarks, colors, reusableErrorColumns, messageHeader);
             }
-            appendDetailSheet(workbook, errorDetails);
+            appendDetailSheet(workbook, errorDetails, messageHeader);
             return saveWorkbook(workbook, originalFilename);
         }
         catch (UtilException e)
@@ -186,6 +194,13 @@ public final class ExcelImportErrorFileUtils
         ImportSummary summary, List<ErrorDetail> errorDetails)
     {
         return markAndSave(workbookBytes, originalFilename, List.of(), summary, errorDetails);
+    }
+
+    /** 缺项及重复只作提示的业务使用“导入结果提示”列，复用原文件标注、签名恢复及下载生命周期。 */
+    public static String markAndSaveHints(byte[] workbookBytes, String originalFilename,
+        ImportSummary summary, List<ErrorDetail> details)
+    {
+        return markAndSave(workbookBytes, originalFilename, List.of(), summary, details, HINT_MESSAGE_HEADER);
     }
 
     /**
@@ -368,7 +383,7 @@ public final class ExcelImportErrorFileUtils
      * 按工作表和数据行聚合错误，避免同一行多错误重复创建样式或说明单元格。
      */
     private static void markWorkbook(Workbook workbook, List<ErrorMark> errorMarks, ColorIndexes colors,
-        Map<String, Integer> reusableErrorColumns)
+        Map<String, Integer> reusableErrorColumns, String messageHeader)
     {
         Map<String, List<ErrorMark>> marksBySheet = new LinkedHashMap<>();
         for (ErrorMark mark : errorMarks)
@@ -402,7 +417,7 @@ public final class ExcelImportErrorFileUtils
             sheetStates.add(new OriginalSheetState(sheet.getSheetName(), errorColumn,
                 sheet.getColumnWidth(errorColumn), firstMark.headerRowIndex(), originalLastColumn));
             rowStates.add(captureRowState(sheet, firstMark.headerRowIndex(), errorColumn, errorColumn));
-            writeErrorHeader(workbook, sheet, firstMark.headerRowIndex(), errorColumn, colors, styleCache, fontCache);
+            writeErrorHeader(workbook, sheet, firstMark.headerRowIndex(), errorColumn, colors, styleCache, fontCache, messageHeader);
             for (Map.Entry<Integer, List<ErrorMark>> rowEntry : marksByRow.entrySet())
             {
                 Row row = sheet.getRow(rowEntry.getKey());
@@ -630,7 +645,9 @@ public final class ExcelImportErrorFileUtils
         }
         Row headerRow = sheet.getRow(headerRowIndex);
         if (headerRow == null || headerRow.getLastCellNum() != errorColumn + 1
-            || !ERROR_MESSAGE_HEADER.equals(cellText(headerRow, errorColumn)))
+            || !(ERROR_MESSAGE_HEADER.equals(cellText(headerRow, errorColumn))
+                || HINT_MESSAGE_HEADER.equals(cellText(headerRow, errorColumn))
+                || LEGACY_HINT_MESSAGE_HEADER.equals(cellText(headerRow, errorColumn))))
         {
             throw metadataError("错误说明列不是模板末尾追加列");
         }
@@ -927,7 +944,7 @@ public final class ExcelImportErrorFileUtils
     }
 
     private static void writeErrorHeader(Workbook workbook, Sheet sheet, int headerRowIndex, int errorColumn,
-        ColorIndexes colors, Map<StyleKey, CellStyle> styleCache, Map<FontKey, Font> fontCache)
+        ColorIndexes colors, Map<StyleKey, CellStyle> styleCache, Map<FontKey, Font> fontCache, String messageHeader)
     {
         Row headerRow = sheet.getRow(headerRowIndex);
         if (headerRow == null)
@@ -935,7 +952,7 @@ public final class ExcelImportErrorFileUtils
             headerRow = sheet.createRow(headerRowIndex);
         }
         Cell headerCell = headerRow.getCell(errorColumn, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
-        headerCell.setCellValue(ERROR_MESSAGE_HEADER);
+        headerCell.setCellValue(messageHeader);
         headerCell.setCellStyle(markedStyle(workbook, headerCell.getCellStyle(),
             MarkType.ERROR_HEADER, colors, styleCache, fontCache));
     }
@@ -1116,7 +1133,7 @@ public final class ExcelImportErrorFileUtils
     /**
      * 追加本次导入的完整错误文本明细，给无法按单元格标注的旧导入和文件级错误统一下载入口。
      */
-    private static void appendDetailSheet(Workbook workbook, List<ErrorDetail> errorDetails)
+    private static void appendDetailSheet(Workbook workbook, List<ErrorDetail> errorDetails, String messageHeader)
     {
         if (errorDetails == null || errorDetails.isEmpty())
         {
@@ -1127,7 +1144,8 @@ public final class ExcelImportErrorFileUtils
         removeSheetIfExists(workbook, DETAIL_SHEET_NAME);
         Sheet sheet = workbook.createSheet(DETAIL_SHEET_NAME);
         Row header = sheet.createRow(0);
-        List<String> headers = List.of("序号", "行号", "列名", "错误信息");
+        List<String> headers = List.of("序号", "行号", "列名",
+            HINT_MESSAGE_HEADER.equals(messageHeader) ? HINT_MESSAGE_HEADER : "错误信息");
         for (int i = 0; i < headers.size(); i++)
         {
             header.createCell(i).setCellValue(headers.get(i));

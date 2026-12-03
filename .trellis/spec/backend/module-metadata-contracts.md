@@ -1,5 +1,17 @@
 # Module Metadata and Supervision Agreement Contracts
 
+## 标准工序模板库（2026-12-03）
+
+- 独立接口 `/basicSettings/standardProcessTemplate` 提供 `list/meta/{templateId}`、新增、编辑、删除、`importData` 和 `importTemplate`。权限前缀相同；导入只要求 `import`，不要求 `edit`，不自动授权普通角色。
+- `sf_standard_process_template` 的产品类型、部件、工序、工区均保存文本，不使用或新增字典。部件固定为定子、转子、定子线圈、转子线圈、集电环/励磁机；`meta.components` 提供选项。标准周期单位天，新增/编辑/导入均选填，空白保存NULL、不补0；标准周期使用PostgreSQL `varchar`（不使用text），Java `String`、前端 `string`，文本输入，不再做数值范围或两位小数校验。保留字符串中的小数位和末尾0，仅去首尾空白；Excel数值读取实际值的字符串，避免显示格式舍入。编辑传null可清空旧周期，重复导入仍不覆盖已有值；meta以cycleType=string替代cycleScale。
+- 用户确认的固定版式是表头名称匹配通则的明确例外：第1行标题，第2行数据；A列产品类型，五组列分别为B/F/K、M/Q/V、X/AB/AG、AI/AM/AR、AT/AX/BC。仅真正纵向合并的A格读取区域首格，普通空格不继承，各分组独立校验。
+- 全文件先聚合分组错误、提示及原行列坐标。产品类型、工序或工区缺失时，该组无效并跳过，仅返回“未填写，该组已跳过”的提示，不带长度要求，也不阻断其他完整组；标准周期选填，留空保存NULL且不产生提示或错误。完全空组不报错。其他必需字段非空超长、无法读取的周期单元格及公式结果错误仍阻断本次全部业务写入。四项文本为有效记录唯一键，库内已有及文件内后续重复均正常跳过，即使周期不同也不更新。分块增量新增在同一事务中执行，并发由部分唯一索引和 `ON CONFLICT DO NOTHING` 保证，任一写入异常整体回滚。
+- 导入仅接受 `.xlsx`、10MB；只按名称读取“标准周期”Sheet，最多5000个非空数据行，其他Sheet全部忽略，不限制业务Sheet数量。缺少目标页时明确提示，不回退读取其他页。拒绝宏、外部链接和加密文件。本模块只读取固定业务列；业务字段公式只取Excel已保存的文本/数字结果，禁止服务端重算。缺少缓存或Excel单元格结果错误属于错误，不能把POI默认的无缓存0当成有效周期。原工作簿副本沿用公共标注与安全下载，本菜单业务Sheet追加列名及“导入错误标注”Sheet信息列均使用“导入结果提示”；兼容旧“额外提示”标注文件重新导入。缺项及文件内重复通过warningFileName返回文件，不计错误，补全后可完整重导。下载模板只含“标准周期”Sheet，不追加填写说明，文件名为“标准工序模板库导入模板_v2.xlsx”；上传弹窗不附加长篇格式说明。
+- `total/success/skipped` 统计原表物理业务行，`created/existingCount/invalidGroupCount/incompleteGroupCount` 独立统计新增、已有、错误与不完整分组；`errorCount/errorRowCount` 只统计错误，`warningCount/warningRowCount/warnings` 独立返回缺项提示。仅有提示时status=partial、failed=false、failedCount=0，完整组继续新增，弹窗保留提示，新增后刷新列表；全部不完整时不写入。真正校验失败统一 `status=failed, failed=true, success=0, created=0, skipped=0, failedCount=total`；文件保留完整原文件，修正后重新上传。
+- 重复提示明确区分`fileDuplicateCount`（文件内后续重复）与`databaseExistingCount`（有效唯一候选与库内已有冲突），摘要分别写“文件内重复跳过”“库内已有跳过”，兼容字段existingCount保留两者合计。文件内每个后续重复组均定位原工序单元格，标注原行号、部件及首次出现行号；不完整计数独立，不因重复提示增加。全部文件内重复明细与缺项提示均写入“导入错误标注”Sheet，不受API前100项展示上限影响；重复仍不覆盖首条或已有周期。
+- 每条重复提示正文必须同时明确两端实际坐标，例如“第125行（M125，转子）与第38行（M38，转子）重复”，逐条对应其自身业务键的首次出现行；第三次重复仍指向第一条，不能统一引用一个行号。该正文同时进入业务Sheet的“导入结果提示”列与“导入错误标注”Sheet，不要求用户自行拼接行号列和原因。
+- 列偏好 `basic-standard-process-template` 按本次已确认展示范围仅注册五个业务字段；审计字段入库但不加入本列表，操作及辅助列排除。迁移、回滚和核验脚本位于 `sql/sfjz_standard_process_template*_pg_20261203.sql`，仅本次明确授权的开发库执行。
+
 ## Scenario: Five-Menu Hard-Code Governance
 
 ### 1. Scope / Trigger

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfStandardProcessTemplateMapper">
+    <resultMap id="TemplateResult" type="com.liangyu.system.domain.SfStandardProcessTemplate">
+        <id property="templateId" column="template_id"/>
+        <result property="productType" column="product_type"/>
+        <result property="componentName" column="component_name"/>
+        <result property="processName" column="process_name"/>
+        <result property="workArea" column="work_area"/>
+        <result property="standardCycle" column="standard_cycle"/>
+        <result property="createUserId" column="create_user_id"/>
+        <result property="updateUserId" column="update_user_id"/>
+        <result property="createBy" column="create_by"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+    <select id="selectList" resultMap="TemplateResult">
+        select * from sf_standard_process_template
+        where del_flag = '0'
+        <if test="productType != null and productType != ''">and product_type like concat('%', #{productType}, '%')</if>
+        <if test="componentName != null and componentName != ''">and component_name = #{componentName}</if>
+        <if test="processName != null and processName != ''">and process_name like concat('%', #{processName}, '%')</if>
+        <if test="workArea != null and workArea != ''">and work_area like concat('%', #{workArea}, '%')</if>
+        <if test="standardCycle != null and standardCycle != ''">and standard_cycle = #{standardCycle}</if>
+        <if test="filter != null and filter != ''">
+            and (product_type like concat('%', #{filter}, '%') or component_name like concat('%', #{filter}, '%')
+                or process_name like concat('%', #{filter}, '%') or work_area like concat('%', #{filter}, '%')
+                or standard_cycle like concat('%', #{filter}, '%'))
+        </if>
+        order by ${params.pageOrderBy}
+    </select>
+    <select id="selectById" resultMap="TemplateResult">
+        select * from sf_standard_process_template where template_id = #{id} and del_flag = '0'
+    </select>
+    <select id="selectDuplicateId" resultType="java.lang.Long">
+        select template_id from sf_standard_process_template where del_flag = '0'
+        and product_type = #{productType} and component_name = #{componentName}
+        and process_name = #{processName} and work_area = #{workArea}
+        <if test="templateId != null">and template_id != #{templateId}</if>
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="templateId" keyColumn="template_id">
+        insert into sf_standard_process_template(product_type, component_name, process_name, work_area, standard_cycle,
+            create_user_id, create_by)
+        values (#{productType}, #{componentName}, #{processName}, #{workArea}, #{standardCycle,jdbcType=VARCHAR}, #{createUserId}, #{createBy})
+    </insert>
+    <!-- 已有记录完全不改；并发导入由有效记录唯一索引兜底。 -->
+    <insert id="insertIncremental">
+        insert into sf_standard_process_template(product_type, component_name, process_name, work_area, standard_cycle,
+            create_user_id, create_by) values
+        <foreach collection="rows" item="r" separator=",">
+            (#{r.productType}, #{r.componentName}, #{r.processName}, #{r.workArea}, #{r.standardCycle,jdbcType=VARCHAR}, #{r.createUserId}, #{r.createBy})
+        </foreach>
+        on conflict (product_type, component_name, process_name, work_area) where del_flag = '0' do nothing
+    </insert>
+    <update id="update">
+        update sf_standard_process_template set product_type=#{productType}, component_name=#{componentName},
+            process_name=#{processName}, work_area=#{workArea}, standard_cycle=#{standardCycle,jdbcType=VARCHAR},
+            update_user_id=#{updateUserId}, update_by=#{updateBy}, update_time=current_timestamp
+        where template_id=#{templateId} and del_flag='0'
+    </update>
+    <update id="deleteByIds">
+        update sf_standard_process_template set del_flag=template_id::text,
+            update_user_id=#{userId}, update_by=#{username}, update_time=current_timestamp
+        where del_flag='0' and template_id in
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+    </update>
+</mapper>

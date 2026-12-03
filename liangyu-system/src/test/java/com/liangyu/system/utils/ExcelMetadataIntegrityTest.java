@@ -79,7 +79,7 @@ class ExcelMetadataIntegrityTest
         sheet.createRow(1).createCell(0).setCellValue("原值");
         Object colors = ReflectionTestUtils.invokeMethod(ExcelImportErrorFileUtils.class, "prepareColors", workbook);
         var marks = List.of(new ExcelImportErrorFileUtils.ErrorMark("业务", 1, 0, 0, 0, "待修正"));
-        ReflectionTestUtils.invokeMethod(ExcelImportErrorFileUtils.class, "markWorkbook", workbook, marks, colors, Map.of());
+        ReflectionTestUtils.invokeMethod(ExcelImportErrorFileUtils.class, "markWorkbook", workbook, marks, colors, Map.of(), "错误说明");
         workbook.createSheet("导入错误标注");
         return workbook;
     }
