@@ -27,6 +27,10 @@ class SysUserBusinessOptionsTest
         var method = SysUserController.class.getMethod("options", String.class, String.class, Long.class,
                 String.class, String.class, String.class, String.class, String.class, String.class, Integer.class, Integer.class, String.class);
         var expression = new SpelExpressionParser().parseExpression(method.getAnnotation(PreAuthorize.class).value());
+        context.setVariable("businessScope", "workContact");
+        assertEquals(false, expression.getValue(context, Boolean.class));
+        when(workflow.hasWorkflowActionPermission(1)).thenReturn(true);
+        assertEquals(true, expression.getValue(context, Boolean.class));
         context.setVariable("businessScope", "witnessNotice");
         assertEquals(false, expression.getValue(context, Boolean.class));
         when(workflow.hasWorkflowActionPermission(4)).thenReturn(true);

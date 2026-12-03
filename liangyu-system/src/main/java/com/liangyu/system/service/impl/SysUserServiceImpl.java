@@ -464,7 +464,14 @@ public class SysUserServiceImpl implements ISysUserService
     public List<SysUser> selectBusinessUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
     {
         user.setStatus("0");
-        user.setActiveFlag("Y");
+        if (Boolean.TRUE.equals(user.getParams().get("workContactHeads")))
+        {
+            user.setActiveFlag(null);
+        }
+        else
+        {
+            user.setActiveFlag("Y");
+        }
         user.getParams().remove("dataScope");
         return queryUserOptions(user, ids, deptIds, pageNum, pageSize);
     }

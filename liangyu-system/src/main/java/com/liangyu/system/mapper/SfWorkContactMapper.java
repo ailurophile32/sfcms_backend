@@ -5,6 +5,7 @@ import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview.UserSummary;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 
@@ -18,6 +19,16 @@ import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
  */
 public interface SfWorkContactMapper
 {
+    String selectDeptHeadMemory(Long deptId);
+
+    List<UserSummary> selectEligibleDeptHeads(
+            @Param("ids") List<Long> ids);
+
+    int updateDeptHeadSnapshot(SfWorkContact contact);
+
+    int rememberDeptHeads(@Param("deptId") Long deptId, @Param("json") String json,
+            @Param("operator") String operator, @Param("userId") Long userId);
+
     /** 查询未删除草稿列表；输入搜索条件，输出台账行，约束为不读取软删除数据。 */
     List<SfWorkContact> selectWorkContactList(SfWorkContact contact);
 

@@ -111,6 +111,8 @@ public class SysUserController extends BaseController
     @PreAuthorize("(#businessScope == null and @ss.hasPermi('system:user:list'))"
             + " or (#businessScope == 'witnessNotice' and (@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')"
             + " or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())))"
+            + " or (#businessScope == 'workContact' and (@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')"
+            + " or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())))"
             + " or (#businessScope == 'workArea' and @ss.hasAnyPermi('basicSettings:workArea:add,basicSettings:workArea:edit'))")
     @GetMapping("/options")
     public AjaxResult options(@RequestParam(required = false) String keyword,
@@ -135,6 +137,10 @@ public class SysUserController extends BaseController
         user.setStatus(status);
         user.setActiveFlag(activeFlag);
         boolean userManagement = businessScope == null;
+        if ("workContact".equals(businessScope))
+        {
+            user.getParams().put("workContactHeads", true);
+        }
         // 业务选人仅查询启用账号，不授予用户管理权限或返回账号管理资料。
         List<SysUser> options = userManagement
                 ? userService.selectUserOptions(user, ids, deptIds, pageNum, pageSize)

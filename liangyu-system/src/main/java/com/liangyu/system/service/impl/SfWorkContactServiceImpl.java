@@ -82,7 +82,7 @@ import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.domain.SysWorkflowInstance;
-import com.liangyu.system.utils.DeptMinisterPostMatcher;
+import com.liangyu.system.domain.vo.WorkContactDeptHeadPreview.UserSummary;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
@@ -257,7 +257,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 按所选涉及事业部严格在本部门内匹配正部长岗位人员，区分已激活与未激活返回预览结果。
+     * 优先回显有效的事业部记忆，未配置或全部失效时按启用部长岗位取候选。
      */
     @Override
     public WorkContactDeptHeadPreview previewDeptHeadNotification(Long deptId)
@@ -275,6 +275,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             return preview;
         }
         preview.setDeptName(dept.getDeptName());
+        String memory = workContactMapper == null ? null : workContactMapper.selectDeptHeadMemory(deptId);
+        if (memory != null)
+        {
+            List<UserSummary> users = currentHeads(snapshotIds(memory));
+            if (!users.isEmpty())
+            {
+                preview.setSource("memory");
+                preview.setActiveUsers(users.stream().filter(SfWorkContactServiceImpl::isActiveHead).toList());
+                preview.setInactiveUsers(users.stream().filter(user -> !isActiveHead(user)).toList());
+                return preview;
+            }
+        }
         if (workflowPostMapper == null)
         {
             return preview;
@@ -293,16 +305,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 continue;
             }
-            if (!DeptMinisterPostMatcher.isDepartmentMinisterPost(
-                    candidate.getPostName(), dept.getDeptName(), dept.getParentName()))
-            {
-                continue;
-            }
             WorkContactDeptHeadPreview.UserSummary summary = new WorkContactDeptHeadPreview.UserSummary(
                     candidate.getUserId(),
                     StringUtils.trimToEmpty(candidate.getUserName()),
                     StringUtils.defaultIfBlank(StringUtils.trimToNull(candidate.getNickName()),
-                            StringUtils.trimToEmpty(candidate.getUserName())));
+                            StringUtils.trimToEmpty(candidate.getUserName())), candidate.getActiveFlag());
             if ("Y".equalsIgnoreCase(StringUtils.trimToEmpty(candidate.getActiveFlag())))
             {
                 activeUsers.putIfAbsent(candidate.getUserId(), summary);
@@ -317,6 +324,87 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         preview.setActiveUsers(new ArrayList<>(activeUsers.values()));
         preview.setInactiveUsers(new ArrayList<>(inactiveUsers.values()));
         return preview;
+    }
+
+    private static boolean isActiveHead(UserSummary user)
+    {
+        return user != null && "Y".equalsIgnoreCase(StringUtils.trimToEmpty(user.getActiveFlag()));
+    }
+
+    private String headSnapshot(List<UserSummary> users)
+    {
+        List<UserSummary> snapshot = users.stream()
+                .map(user -> new UserSummary(user.getUserId(), user.getUserName(), user.getNickName()))
+                .toList();
+        return JSON.toJSONString(snapshot);
+    }
+
+    private List<UserSummary> parseHeadSnapshots(String json)
+    {
+        if (StringUtils.isBlank(json))
+        {
+            return List.of();
+        }
+        try
+        {
+            List<UserSummary> parsed = JSON.parseArray(json, UserSummary.class);
+            if (parsed == null || parsed.isEmpty())
+            {
+                return List.of();
+            }
+            return parsed.stream().filter(user -> user != null && user.getUserId() != null).toList();
+        }
+        catch (Exception ignored)
+        {
+            return List.of();
+        }
+    }
+
+    private List<Long> snapshotIds(String json)
+    {
+        return parseHeadSnapshots(json).stream().map(UserSummary::getUserId).distinct().toList();
+    }
+
+    private List<UserSummary> currentHeads(List<Long> ids)
+    {
+        if (ids == null || ids.isEmpty() || workContactMapper == null) return List.of();
+        List<Long> cleanIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (cleanIds.isEmpty()) return List.of();
+        List<UserSummary> eligible = workContactMapper.selectEligibleDeptHeads(cleanIds);
+        if (eligible == null || eligible.isEmpty()) return List.of();
+        Map<Long, UserSummary> users = new HashMap<>();
+        eligible.forEach(user -> {
+            if (user != null && user.getUserId() != null)
+            {
+                users.put(user.getUserId(), user);
+            }
+        });
+        return cleanIds.stream().map(users::get).filter(Objects::nonNull).toList();
+    }
+
+    private void saveSelectedHeads(SfWorkContact contact, String previous, String operator, Long userId)
+    {
+        List<Long> submitted = contact.getInvolvedDeptHeadIds();
+        contact.setInvolvedDeptHeadJson(previous);
+        if (submitted == null) return;
+        List<Long> ids = submitted.stream().filter(Objects::nonNull).distinct().toList();
+        // 原样保存旧单时保留姓名快照，避免人员停用后阻断其它字段的编辑。
+        if (previous != null && ids.equals(snapshotIds(previous)) && !contact.isDeptHeadsManuallyChanged()) return;
+        List<UserSummary> users = currentHeads(ids);
+        if (users.size() != ids.size())
+        {
+            throw new ServiceException("涉及事业部负责人包含无效或已停用的内部人员，请重新选择");
+        }
+        if (!ids.isEmpty() && (contact.getInvolvedDeptIds() == null || contact.getInvolvedDeptIds().isEmpty()))
+        {
+            throw new ServiceException("请先选择涉及事业部");
+        }
+        String json = headSnapshot(users);
+        contact.setInvolvedDeptHeadJson(json);
+        if (!ids.isEmpty() && contact.isDeptHeadsManuallyChanged() && contact.getInvolvedDeptIds().size() == 1)
+        {
+            workContactMapper.rememberDeptHeads(contact.getInvolvedDeptIds().get(0), json, operator, userId);
+        }
     }
 
     /**
@@ -730,6 +818,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         assertVisible(contactId, currentUsername, currentUserId);
         fillWorkflowDisplay(contact, currentUsername, currentUserId);
+        if (contact.getInvolvedDeptHeadJson() != null)
+        {
+            List<UserSummary> saved = parseHeadSnapshots(contact.getInvolvedDeptHeadJson());
+            List<Long> ids = saved.stream().map(UserSummary::getUserId).distinct().toList();
+            Map<Long, String> active = new HashMap<>();
+            currentHeads(ids).forEach(user -> active.put(user.getUserId(), user.getActiveFlag()));
+            saved.forEach(user -> user.setActiveFlag(active.getOrDefault(user.getUserId(), "N")));
+            contact.setInvolvedDeptHeads(saved);
+            contact.setInvolvedDeptHeadIds(ids);
+        }
         return contact;
     }
 
@@ -805,6 +903,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
         normalizeDraftForSave(contact, operName, currentUserId);
+        saveSelectedHeads(contact, null, operName, currentUserId);
         return draftWriter.insertDraft(contact, operName);
     }
 
@@ -832,6 +931,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SfWorkContact existing = requireDraftForUpdate(
                 contact.getContactId(), contact.getRevision(), operName, currentUserId);
         normalizeDraftForSave(contact, operName, currentUserId);
+        saveSelectedHeads(contact, existing.getInvolvedDeptHeadJson(), operName, currentUserId);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
         contact.setUpdateBy(operName);
@@ -1064,6 +1164,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             mergeInformationEntry(contact, request.getInformation());
             normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
+            saveSelectedHeads(contact, contact.getInvolvedDeptHeadJson(), operName, currentUserId);
             contact.setRevision(contact.getRevision() + 1);
             contact.setUpdateBy(operName);
             if (workContactMapper.updateWorkContact(contact) != 1)
@@ -2425,6 +2526,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         target.setSubject(source.getSubject());
         target.setProblemCategory(source.getProblemCategory());
         target.setInvolvedDeptIds(source.getInvolvedDeptIds());
+        target.setInvolvedDeptHeadIds(source.getInvolvedDeptHeadIds());
+        target.setDeptHeadsManuallyChanged(source.isDeptHeadsManuallyChanged());
         target.setSupervisionOpinion(source.getSupervisionOpinion());
         target.setFeedbackAttachmentJson(source.getFeedbackAttachmentJson());
         target.setRemark(source.getRemark());
@@ -3041,30 +3144,41 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             return;
         }
-        List<Long> deptIds = contact.getInvolvedDeptIds();
-        if (deptIds == null || deptIds.isEmpty())
+        Map<Long, UserSummary> recipients = new LinkedHashMap<>();
+        List<UserSummary> selected;
+        if (contact.getInvolvedDeptHeadJson() == null)
         {
-            deptIds = readDepartmentIds(contact.getInvolvedDeptJson());
-        }
-        if (deptIds.isEmpty())
-        {
-            return;
-        }
-        Map<Long, WorkContactDeptHeadPreview.UserSummary> recipients = new LinkedHashMap<>();
-        for (Long deptId : deptIds)
-        {
-            WorkContactDeptHeadPreview preview = previewDeptHeadNotification(deptId);
-            if (preview != null && preview.getActiveUsers() != null)
+            List<Long> deptIds = contact.getInvolvedDeptIds();
+            if (deptIds == null || deptIds.isEmpty())
             {
-                for (WorkContactDeptHeadPreview.UserSummary user : preview.getActiveUsers())
+                deptIds = readDepartmentIds(contact.getInvolvedDeptJson());
+            }
+            Map<Long, UserSummary> defaults = new LinkedHashMap<>();
+            for (Long deptId : deptIds)
+            {
+                WorkContactDeptHeadPreview preview = previewDeptHeadNotification(deptId);
+                if (preview != null)
                 {
-                    if (user != null && user.getUserId() != null)
+                    if (preview.getActiveUsers() != null)
                     {
-                        recipients.putIfAbsent(user.getUserId(), user);
+                        preview.getActiveUsers().forEach(user -> defaults.putIfAbsent(user.getUserId(), user));
+                    }
+                    if (preview.getInactiveUsers() != null)
+                    {
+                        preview.getInactiveUsers().forEach(user -> defaults.putIfAbsent(user.getUserId(), user));
                     }
                 }
             }
+            selected = new ArrayList<>(defaults.values());
+            contact.setInvolvedDeptHeadJson(headSnapshot(selected));
+            workContactMapper.updateDeptHeadSnapshot(contact);
         }
+        else
+        {
+            selected = currentHeads(snapshotIds(contact.getInvolvedDeptHeadJson()));
+        }
+        selected.stream().filter(SfWorkContactServiceImpl::isActiveHead)
+                .forEach(user -> recipients.put(user.getUserId(), user));
         if (recipients.isEmpty())
         {
             return;

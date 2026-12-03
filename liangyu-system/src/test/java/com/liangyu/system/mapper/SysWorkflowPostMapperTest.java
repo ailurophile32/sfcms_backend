@@ -41,12 +41,13 @@ class SysWorkflowPostMapperTest
         sql("create table sys_hrp_post(post_id bigint primary key, post_name varchar(100), hrp_dept_code varchar(64), "
                 + "dept_id bigint, status varchar(1))");
         sql("create table sys_user(user_id bigint primary key, user_name varchar(30), nick_name varchar(30), post_id bigint, "
-                + "status varchar(1), del_flag varchar(20), active_flag varchar(1))");
+                + "status varchar(1), del_flag varchar(20), active_flag varchar(1), user_type varchar(2) default '00')");
         sql("insert into sys_dept values (1,'制造部','0'),(2,'质量部','0')");
         // 14 与 10 同部门同名（含首尾空格），15/16/17 未匹配本地部门，按 HRP 组织编码区分。
         sql("insert into sys_hrp_post values (10,'工程师','H1',1,'0'),(11,'工程师','H2',2,'0'),(13,'停用岗','H1',1,'1'),"
                 + "(14,' 工程师 ','H1',1,'0'),(15,'主管','X1',null,'0'),(16,'主管','X2',null,'0'),(17,'主管',null,null,'0')");
-        sql("insert into sys_user values (100,'u100','甲',10,'0','0','Y'),(101,'u101','乙',10,'1','0','Y'),"
+        sql("insert into sys_user(user_id,user_name,nick_name,post_id,status,del_flag,active_flag) values "
+                + "(100,'u100','甲',10,'0','0','Y'),(101,'u101','乙',10,'1','0','Y'),"
                 + "(102,'u102','丙',10,'0','0','N'),(103,'u103','丁',10,'0','103','Y'),(104,'u104','戊',11,'0','0','Y'),"
                 + "(105,'u105','己',13,'0','0','Y'),(106,'u106','庚',14,'0','0','Y'),(107,'u107','辛',15,'0','0','Y')");
     }
@@ -124,9 +125,11 @@ class SysWorkflowPostMapperTest
     {
         sql("insert into sys_hrp_post values (20,'部长','H1',1,'0'),(21,'部长兼总工','H1',1,'0'),"
                 + "(22,'部长','H1',1,'1'),(23,'部长','H2',2,'0')");
-        sql("insert into sys_user values (200,'m1','张部长',20,'0','0','Y'),(201,'m2','李未激活',21,'0','0','N'),"
-                + "(202,'m3','停用人',20,'1','0','Y'),(203,'m4','已删人',20,'0','203','Y'),"
-                + "(204,'m5','停用岗人',22,'0','0','Y'),(205,'m6','他部部长',23,'0','0','Y')");
+        sql("insert into sys_user(user_id,user_name,nick_name,post_id,status,del_flag,active_flag,user_type) values "
+                + "(200,'m1','张部长',20,'0','0','Y','00'),(201,'m2','李未激活',21,'0','0','N','00'),"
+                + "(202,'m3','停用人',20,'1','0','Y','00'),(203,'m4','已删人',20,'0','203','Y','00'),"
+                + "(204,'m5','停用岗人',22,'0','0','Y','00'),(205,'m6','他部部长',23,'0','0','Y','00'),"
+                + "(206,'m7','外部人',20,'0','0','Y','01')");
 
         List<DeptPostUserCandidate> candidates = mapper.selectDeptPostUserCandidates(1L, "部长");
 
