@@ -1,0 +1,32 @@
+{
+  "id": "standard-process-template-name-sync",
+  "name": "standard-process-template-name-sync",
+  "title": "标准工序与见证点模板名称同步",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-12-03",
+  "completedAt": "2026-12-03",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "../../../../sfjzcms_ui/.scratch/standard-process-template-name-sync/PRD.md",
+    "../../../../sfjzcms_ui/.scratch/standard-process-template-name-sync/verification.md",
+    "sql/sfjz_witness_template_orphan_process_cleanup_README.md",
+    "../../../../sfjzcms_ui/.scratch/standard-process-template-name-simple/PRD.md",
+    "../../../../sfjzcms_ui/.scratch/standard-process-template-name-simple/verification.md"
+  ],
+  "notes": "已完成同步功能、开发库726条授权逻辑清理及其他环境可移植SQL。后端/SQL18项、前端17项通过，构建通过；全仓库历史类型/策略问题未扩大。重新打开见证点模板重新加载列表和meta。未执行真实名称同步、浏览器验收或提交。\n用户最新要求已实现：四列独立名称去重统计，不级联、不分页，可仅选一个名称同步；mappings部分提交保留未选字段及快照、字典value。后端21项、前端24项及构建通过，开发服务26784重载HTTP200；未执行真实业务同步，无新增类型/规范问题。当前交付主记录为前端standard-process-template-name-simple。",
+  "meta": {}
+}

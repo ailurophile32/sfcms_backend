@@ -1,5 +1,16 @@
 # Module Metadata and Supervision Agreement Contracts
 
+## 标准工序模板与见证点模板名称同步（2026-12-03）
+
+- 标准工序模板菜单的独立按钮权限为`basicSettings:standardProcessTemplate:sync`；`GET /basicSettings/standardProcessTemplate/sync/preview`、`POST /sync/check`、`POST /sync`均要求该权限，最后两项路径沿同一基础路径。普通新增、列表或字典权限不能替代同步权限；真实操作人取登录会话。只添加按钮菜单，不自动授权普通角色。
+- 复用`sf_witness_point_template`和`sf_dict_data/sf_dict_type/sf_dict_ref`，不新增业务表或字段。按用户最新确认，仅统一四种字段的叫法：四字段独立去重、独立统计；下拉只取标准模板的对应字段，既不拼接也不级联，不再校验四字段是否属于同一条标准记录。工区/工序来源以实际字典label显示，不把历史错误快照当字典编码。
+- 预览返回`version/fields/affectedTemplates/sharedMenus`；`fields`按产品类型、部件、工区、工序排列，每项含`key/label/sources/options`。来源含`source/templateCount/blockedReason`，列出该字段尚不同名或该字段快照待修复的名称；选项含`value`（代表该名称的有效标准模板ID）与`label`（仅该字段值）。同名目标只保留一个代表ID；已经同名且快照一致的字段不要求再选择。
+- 预检及确认请求改为`{version,mappings:[{field,source,standardTemplateId}]}`，至少一项即可，最多10000项；每项字段限定`productType/componentName/workArea/processName`，同字段来源不能重复，目标由服务端从有效标准记录相应字段提取，不接受任意目标文本。旧`matches/groupId`请求不再有效，空请求/非法字段由Bean校验与Service双层拒绝；前后端须同步发布。只预检和应用本次选择，未选名称、未选字段及其旧快照保持原样；未选的缺失字典或未统一名称不阻断本次单项。
+- 产品类型、部件按所选原名称批量写回所有同名有效模板；工区/工序按可被见证点菜单引用的稳定dict_code改label，value始终保持不变，且只更新这一个所选字段在所有相关有效模板的名称快照。维护已被引用停用项保留停用状态，不恢复删除字典、不猜测dict_code代替value。标准库、见证点、核电标志、修正天数、创建审计和历史删除模板不变；真实更新字典label时更新字典类型审计，使现有版本通知生效。
+- 预览与预检只读重复读事务，确认时仍按类型→引用→字典项/模板→标准库锁定并重读版本；保留来源/目标存在、字典可见且无歧义、同一code目标一致、最终label重名及长度、最终六项唯一键校验。仅保留实际数据约束，不要求补齐其他映射，不校验四字段组合或共享名称是否对应同一条标准。全部选中项先预检再写入，任一异常全批回滚；直接名称交换在事务内暂存，避免非延迟唯一索引误报。
+- 前端使用公共Modal/Select/Table恢复四组左右对照，四列清单之间独立、同行无业务关联；每列显示待统一项数/已选项数，完整清单虚拟上下滚动，无页签、分页或组合例外页。下拉打开才提供完整选项，关闭保留所选label。临时名称录入网格按弹层列偏好排除条款不注册台账偏好。只选一项就自动预检，通过后可确认；请求失败保留选择，取消不写库，重复点击只发一次写入，过期预检响应丢弃，成功后保留列表刷新回调。
+- 已授权开发库执行权限迁移`sfjz_standard_process_name_sync_permission_pg_20261203.sql`，回滚/核验同名后缀文件。用户补充要求删除缺失工序字典引用的模板，已逻辑删除明确的726个ID并保留快照和`sfjz_witness_template_orphan_process_cleanup_20261203_192523_*`恢复资产；停用但存在项保留。功能交付不自动替用户选择真实匹配或执行名称同步。
+
 ## 标准工序模板库（2026-12-03）
 
 - 独立接口 `/basicSettings/standardProcessTemplate` 提供 `list/meta/{templateId}`、新增、编辑、删除、`importData` 和 `importTemplate`。权限前缀相同；导入只要求 `import`，不要求 `edit`，不自动授权普通角色。

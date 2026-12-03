@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfStandardProcessTemplateSyncMapper">
+    <select id="selectSources" resultMap="com.liangyu.system.mapper.SfWitnessPointTemplateMapper.SfWitnessPointTemplateResult">
+        select * from sf_witness_point_template where del_flag='0' order by template_id
+    </select>
+    <select id="selectStandards" resultMap="com.liangyu.system.mapper.SfStandardProcessTemplateMapper.TemplateResult">
+        select * from sf_standard_process_template where del_flag='0' order by template_id
+    </select>
+    <select id="selectDictionaries" resultType="com.liangyu.system.domain.dto.SfStandardProcessTemplateSync$Dictionary">
+        select d.dict_code as "dictCode",d.dict_id as "dictId",t.dict_type as "dictType",
+            d.dict_value as "dictValue",d.dict_label as "dictLabel",d.status,t.status as "typeStatus",
+            (t.menu_id=144 or exists(select 1 from sf_dict_ref r where r.dict_id=t.dict_id and r.menu_id=144)) as visible
+        from sf_dict_data d join sf_dict_type t on t.dict_id=d.dict_id
+        where d.del_flag='0' and t.del_flag='0' and t.dict_type in ('work_area','plan_process')
+        order by d.dict_code
+    </select>
+    <select id="selectDictionaryUses" resultType="com.liangyu.system.domain.dto.SfStandardProcessTemplateSync$DictionaryUse">
+        select distinct t.dict_id as "dictId",m.menu_id as "menuId",m.menu_name as "menuName"
+        from sf_dict_type t join sys_menu m on m.menu_id=t.menu_id
+            or exists(select 1 from sf_dict_ref r where r.dict_id=t.dict_id and r.menu_id=m.menu_id)
+        where t.del_flag='0' and t.dict_type in ('work_area','plan_process') order by "dictId","menuId"
+    </select>
+    <!-- 批量管理员动作先冻结输入再重读；与字典维护的类型→字典项锁顺序一致。 -->
+    <select id="lockForSync" resultType="java.lang.String">
+        set local lock_timeout='5s';
+        lock table sf_dict_type in exclusive mode;
+        lock table sf_dict_ref in share mode;
+        lock table sf_dict_data,sf_witness_point_template in share row exclusive mode;
+        lock table sf_standard_process_template in share mode
+    </select>
+    <!-- 非延迟唯一索引下先暂存本批待改直接名称，支持最终集合合法的名称交换；事务外不可见。 -->
+    <update id="stageTemplateNames">
+        update sf_witness_point_template set product_type=concat(#{prefix},template_id)
+        where del_flag='0' and template_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+    <update id="updateTemplates">
+        update sf_witness_point_template t set product_type=v.product_type,component_name=v.component_name,
+            work_area_name=v.work_area,plan_process_name=v.process_name,
+            update_user_id=#{userId},update_by=#{username},update_time=current_timestamp
+        from (values <foreach collection="rows" item="r" separator=",">
+            (#{r.templateId}::bigint,#{r.names.productType}::varchar,#{r.names.componentName}::varchar,
+             #{r.names.workArea}::varchar,#{r.names.processName}::varchar)
+        </foreach>) v(id,product_type,component_name,work_area,process_name)
+        where t.template_id=v.id and t.del_flag='0'
+    </update>
+    <update id="updateDictionaryLabels">
+        update sf_dict_data d set dict_label=v.label,update_user_id=#{userId},update_by=#{username},update_time=current_timestamp
+        from (values <foreach collection="rows" item="r" separator=",">
+            (#{r.dictCode}::bigint,#{r.label}::varchar)
+        </foreach>) v(code,label) where d.dict_code=v.code and d.del_flag='0'
+    </update>
+    <update id="touchDictionaryTypes">
+        update sf_dict_type set update_user_id=#{userId},update_by=#{username},update_time=clock_timestamp()
+        where del_flag='0' and dict_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+</mapper>

@@ -26,6 +26,7 @@ import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.usermodel.DataValidation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -150,11 +151,11 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
         SfImportTemplateService templates = new SfImportTemplateService();
         org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictDataService);
         setField("importTemplateService", templates);
-        when(dictDataService.selectDictDataByDictType("work_area"))
+        when(dictDataService.selectDictDataByType(144L, "work_area"))
             .thenReturn(List.of(dict("电装（试装）", "area-a")));
-        when(dictDataService.selectDictDataByDictType("witness_point"))
+        when(dictDataService.selectDictDataByType(144L, "witness_point"))
             .thenReturn(List.of(dict("交流阻抗的测定", "1")));
-        when(dictDataService.selectDictDataByDictType("plan_process"))
+        when(dictDataService.selectDictDataByType(144L, "plan_process"))
             .thenReturn(List.of(dict("已有工序", "3")));
     }
 
@@ -344,7 +345,26 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
             assertEquals("见证点", header.getCell(4).getStringCellValue());
             assertEquals("工序名称", header.getCell(5).getStringCellValue());
             assertEquals("匹配修正天数", header.getCell(6).getStringCellValue());
-            assertEquals("模板版本：V2；更新日期：2026-10-30；模板结构：固定业务字段",
+            for (int column : List.of(2, 5))
+            {
+                DataValidation validation = workbook.getSheetAt(0).getDataValidations().stream()
+                    .filter(item -> item.getRegions().getCellRangeAddresses()[0].getFirstColumn() == column)
+                    .findFirst().orElseThrow();
+                assertTrue(validation.getShowErrorBox(), "工区和工序名称必须阻止非字典名称");
+                assertEquals(DataValidation.ErrorStyle.STOP, validation.getErrorStyle());
+                assertTrue(workbook.getName(validation.getValidationConstraint().getFormula1())
+                    .getRefersToFormula().contains("字典参考"));
+                assertTrue(header.getCell(column).getCellComment().getString().getString()
+                    .contains("缺失或停用时先维护基础数据"));
+            }
+            DataValidation witnessValidation = workbook.getSheetAt(0).getDataValidations().stream()
+                .filter(item -> item.getRegions().getCellRangeAddresses()[0].getFirstColumn() == 4)
+                .findFirst().orElseThrow();
+            assertEquals(false, witnessValidation.getShowErrorBox(), "见证点继续允许确认新增");
+            assertTrue(workbook.getSheetAt(0).getDataValidations().stream()
+                .noneMatch(item -> item.getRegions().getCellRangeAddresses()[0].getFirstColumn() == 3),
+                "部件名称不增加字典限制");
+            assertEquals("模板版本：V2；更新日期：2026-12-03；模板结构：固定业务字段",
                 workbook.getSheet("填写说明").getRow(0).getCell(1).getStringCellValue());
         }
     }
