@@ -152,6 +152,32 @@ class StandardProcessTemplateExcelTest
     }
 
     @Test
+    void punctuationVariantsStayDistinctAndOnlyExactTrimmedKeysAreDuplicates() throws Exception
+    {
+        try (var workbook = workbook())
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                Row row = workbook.getSheetAt(0).createRow(i);
+                row.createCell(0).setCellValue(" 产 品（Ａ） ");
+                group(row, 4, i == 2 ? " 励磁机去毛、清理 " : " 励磁机去毛，清理 ",
+                    " 金 工（甲） ", i == 2 ? 0.5 : i == 1 ? 1 : 99);
+            }
+            var parsed = StandardProcessTemplateExcel.parse(bytes(workbook), "符号回归.xlsx");
+            assertEquals(2, parsed.rows().size());
+            assertEquals(1, parsed.duplicateGroups());
+            assertTrue(parsed.errors().isEmpty());
+            assertEquals("产 品（Ａ）", parsed.rows().get(0).getProductType());
+            assertEquals("金 工（甲）", parsed.rows().get(0).getWorkArea());
+            assertEquals(java.util.List.of("励磁机去毛，清理", "励磁机去毛、清理"),
+                parsed.rows().stream().map(r -> r.getProcessName()).toList());
+            assertEquals(java.util.List.of("1", "0.5"),
+                parsed.rows().stream().map(r -> r.getStandardCycle()).toList());
+            assertEquals(4, parsed.warnings().get(0).rowNumber());
+        }
+    }
+
+    @Test
     void fileDuplicatesKeepFirstValidCycle() throws Exception
     {
         try (var workbook=workbook())

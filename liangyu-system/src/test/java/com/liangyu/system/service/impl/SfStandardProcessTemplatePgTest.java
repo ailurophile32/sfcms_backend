@@ -68,6 +68,50 @@ class SfStandardProcessTemplatePgTest
     }
 
     @Test
+    void punctuationVariantsPersistWithTheirOwnCyclesAndReimportPreservesAudit() throws Exception
+    {
+        String product = "template-symbol-" + UUID.randomUUID() + "（Ａ）";
+        try (var workbook = new XSSFWorkbook())
+        {
+            var sheet = workbook.createSheet("标准周期");
+            sheet.createRow(0).createCell(0).setCellValue("产品类型");
+            for (int i = 0; i < 2; i++)
+            {
+                var row = sheet.createRow(i + 1);
+                row.createCell(0).setCellValue(" " + product + " ");
+                row.createCell(45).setCellValue(i == 0 ? " 励磁机去毛，清理 " : " 励磁机去毛、清理 ");
+                row.createCell(49).setCellValue(" 金 工（甲） ");
+                row.createCell(54).setCellValue(i == 0 ? 1 : 0.5);
+            }
+            var bytes = new ByteArrayOutputStream();
+            workbook.write(bytes);
+            var input = new MockMultipartFile("file", "符号回归.xlsx", null, bytes.toByteArray());
+            var service = service(mapper);
+            new TransactionTemplate(manager).execute(status -> {
+                try
+                {
+                    var imported = service.importData(input, 1L, "template-symbol-test");
+                    assertEquals(2, imported.get("created"));
+                    assertEquals(0, imported.get("databaseExistingCount"));
+                    var before = jdbc.queryForList("select * from sf_standard_process_template where product_type=? order by template_id", product);
+                    assertEquals(java.util.List.of("励磁机去毛，清理", "励磁机去毛、清理"),
+                        before.stream().map(r -> r.get("process_name")).toList());
+                    assertEquals(java.util.List.of("1", "0.5"),
+                        before.stream().map(r -> r.get("standard_cycle")).toList());
+                    assertTrue(before.stream().allMatch(r -> "金 工（甲）".equals(r.get("work_area"))));
+                    var repeated = service.importData(input, 1L, "template-symbol-repeat");
+                    assertEquals(0, repeated.get("created"));
+                    assertEquals(2, repeated.get("databaseExistingCount"));
+                    assertEquals(before, jdbc.queryForList("select * from sf_standard_process_template where product_type=? order by template_id", product));
+                }
+                catch (Exception e) { throw new RuntimeException(e); }
+                finally { status.setRollbackOnly(); }
+                return null;
+            });
+        }
+    }
+
+    @Test
     void actualImportCrudAndReimportNeverChangeExistingCycleOrAudit() throws Exception
     {
         String product="template-test-"+UUID.randomUUID();
