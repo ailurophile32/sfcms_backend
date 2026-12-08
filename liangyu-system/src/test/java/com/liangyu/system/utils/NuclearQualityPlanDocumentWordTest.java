@@ -67,6 +67,35 @@ public class NuclearQualityPlanDocumentWordTest
         assertTrue(NuclearQualityPlanDocumentWord.missing(form,false,manual).stream().anyMatch(error -> error.contains("文件种类")));
     }
 
+    /** 页面补充DDP字段不参与原模板校验和文档生成，包含保留原件及手工生成两条路径。 */
+    @ParameterizedTest @ValueSource(booleans={true,false})
+    void ddpBasicFieldsDoNotChangeDocumentOrExportValidation(boolean cnnc) throws Exception
+    {
+        JSONObject original = form(cnnc);
+        JSONObject extended = JSON.parseObject(original.toJSONString());
+        List<String> keys = List.of("ddpState", "ddpBasis", "ddpPurpose", "ddpScope", "ddpManagement",
+                "ddpImplementation", "ddpWitness", "ddpRevision", "ddpPartNo");
+        keys.forEach(key -> extended.getJSONObject("data").put(key, "DDP_ONLY_" + key));
+        byte[] source = template(cnnc);
+        for (boolean manual : new boolean[] {true, false})
+        {
+            assertEquals(NuclearQualityPlanDocumentWord.missing(original, cnnc, manual),
+                    NuclearQualityPlanDocumentWord.missing(extended, cnnc, manual));
+            byte[] before = NuclearQualityPlanDocumentWord.generate(source, cnnc, original, manual, List.of(), List.of());
+            byte[] after = NuclearQualityPlanDocumentWord.generate(source, cnnc, extended, manual, List.of(), List.of());
+            try (var left = new XWPFDocument(new ByteArrayInputStream(before));
+                 var right = new XWPFDocument(new ByteArrayInputStream(after)))
+            {
+                assertEquals(left.getDocument().xmlText(), right.getDocument().xmlText());
+                assertFalse(right.getDocument().xmlText().contains("DDP_ONLY_"));
+            }
+        }
+        keys.forEach(key -> extended.getJSONObject("data").put(key, ""));
+        assertEquals("CFC", extended.getJSONObject("data").getString("state"));
+        assertEquals(NuclearQualityPlanDocumentWord.missing(original, cnnc, true),
+                NuclearQualityPlanDocumentWord.missing(extended, cnnc, true));
+    }
+
     public static List<Revision> revisions() throws Exception
     {
         ByteArrayOutputStream image = new ByteArrayOutputStream();
