@@ -58,6 +58,8 @@
                 <excludes>
                     <!-- 桌面独立构建已归档，服务器制品不携带其专用配置。 -->
                     <exclude>application-desktop.yml</exclude>
+                    <!-- 资源复制先于编译；不能提前触发重载，否则新 Controller 可能漏注册。 -->
+                    <exclude>.reloadtrigger</exclude>
                 </excludes>
             </resource>
             <!-- 操作手册源文件保留在根 doc；仅收录手册，禁止过滤 PDF 二进制内容。 -->

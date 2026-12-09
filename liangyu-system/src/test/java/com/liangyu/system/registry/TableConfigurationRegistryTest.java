@@ -309,6 +309,7 @@ class TableConfigurationRegistryTest
                 "system-form-code",
                 "system-workflow-config",
                 "basic-work-area-staff",
+                "basic-standard-process-template",
                 "basic-witness-template",
                 "basic-supervision-agreement",
                 "plan-nuclear-quality-plan", "plan-supplier-nuclear-quality-plan",

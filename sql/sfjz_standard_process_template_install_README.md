@@ -1,0 +1,19 @@
+# 跨环境部署：正常只执行两个SQL
+
+适用本系统其他PostgreSQL环境，基础业务及系统表位于public。先在数据库客户端选择需要部署的目标库；脚本会显示当前数据库、服务器和数据库账号，不写死开发库名称或菜单ID。本轮只交付脚本，未代执行其他环境。
+
+按以下顺序各执行整个文件（执行脚本模式，遇到错误停止，不只执行选中的一小段）：
+
+1. [通用结构及菜单安装](sfjz_standard_process_template_install_portable_pg.sql)：创建标准工序模板表，有效四字段唯一索引；标准周期直接为可空、无长度限制的varchar；一并创建列表菜单和查询/新增/编辑/删除/导入/同步6项按钮权限。工区设置所属父菜单、排序、菜单ID均动态取得，不自动分配普通角色。已有兼容对象可重复执行，已有业务数据与授权不变；同名旧表类型不符合或菜单权限归属异常会整批拒绝，不猜测改旧结构。事务中的序列取号可能留下正常空号，不会倒退序列。
+2. [通用缺失字典引用清理](sfjz_witness_template_orphan_process_cleanup_portable_pg.sql)：内置目标库/清理前后数量核验，先按批次备份完整原记录，再逻辑删除工序value找不到未删除plan_process字典项的有效见证点模板。停用但存在的字典项和已删除模板保留；字典缺失/为空时主动拒绝。记下输出cleanup_batch，COMMIT成功才算完成。
+
+不再额外执行12月3日的standard_process_template建表、cycle_optional、cycle_varchar或name_sync_permission四份历史正向脚本；前述第一份已合并其最终结构和权限。历史文件保留供追溯，726条固定ID清理脚本也不用于其他环境。
+
+见证点模板导入字典校验属于后端代码变更，没有额外SQL；仍须发布匹配的前后端程序。普通角色需要管理员按实际需要授权菜单及按钮。
+
+## 仅在需要恢复时使用
+
+- [撤销空表安装](sfjz_standard_process_template_install_rollback_portable_pg.sql)：模板表有任意记录、菜单已授权、已有非本安装创建的相关菜单或新增子菜单时都会拒绝；不删除业务数据、普通角色授权或其他环境原有菜单。新建表已投入使用时先备份并另行评估，不能强制运行该脚本。
+- [恢复清理批次](sfjz_witness_template_orphan_process_rollback_portable_pg.sql)：填写清理输出的批次号，仅恢复该批原删除标记及更新审计，后续修改或唯一键冲突整批拒绝。完整说明见[清理说明](sfjz_witness_template_orphan_process_cleanup_README.md)。
+
+恢复脚本不是正常部署要执行的第三、第四步。需要额外查看清理候选时，可选运行已有verify_portable脚本；正常的两个正向SQL已自带核验输出。

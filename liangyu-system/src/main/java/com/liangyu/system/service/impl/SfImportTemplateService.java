@@ -63,7 +63,7 @@ public class SfImportTemplateService
         switch (menu)
         {
             case "witness" -> {
-                note = "产品类型、是否核电、工区、部件名称、见证点、工序名称共同判重。";
+                note = "产品类型、是否核电、工区、部件名称、见证点、工序名称共同判重。工区、工序名称必须填写已有有效字典名称，任一错误整批不导入；缺少名称时先维护数据字典。";
                 rules.put("产品类型", "必填，填写产品类型名称，例如 1000MW水氢冷。");
                 rules.put("部件名称", "必填，填写部件名称，例如 转子装配。");
                 rules.put("见证点", "必填，填写见证点名称。");
@@ -73,7 +73,7 @@ public class SfImportTemplateService
                 businessOptions(options, menuId, "工区", "work_area");
                 businessOptions(options, menuId, "见证点", "witness_point");
                 businessOptions(options, menuId, "工序名称", "plan_process");
-                allowNew = Set.of("工区", "见证点", "工序名称");
+                allowNew = Set.of("见证点");
             }
             case "agreement" -> {
                 note = "按厂内工号及容量匹配已有台账；默认不覆盖已有记录，只有导入请求明确开启覆盖才更新；工号为空的行一律新增。";

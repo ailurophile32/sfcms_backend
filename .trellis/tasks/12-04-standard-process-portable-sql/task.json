@@ -1,0 +1,19 @@
+{
+  "id": "standard-process-portable-sql",
+  "name": "standard-process-portable-sql",
+  "title": "标准工序模板通用两脚本部署",
+  "status": "completed",
+  "createdAt": "2026-12-04",
+  "completedAt": "2026-12-04",
+  "branch": null,
+  "commit": null,
+  "pr_url": null,
+  "relatedFiles": [
+    "sql/sfjz_standard_process_template_install_portable_pg.sql",
+    "sql/sfjz_witness_template_orphan_process_cleanup_portable_pg.sql",
+    "sql/sfjz_standard_process_template_install_rollback_portable_pg.sql",
+    "sql/sfjz_standard_process_template_install_README.md",
+    "sql/tests/test_standard_process_install_portable.py"
+  ],
+  "notes": "6项通过；仅随机schema实库验证，public指纹不变，其他环境未执行。正常部署仅两个正向SQL。"
+}

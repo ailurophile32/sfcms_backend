@@ -1,5 +1,28 @@
 # Module Metadata and Supervision Agreement Contracts
 
+## 标准工序模板与见证点模板名称同步（2026-12-03）
+
+- 标准工序模板菜单的独立按钮权限为`basicSettings:standardProcessTemplate:sync`；`GET /basicSettings/standardProcessTemplate/sync/preview`、`POST /sync/check`、`POST /sync`均要求该权限，最后两项路径沿同一基础路径。普通新增、列表或字典权限不能替代同步权限；真实操作人取登录会话。只添加按钮菜单，不自动授权普通角色。
+- 复用`sf_witness_point_template`和`sf_dict_data/sf_dict_type/sf_dict_ref`，不新增业务表或字段。按用户最新确认，仅统一四种字段的叫法：四字段独立去重、独立统计；下拉只取标准模板的对应字段，既不拼接也不级联，不再校验四字段是否属于同一条标准记录。工区/工序来源以实际字典label显示，不把历史错误快照当字典编码。
+- 预览返回`version/fields/affectedTemplates/sharedMenus`；`fields`按产品类型、部件、工区、工序排列，每项含`key/label/sources/options`。来源含`source/templateCount/blockedReason`，列出该字段尚不同名或该字段快照待修复的名称；选项含`value`（代表该名称的有效标准模板ID）与`label`（仅该字段值）。同名目标只保留一个代表ID；已经同名且快照一致的字段不要求再选择。
+- 预检及确认请求改为`{version,mappings:[{field,source,standardTemplateId}]}`，至少一项即可，最多10000项；每项字段限定`productType/componentName/workArea/processName`，同字段来源不能重复，目标由服务端从有效标准记录相应字段提取，不接受任意目标文本。旧`matches/groupId`请求不再有效，空请求/非法字段由Bean校验与Service双层拒绝；前后端须同步发布。只预检和应用本次选择，未选名称、未选字段及其旧快照保持原样；未选的缺失字典或未统一名称不阻断本次单项。
+- 产品类型、部件按所选原名称批量写回所有同名有效模板；工区/工序按可被见证点菜单引用的稳定dict_code改label，value始终保持不变，且只更新这一个所选字段在所有相关有效模板的名称快照。维护已被引用停用项保留停用状态，不恢复删除字典、不猜测dict_code代替value。标准库、见证点、核电标志、修正天数、创建审计和历史删除模板不变；真实更新字典label时更新字典类型审计，使现有版本通知生效。
+- 预览与预检只读重复读事务，确认时仍按类型→引用→字典项/模板→标准库锁定并重读版本；保留来源/目标存在、字典可见且无歧义、同一code目标一致、最终label重名及长度、最终六项唯一键校验。仅保留实际数据约束，不要求补齐其他映射，不校验四字段组合或共享名称是否对应同一条标准。全部选中项先预检再写入，任一异常全批回滚；直接名称交换在事务内暂存，避免非延迟唯一索引误报。
+- 前端使用公共Modal/Select/Table恢复四组左右对照，四列清单之间独立、同行无业务关联；每列显示待统一项数/已选项数，完整清单虚拟上下滚动，无页签、分页或组合例外页。下拉打开才提供完整选项，关闭保留所选label。临时名称录入网格按弹层列偏好排除条款不注册台账偏好。只选一项就自动预检，通过后可确认；请求失败保留选择，取消不写库，重复点击只发一次写入，过期预检响应丢弃，成功后保留列表刷新回调。
+- 已授权开发库执行权限迁移`sfjz_standard_process_name_sync_permission_pg_20261203.sql`，回滚/核验同名后缀文件。用户补充要求删除缺失工序字典引用的模板，已逻辑删除明确的726个ID并保留快照和`sfjz_witness_template_orphan_process_cleanup_20261203_192523_*`恢复资产；停用但存在项保留。功能交付不自动替用户选择真实匹配或执行名称同步。
+
+## 标准工序模板库（2026-12-03）
+
+- 独立接口 `/basicSettings/standardProcessTemplate` 提供 `list/meta/{templateId}`、新增、编辑、删除、`importData` 和 `importTemplate`。权限前缀相同；导入只要求 `import`，不要求 `edit`，不自动授权普通角色。
+- `sf_standard_process_template` 的产品类型、部件、工序、工区均保存文本，不使用或新增字典。部件固定为定子、转子、定子线圈、转子线圈、集电环/励磁机；`meta.components` 提供选项。标准周期单位天，新增/编辑/导入均选填，空白保存NULL、不补0；标准周期使用PostgreSQL `varchar`（不使用text），Java `String`、前端 `string`，文本输入，不再做数值范围或两位小数校验。保留字符串中的小数位和末尾0，仅去首尾空白；Excel数值读取实际值的字符串，避免显示格式舍入。编辑传null可清空旧周期，重复导入仍不覆盖已有值；meta以cycleType=string替代cycleScale。
+- 用户确认的固定版式是表头名称匹配通则的明确例外：第1行标题，第2行数据；A列产品类型，五组列分别为B/F/K、M/Q/V、X/AB/AG、AI/AM/AR、AT/AX/BC。仅真正纵向合并的A格读取区域首格，普通空格不继承，各分组独立校验。
+- 全文件先聚合分组错误、提示及原行列坐标。产品类型、工序或工区缺失时，该组无效并跳过，仅返回“未填写，该组已跳过”的提示，不带长度要求，也不阻断其他完整组；标准周期选填，留空保存NULL且不产生提示或错误。完全空组不报错。其他必需字段非空超长、无法读取的周期单元格及公式结果错误仍阻断本次全部业务写入。四项文本为有效记录唯一键，库内已有及文件内后续重复均正常跳过，即使周期不同也不更新。分块增量新增在同一事务中执行，并发由部分唯一索引和 `ON CONFLICT DO NOTHING` 保证，任一写入异常整体回滚。
+- 导入仅接受 `.xlsx`、10MB；只按名称读取“标准周期”Sheet，最多5000个非空数据行，其他Sheet全部忽略，不限制业务Sheet数量。缺少目标页时明确提示，不回退读取其他页。拒绝宏、外部链接和加密文件。本模块只读取固定业务列；业务字段公式只取Excel已保存的文本/数字结果，禁止服务端重算。缺少缓存或Excel单元格结果错误属于错误，不能把POI默认的无缓存0当成有效周期。原工作簿副本沿用公共标注与安全下载，本菜单业务Sheet追加列名及“导入错误标注”Sheet信息列均使用“导入结果提示”；兼容旧“额外提示”标注文件重新导入。缺项及文件内重复通过warningFileName返回文件，不计错误，补全后可完整重导。下载模板只含“标准周期”Sheet，不追加填写说明，文件名为“标准工序模板库导入模板_v2.xlsx”；上传弹窗不附加长篇格式说明。
+- `total/success/skipped` 统计原表物理业务行，`created/existingCount/invalidGroupCount/incompleteGroupCount` 独立统计新增、已有、错误与不完整分组；`errorCount/errorRowCount` 只统计错误，`warningCount/warningRowCount/warnings` 独立返回缺项提示。仅有提示时status=partial、failed=false、failedCount=0，完整组继续新增，弹窗保留提示，新增后刷新列表；全部不完整时不写入。真正校验失败统一 `status=failed, failed=true, success=0, created=0, skipped=0, failedCount=total`；文件保留完整原文件，修正后重新上传。
+- 重复提示明确区分`fileDuplicateCount`（文件内后续重复）与`databaseExistingCount`（有效唯一候选与库内已有冲突），摘要分别写“文件内重复跳过”“库内已有跳过”，兼容字段existingCount保留两者合计。文件内每个后续重复组均定位原工序单元格，标注原行号、部件及首次出现行号；不完整计数独立，不因重复提示增加。全部文件内重复明细与缺项提示均写入“导入错误标注”Sheet，不受API前100项展示上限影响；重复仍不覆盖首条或已有周期。
+- 每条重复提示正文必须同时明确两端实际坐标，例如“第125行（M125，转子）与第38行（M38，转子）重复”，逐条对应其自身业务键的首次出现行；第三次重复仍指向第一条，不能统一引用一个行号。该正文同时进入业务Sheet的“导入结果提示”列与“导入错误标注”Sheet，不要求用户自行拼接行号列和原因。
+- 列偏好 `basic-standard-process-template` 按本次已确认展示范围仅注册五个业务字段；审计字段入库但不加入本列表，操作及辅助列排除。迁移、回滚和核验脚本位于 `sql/sfjz_standard_process_template*_pg_20261203.sql`，仅本次明确授权的开发库执行。
+
 ## Scenario: Five-Menu Hard-Code Governance
 
 ### 1. Scope / Trigger

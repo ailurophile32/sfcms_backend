@@ -448,6 +448,8 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "basic-work-area-staff", "工区设置",
                 "workArea", "staffNames", "qualityNames", "staffCount", "status", "updateTime",
                 "sortOrder", "remark", "createTime", "createBy", "updateBy");
+        registerWhitelist(tables, "basic-standard-process-template", "标准工序模板库",
+                "productType", "componentName", "processName", "workArea", "standardCycle");
         registerWhitelist(tables, "basic-witness-template", "见证点模板",
                 "productType", "isNuclear", "workAreaValue", "componentName",
                 "witnessPointValue", "planProcessValue", "matchOffset", "updateTime",

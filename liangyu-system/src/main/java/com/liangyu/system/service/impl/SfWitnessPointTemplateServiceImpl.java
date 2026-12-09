@@ -75,7 +75,8 @@ import com.liangyu.system.utils.OptionSearchUtils;
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
  * 约束：产品类型、是否核电、工区、部件名称、见证点和作业计划工序必须保持唯一；是否核电来自系统字典；
- * 导入仅在整批校验成功且用户确认后新增本批字典；字典独立提交，明细整批提交。
+ * 工区、工序名称导入时必须匹配已有有效字典；仅见证点可在整批校验成功且用户确认后新增。
+ * 见证点字典独立提交，明细整批提交。
  *
  * @author codex
  */
@@ -97,7 +98,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final Set<Integer> SUPPORTED_IMPORT_TEMPLATE_VERSIONS = Set.of(1, 2);
 
-    private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-10-30";
+    private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-12-03";
 
     /** 文件名与模板内“模板版本”共用同一版本号，避免两处版本不一致。 */
     private static final String CURRENT_IMPORT_TEMPLATE_FILE_NAME =
@@ -892,7 +893,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         result.put("success", 0);
         result.put("failed", result.get("total"));
         result.put("failedCount", result.get("total"));
-        result.put("message", reason + "；业务明细均未导入，已成功新增的字典项保留。");
+        result.put("message", reason + "；业务明细均未导入。"
+            + (result.get("createdDicts") instanceof Number count && count.intValue() > 0
+                ? "已成功新增的字典项保留。" : ""));
         if (!(result.get("errors") instanceof List<?> errors) || errors.isEmpty())
             result.put("errors", List.of(Map.of("reason", reason)));
         return result;
@@ -915,7 +918,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private Map<String, Object> createConfirmedDictItem(PendingDictItem item, String operName)
     {
-        if (!Set.of(WORK_AREA_DICT, WITNESS_POINT_DICT, PLAN_PROCESS_DICT).contains(item.dictType))
+        if (!WITNESS_POINT_DICT.equals(item.dictType))
             throw new ServiceException("本次确认不允许新增此字典类型");
         SfDictType locked = dictTypeMapper.selectDictTypeByTypeForUpdate(item.dictType);
         if (locked == null || !UserConstants.DICT_NORMAL.equals(locked.getStatus()))
@@ -1091,8 +1094,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 try
                 {
                     SfWitnessPointTemplate template =
-                        readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
-                            result, operName, templateVersion);
+                        readImportTemplate(row, header, workAreas, witnessPoints, planProcesses, templateVersion);
                     String witnessInput = template.getWitnessPointValue();
                     String witnessValue = resolveImportDictValue(witnessInput, witnessPoints, "见证点", operName, result);
                     template.setWitnessPointValue(witnessValue);
@@ -1265,15 +1267,14 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
-        DictContext witnessPoints, DictContext planProcesses,
-        ImportParseResult result, String operName, int templateVersion)
+        DictContext witnessPoints, DictContext planProcesses, int templateVersion)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
         template.setIsNuclear(parseImportBusinessYesNo(
             readRequiredText(row, header.get("isNuclear"), "是否核电"), "是否核电"));
-        String workAreaValue = resolveImportDictValue(
-            readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区", operName, result);
+        String workAreaValue = matchImportRequiredDictValue(
+            readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区");
         template.setWorkAreaValue(workAreaValue);
         template.setWorkAreaName(dictLabel(workAreas, workAreaValue));
         template.setComponentName(readRequiredText(row, header.get("componentName"), "部件名称"));
@@ -1283,7 +1284,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         assertImportDictNotDisabled(witnessPoint, witnessPoints, "见证点");
         template.setWitnessPointValue(witnessPoint);
         validateImportTemplate(template, templateVersion);
-        String planProcessValue = resolveImportDictValue(planProcess, planProcesses, "工序名称", operName, result);
+        String planProcessValue = matchImportRequiredDictValue(planProcess, planProcesses, "工序名称");
         template.setPlanProcessValue(planProcessValue);
         template.setPlanProcessName(firstNotBlank(dictLabel(planProcesses, planProcessValue), planProcess));
         normalize(template);
